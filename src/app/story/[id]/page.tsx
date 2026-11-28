@@ -43,6 +43,7 @@ import { TurnBanner } from "./turn-banner";
 import { SceneNotice } from "./scene-notice";
 import { SceneSessions } from "./scene-sessions";
 import { SceneRating } from "./scene-rating";
+import { recentCharacterIds } from "@/lib/bundle-suggest";
 import { ChapterOne } from "./chapter-one";
 import { CHAPTER_ONE_ANCHOR, chapterAnchor, chapterNumber, chapterOneTitle } from "@/lib/chapters";
 import { normalizeStats, type SceneSession, type SessionRating } from "@/lib/scene-session";
@@ -151,6 +152,13 @@ export default async function StoryPostDetailPage({
   const mentionableCharacters = await getMentionableCharacters(user.id, storyPost.world_id);
   // In Szenen schreibt man als eigener Charakter oder als eigener NPC (die Auswahl trennt beides)
   const ownCharacters = [...(await getOwnCharacters(user.id, storyPost.world_id)), ...(await getOwnNpcs(user.id, storyPost.world_id))];
+
+  // Zuletzt benutzte eigene Charaktere (aus den neuesten Nachrichten in allen Szenen), für den Vorschlag beim Bündeln
+  const ownIds = ownCharacters.map((c) => c.id);
+  const { data: recentEntries } = ownIds.length > 1
+    ? await supabase.from("story_entries").select("character_id").in("character_id", ownIds).order("created_at", { ascending: false }).limit(200)
+    : { data: [] as { character_id: string }[] };
+  const recentIds = recentCharacterIds(recentEntries ?? []);
 
   const { data: myCharacters } = await supabase
     .from("characters")
@@ -620,6 +628,7 @@ export default async function StoryPostDetailPage({
                 eventType={eventType}
                 sceneDate={datesFromRow(storyPost).start}
                 ownCharacters={ownCharacters}
+                recentCharacterIds={recentIds}
                 canSetSessionStart={!sessionsError && isParticipant && entry.kind !== "chapter" && (!lastSessionEnd || entry.created_at > lastSessionEnd)}
                 isSessionStart={!!pendingStart && pendingStart.entryId === entry.id}
                 canInsertChapter={isParticipant && entry.kind !== "chapter"}
@@ -635,6 +644,7 @@ export default async function StoryPostDetailPage({
         myCharacterIds={Array.from(myCharacterIds)}
         mentionCharacters={mentionableCharacters}
         ownCharacters={ownCharacters}
+        recentCharacterIds={recentIds}
       />
 
       {linkedPosts && linkedPosts.length > 0 && (
@@ -685,6 +695,7 @@ export default async function StoryPostDetailPage({
             storyPostId={storyPost.id}
             worldId={storyPost.world_id}
             ownCharacters={ownCharacters}
+            recentCharacterIds={recentIds}
             activeCharacterId={activeCharacter?.id ?? null}
             characters={mentionableCharacters}
             participantIds={participantIds}

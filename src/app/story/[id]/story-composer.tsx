@@ -23,6 +23,7 @@ export function StoryComposer({
   storyPostId,
   worldId,
   ownCharacters,
+  recentCharacterIds = [],
   activeCharacterId,
   characters,
   participantIds,
@@ -39,6 +40,8 @@ export function StoryComposer({
   worldId: string;
   // Eigene Charaktere in dieser Welt (zur Auswahl) und der aktuell aktive.
   ownCharacters: Character[];
+  // Zuletzt benutzte eigene Charaktere (neueste zuerst), für den Vorschlag beim Bündeln
+  recentCharacterIds?: string[];
   activeCharacterId: string | null;
   // Alle ansprechbaren Charaktere der Welt (Erwähnungen, Wurf-Ziel, "Danach dran").
   characters: Character[];
@@ -385,6 +388,7 @@ export function StoryComposer({
           showToolbar={showToolbar}
           writerId={writerId}
           ownCharacters={ownCharacters}
+          recentCharacterIds={recentCharacterIds}
           onTyping={() => announceTyping("write")}
         />
       ) : (

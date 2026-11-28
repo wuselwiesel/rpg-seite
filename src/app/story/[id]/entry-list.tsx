@@ -43,6 +43,7 @@ export function EntryList({
   myCharacterIds,
   mentionCharacters,
   ownCharacters = [],
+  recentCharacterIds = [],
   olderCount = 0,
   olderBefore = null,
   sessionStart = null,
@@ -63,6 +64,7 @@ export function EntryList({
   myCharacterIds: string[];
   mentionCharacters: Character[];
   ownCharacters?: Character[];
+  recentCharacterIds?: string[];
 }) {
   const [filterId, setFilterId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("mentions");
@@ -301,6 +303,7 @@ export function EntryList({
         mentionCharacters={mentionCharacters}
         displayHtml={displayHtml ?? undefined}
         ownCharacters={ownCharacters}
+        recentCharacterIds={recentCharacterIds}
         {...sessionStartProps(entry)}
         {...chapterProps(entry)}
       />
@@ -319,6 +322,7 @@ export function EntryList({
         canManage={myCharacterIds.includes(entry.character_id)}
         mentionCharacters={mentionCharacters}
         ownCharacters={ownCharacters}
+        recentCharacterIds={recentCharacterIds}
         {...sessionStartProps(entry)}
         {...chapterProps(entry)}
       />

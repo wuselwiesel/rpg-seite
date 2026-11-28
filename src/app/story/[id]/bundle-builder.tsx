@@ -6,6 +6,7 @@ import { WriterSelect } from "@/components/writer-select";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { hasContent } from "@/lib/has-content";
 import type { Character } from "@/lib/types";
+import { suggestBundleCharacter } from "@/lib/bundle-suggest";
 
 export type BundleSegment = { characterId: string; html: string };
 type Row = BundleSegment & { key: number };
@@ -19,6 +20,7 @@ const REVEAL =
 export function BundleBuilder({
   ownCharacters,
   mentionCharacters,
+  recentCharacterIds = [],
   initial,
   showToolbar,
   onTyping,
@@ -26,6 +28,8 @@ export function BundleBuilder({
 }: {
   ownCharacters: Character[];
   mentionCharacters: Character[];
+  // Zuletzt benutzte eigene Charaktere (neueste zuerst): daraus kommt der Vorschlag für den nächsten Abschnitt
+  recentCharacterIds?: string[];
   initial: BundleSegment[];
   showToolbar: boolean;
   onTyping?: () => void;
@@ -44,12 +48,11 @@ export function BundleBuilder({
   }
 
   function addRow() {
-    // Als Nächstes eine andere Figur als beim letzten Abschnitt vorschlagen
+    // Als Nächstes einen der zuletzt benutzten Charaktere vorschlagen (einen, der noch nicht in der Nachricht steht)
     const current = rowsRef.current;
-    const last = current[current.length - 1]?.characterId;
-    const next = ownCharacters.find((c) => c.id !== last) ?? ownCharacters[0];
+    const next = suggestBundleCharacter(ownCharacters, current.map((r) => r.characterId), recentCharacterIds) ?? ownCharacters[0].id;
     counter.current += 1;
-    commit([...current, { key: counter.current, characterId: next.id, html: "" }]);
+    commit([...current, { key: counter.current, characterId: next, html: "" }]);
   }
 
   return (

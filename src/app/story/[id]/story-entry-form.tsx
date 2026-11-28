@@ -6,6 +6,7 @@ import { Layers } from "lucide-react";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { hasContent } from "@/lib/has-content";
 import { BundleBuilder, type BundleSegment } from "./bundle-builder";
+import { suggestBundleCharacter } from "@/lib/bundle-suggest";
 import { useDraft } from "@/lib/use-draft";
 import { ACTION_FAILED_EVENT } from "@/components/update-notice";
 import type { Character } from "@/lib/types";
@@ -21,6 +22,7 @@ export function StoryEntryForm({
   showToolbar,
   writerId,
   ownCharacters = [],
+  recentCharacterIds = [],
   onTyping,
 }: {
   storyPostId: string;
@@ -33,6 +35,8 @@ export function StoryEntryForm({
   writerId: string;
   // Eigene Charaktere in dieser Welt: ab zwei lässt sich „Bündeln“ (mehrere Figuren in einer Nachricht) einschalten
   ownCharacters?: Character[];
+  // Zuletzt benutzte eigene Charaktere (neueste zuerst) für den Vorschlag beim Bündeln
+  recentCharacterIds?: string[];
   // Meldet anderen, die die Szene offen haben, dass hier gerade geschrieben wird.
   onTyping?: () => void;
 }) {
@@ -225,7 +229,7 @@ export function StoryEntryForm({
               setBundleRestore(null);
               bundleSegs.current = [
                 { characterId: writerId, html: carried },
-                { characterId: ownCharacters.find((c) => c.id !== writerId)?.id ?? writerId, html: "" },
+                { characterId: suggestBundleCharacter(ownCharacters, [writerId], recentCharacterIds) ?? writerId, html: "" },
               ];
             } else {
               // Zurück zum normalen Schreibfeld: die Texte der Abschnitte wandern zusammen hinein
@@ -250,11 +254,12 @@ export function StoryEntryForm({
         <BundleBuilder
           key={bundleKey}
           ownCharacters={ownCharacters}
+          recentCharacterIds={recentCharacterIds}
           mentionCharacters={characters}
           initial={
             bundleRestore ?? [
               { characterId: writerId, html: carryOver },
-              { characterId: ownCharacters.find((c) => c.id !== writerId)?.id ?? writerId, html: "" },
+              { characterId: suggestBundleCharacter(ownCharacters, [writerId], recentCharacterIds) ?? writerId, html: "" },
             ]
           }
           showToolbar={showToolbar}

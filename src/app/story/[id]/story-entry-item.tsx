@@ -45,6 +45,7 @@ export function StoryEntryItem({
   eventType = null,
   sceneDate = null,
   ownCharacters = [],
+  recentCharacterIds = [],
   canSetSessionStart = false,
   isSessionStart = false,
   canInsertChapter = false,
@@ -66,6 +67,7 @@ export function StoryEntryItem({
   sceneDate?: EventDate | null;
   // Eigene Figuren: nötig, um gebündelte Nachrichten abschnittsweise zu bearbeiten
   ownCharacters?: Character[];
+  recentCharacterIds?: string[];
   // Diese Nachricht als Anfang der nächsten Session wählen (nur Mitspielende, nur nach dem Ende der letzten Session) / ist schon gewählt
   canSetSessionStart?: boolean;
   isSessionStart?: boolean;
@@ -489,6 +491,7 @@ export function StoryEntryItem({
             {editSegments && ownCharacters.length > 0 ? (
               <BundleBuilder
                 ownCharacters={ownCharacters}
+                recentCharacterIds={recentCharacterIds}
                 mentionCharacters={mentionCharacters}
                 initial={editSegments.map((sg) => ({ characterId: sg.id, html: sg.html }))}
                 showToolbar={showToolbar}
