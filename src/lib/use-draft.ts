@@ -11,6 +11,8 @@ export function useDraft<T extends Record<string, string>>(key: string, empty: T
   const [draft, setDraft] = useState<T>(empty);
   const [restored, setRestored] = useState(false);
   const saveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Noch nicht geschriebener Stand: wird beim Neuladen/Schließen/Wegwechseln sofort gesichert (sonst gingen die letzten 0,4 Sekunden verloren)
+  const pending = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     Promise.resolve().then(() => {
@@ -25,12 +27,28 @@ export function useDraft<T extends Record<string, string>>(key: string, empty: T
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
+  useEffect(() => {
+    const flush = () => {
+      if (!pending.current) return;
+      if (saveTimeout.current) clearTimeout(saveTimeout.current);
+      pending.current();
+    };
+    const onHide = () => document.visibilityState === "hidden" && flush();
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onHide);
+    };
+  }, []);
+
   const update = useCallback(
     (patch: Partial<T>) => {
       setDraft((prev) => {
         const next = { ...prev, ...patch };
         if (saveTimeout.current) clearTimeout(saveTimeout.current);
-        saveTimeout.current = setTimeout(() => {
+        const write = () => {
+          pending.current = null;
           try {
             const hasContent = Object.values(next).some((v) => v.trim().length > 0);
             if (hasContent) {
@@ -41,7 +59,9 @@ export function useDraft<T extends Record<string, string>>(key: string, empty: T
           } catch {
             // ignore
           }
-        }, 400);
+        };
+        pending.current = write;
+        saveTimeout.current = setTimeout(write, 400);
         return next;
       });
     },
@@ -50,6 +70,7 @@ export function useDraft<T extends Record<string, string>>(key: string, empty: T
 
   const clear = useCallback(() => {
     if (saveTimeout.current) clearTimeout(saveTimeout.current);
+    pending.current = null;
     try {
       localStorage.removeItem(key);
     } catch {

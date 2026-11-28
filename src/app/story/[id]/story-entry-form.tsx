@@ -70,6 +70,35 @@ export function StoryEntryForm({
   const [bundleRestore, setBundleRestore] = useState<BundleSegment[] | null>(null);
   const [carryOver, setCarryOver] = useState("");
   const { draft, restored, update, clear } = useDraft(`draft:entry:${storyPostId}:${narrator ? "narrator" : writerId}`, { content: "" });
+  // Gebündelte Abschnitte werden wie das einfache Schreibfeld als Entwurf im Browser gesichert (je Szene) und nach dem Neuladen wiederhergestellt
+  const bundleDraft = useDraft(`draft:bundle:${storyPostId}`, { segments: "" });
+  const bundleRestored = useRef(false);
+  useEffect(() => {
+    if (!bundleDraft.restored || bundleRestored.current) return;
+    bundleRestored.current = true;
+    if (narrator || ownCharacters.length < 2 || !bundleDraft.draft.segments) return;
+    try {
+      const parsed = JSON.parse(bundleDraft.draft.segments) as { characterId?: unknown; html?: unknown }[];
+      const known = new Set(ownCharacters.map((c) => c.id));
+      const segs: BundleSegment[] = (Array.isArray(parsed) ? parsed : [])
+        .filter((sg) => typeof sg?.html === "string")
+        .map((sg) => ({ characterId: typeof sg.characterId === "string" && known.has(sg.characterId) ? sg.characterId : writerId, html: sg.html as string }));
+      if (!segs.some((sg) => sg.html.replace(/<[^>]*>/g, "").trim())) return;
+      bundleSegs.current = segs;
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- gesicherten Entwurf einmalig nach dem Laden einsetzen
+      setBundleRestore(segs);
+      setBundling(true);
+      setBundleKey((k) => k + 1);
+    } catch {
+      /* kaputter Entwurf: ignorieren */
+    }
+  }, [bundleDraft.restored, bundleDraft.draft.segments, narrator, ownCharacters, writerId]);
+  const saveBundleDraft = bundleDraft.update;
+  function stashBundle(segs: BundleSegment[]) {
+    bundleSegs.current = segs;
+    const hasText = segs.some((sg) => sg.html.replace(/<[^>]*>/g, "").trim());
+    saveBundleDraft({ segments: hasText ? JSON.stringify(segs) : "" });
+  }
 
   // Wie im Chat: Nach dem Senden bleibt das Schreibfeld an derselben Stelle auf dem Bildschirm (die neue Nachricht schiebt sich darüber),
   // die Seite springt nicht nach oben, und man kann gleich weiterschreiben. Sobald man selbst scrollt, hört das auf.
@@ -184,6 +213,7 @@ export function StoryEntryForm({
         setBundleKey((k) => k + 1);
       }
       clear();
+      bundleDraft.clear();
       update({ content: "" });
       latestHtml.current = "";
       setRestoreText("");
@@ -199,6 +229,7 @@ export function StoryEntryForm({
       if (sentSegs.current.length > 0) {
         setBundleRestore(sentSegs.current);
         setBundleKey((k) => k + 1);
+        stashBundle(sentSegs.current);
       }
     } else if (wasPending.current && !pending) {
       sentSegs.current = [];
@@ -237,6 +268,7 @@ export function StoryEntryForm({
               latestHtml.current = merged;
               setRestoreText(merged);
               update({ content: merged });
+              bundleDraft.clear();
               setResetKey((k) => k + 1);
             }
             setBundling((v) => !v);
@@ -264,9 +296,7 @@ export function StoryEntryForm({
           }
           showToolbar={showToolbar}
           onTyping={onTyping}
-          onChange={(segs) => {
-            bundleSegs.current = segs;
-          }}
+          onChange={stashBundle}
         />
       ) : (
       restored && (
