@@ -14,6 +14,8 @@ export type SearchSelectOption = {
   avatarUrl?: string | null;
   // Zwischenüberschrift, sobald sie wechselt
   group?: string;
+  // Kleine Zahl rechts (z. B. ungelesene Nachrichten), wird nur ab 1 gezeigt
+  badge?: number;
 };
 
 // Auswahlfeld mit Suche (Ersatz für ein <select>, vor allem für Charaktere): Klick öffnet eine Liste mit Suchfeld.
@@ -169,6 +171,11 @@ export function SearchSelect({
                       {o.label}
                       {o.hint && <span className="text-muted"> ({o.hint})</span>}
                     </span>
+                    {!!o.badge && o.badge > 0 && (
+                      <span aria-label={`${o.badge} ungelesen`} className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-accent-strong px-1.5 text-[11px] font-semibold leading-none text-on-accent-strong">
+                        {o.badge > 99 ? "99+" : o.badge}
+                      </span>
+                    )}
                     {o.value === current && <Check className="h-4 w-4 shrink-0 text-accent" strokeWidth={2} aria-hidden />}
                   </button>
                 </li>

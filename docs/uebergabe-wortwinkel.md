@@ -941,3 +941,8 @@ Beim Bündeln („Charakter hinzufügen“ bzw. der zweite Abschnitt beim Einsch
 
 ## Bündeln: Entwurf wird gesichert (28. November)
 Gebündelte Abschnitte (Charakter und Text je Abschnitt) werden als Entwurf im Browser gespeichert (`localStorage` `draft:bundle:<Szene>`, in `story-entry-form.tsx`) und nach dem Neuladen samt eingeschaltetem „Bündeln“ wiederhergestellt; beim Absenden oder Zurückschalten auf das einfache Feld wird er gelöscht (bei fehlgeschlagenem Senden kommt er zurück). `lib/use-draft.ts` schreibt außerdem sofort, wenn die Seite neu lädt oder verlassen wird (vorher gingen die letzten 0,4 Sekunden verloren) – gilt für alle Entwürfe. Der Entwurf liegt nur auf diesem Gerät.
+
+## Bearbeiten-Entwurf, Chat-Fenster (28. November)
+- Beim Bearbeiten einer Nachricht (einfach oder gebündelt) wird der Stand als Entwurf gesichert (`draft:edit:<Nachrichten-ID>` in `story-entry-item.tsx`); nach dem Neuladen geht das Bearbeiten von selbst mit diesem Stand wieder auf. „Abbrechen“ und erfolgreiches Speichern löschen den Entwurf; ein unveränderter Text gilt nicht als Entwurf.
+- Seitenleiste: die Zahl am Avatar des Charakter-Knopfs (`who-switcher.tsx`, früher `waitingMark`) ist weg. Die Zahlen je Charakter stehen weiter in der Liste des Weltwechslers.
+- Chat-Fenster (`chat-bubble.tsx`): Reiter „Spiel“ heißt „Ingame“; in der Auswahl „Als“ zeigt jeder Charakter seine ungelesenen Chat-Nachrichten (`SearchSelect` Option `badge`, `BubbleCharacter.unread` aus `getUnreadOverview`), Charaktere mit neuen Nachrichten stehen oben.

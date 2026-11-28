@@ -24,7 +24,8 @@ import { NarratorAvatar } from "@/components/narrator-avatar";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { formatDateTime } from "@/lib/format";
 import { plainWithNames, splitSegments } from "@/lib/segments";
-import { BundleBuilder } from "./bundle-builder";
+import { BundleBuilder, type BundleSegment } from "./bundle-builder";
+import { useDraft } from "@/lib/use-draft";
 import type { Character, StoryEntry } from "@/lib/types";
 
 // Flagge, Stift und Papierkorb: mit Maus erst beim Darüberfahren, am Handy erst nach einmal Antippen der Nachricht
@@ -81,6 +82,32 @@ export function StoryEntryItem({
   const editSegments = isNarrator ? null : splitSegments(entry.content);
   const headerName = entry.characters?.name ?? "";
   const [editing, setEditing] = useState(false);
+  // Entwurf der Bearbeitung (im Browser gesichert): nach dem Neuladen öffnet sich das Bearbeiten wieder mit dem Stand von vorher
+  const editDraft = useDraft(canManage ? `draft:edit:${entry.id}` : "draft:edit:none", { content: "", segments: "" });
+  const [draftContent, setDraftContent] = useState<string | null>(null);
+  const [draftSegments, setDraftSegments] = useState<BundleSegment[] | null>(null);
+  const editDraftChecked = useRef(false);
+  useEffect(() => {
+    if (!canManage || !editDraft.restored || editDraftChecked.current) return;
+    editDraftChecked.current = true;
+    const { content, segments } = editDraft.draft;
+    try {
+      if (segments && editSegments) {
+        const parsed = JSON.parse(segments) as { characterId?: unknown; html?: unknown }[];
+        const segs = (Array.isArray(parsed) ? parsed : []).filter((sg) => typeof sg?.characterId === "string" && typeof sg?.html === "string") as BundleSegment[];
+        if (segs.length > 0) {
+          // eslint-disable-next-line react-hooks/set-state-in-effect -- gesicherten Entwurf einmalig nach dem Laden einsetzen
+          setDraftSegments(segs);
+          setEditing(true);
+        }
+      } else if (content && !editSegments) {
+        setDraftContent(content);
+        setEditing(true);
+      }
+    } catch {
+      /* kaputter Entwurf: ignorieren */
+    }
+  }, [canManage, editDraft.restored, editDraft.draft, editSegments]);
   // Beim Bearbeiten ist die Formatierungsleiste gleich da (über das „T“ lässt sie sich ausblenden)
   const [showToolbar, setShowToolbar] = useState(true);
   const updateAction = updateStoryEntry.bind(null, entry.id, storyPostId);
@@ -90,10 +117,14 @@ export function StoryEntryItem({
   useEffect(() => {
     if (wasPending.current && !pending && !error) {
       setEditing(false);
+      editDraft.clear();
+      setDraftContent(null);
+      setDraftSegments(null);
       // Kurze Hervorhebung der soeben bearbeiteten Nachricht
       window.setTimeout(() => highlightEntries([entry.id]), 100);
     }
     wasPending.current = pending;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending, error, entry.id]);
 
   // Solange das Bearbeiten-Formular offen ist, sehen andere im Composer „bearbeitet eine Nachricht…"
@@ -493,13 +524,18 @@ export function StoryEntryItem({
                 ownCharacters={ownCharacters}
                 recentCharacterIds={recentCharacterIds}
                 mentionCharacters={mentionCharacters}
-                initial={editSegments.map((sg) => ({ characterId: sg.id, html: sg.html }))}
+                initial={draftSegments ?? editSegments.map((sg) => ({ characterId: sg.id, html: sg.html }))}
                 showToolbar={showToolbar}
+                onChange={(segs) => {
+                  const same = segs.length === editSegments.length && segs.every((sg, i) => sg.characterId === editSegments[i].id && sg.html === editSegments[i].html);
+                  editDraft.update({ content: "", segments: same ? "" : JSON.stringify(segs) });
+                }}
               />
             ) : (
               <RichTextEditor
                 name="content"
-                initialContent={entry.content}
+                initialContent={draftContent ?? entry.content}
+                onChange={(html) => editDraft.update({ content: html === entry.content ? "" : html, segments: "" })}
                 mentionCharacters={mentionCharacters}
                 minHeight={80}
                 showToolbar={showToolbar}
@@ -517,7 +553,12 @@ export function StoryEntryItem({
               </button>
               <button
                 type="button"
-                onClick={() => setEditing(false)}
+                onClick={() => {
+                  setEditing(false);
+                  editDraft.clear();
+                  setDraftContent(null);
+                  setDraftSegments(null);
+                }}
                 className="rounded-md px-3 py-1 text-xs text-muted hover:text-fg"
               >
                 Abbrechen

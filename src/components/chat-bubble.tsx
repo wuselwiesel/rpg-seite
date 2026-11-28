@@ -461,7 +461,7 @@ function BubbleInner({
                 {(
                   [
                     ["all", "Alle"],
-                    ["rp", "Spiel"],
+                    ["rp", "Ingame"],
                     ["account", "Redaktion"],
                   ] as const
                 ).map(([id, label]) => (
@@ -494,7 +494,11 @@ function BubbleInner({
                       ariaLabel="Schreiben als"
                       placeholder="Charakter suchen …"
                       className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-sm text-fg outline-none focus:border-accent"
-                      options={data.characters.map((c) => ({ value: c.id, label: c.name }))}
+                      // Charaktere mit ungelesenen Chat-Nachrichten stehen oben, mit der Zahl daneben
+                      options={data.characters
+                        .map((c, i) => ({ value: c.id, label: c.name, badge: c.unread, i }))
+                        .sort((a, b) => (b.badge > 0 ? 1 : 0) - (a.badge > 0 ? 1 : 0) || b.badge - a.badge || a.i - b.i)
+                        .map((o) => ({ value: o.value, label: o.label, badge: o.badge }))}
                     />
                   </div>
                 </div>
@@ -538,7 +542,7 @@ function BubbleInner({
                             {c.lastText ? `${c.lastMine ? "Du: " : ""}${c.lastText}` : "Noch keine Nachrichten"}
                           </span>
                           <span className="shrink-0 rounded-full bg-surface-3 px-1.5 py-0.5 text-[9px] text-muted">
-                            {c.kind === "rp" ? "Spiel" : c.accountKind === "group" ? "Gruppe" : c.accountKind === "world" ? "Welt" : "Redaktion"}
+                            {c.kind === "rp" ? "Ingame" : c.accountKind === "group" ? "Gruppe" : c.accountKind === "world" ? "Welt" : "Redaktion"}
                           </span>
                           {unread > 0 && (
                             <span className="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-accent-strong px-1 text-[10px] font-semibold text-on-accent-strong">

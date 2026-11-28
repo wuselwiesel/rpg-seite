@@ -3,7 +3,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { getActiveCharacter, getOwnCharacters } from "@/lib/active-character";
 import { getActiveWorld } from "@/lib/worlds";
-import { getUnreadCounts } from "@/lib/chat-reads";
+import { getUnreadCounts, getUnreadOverview } from "@/lib/chat-reads";
 import { getAccountChats, getAccountUnread } from "@/lib/account-chat";
 import { messagePreview } from "@/lib/chat-preview";
 import type { Character } from "@/lib/types";
@@ -25,7 +25,8 @@ export type BubbleChat = {
   accountKind?: "direct" | "group" | "world";
 };
 
-export type BubbleCharacter = { id: string; name: string; avatarUrl: string | null };
+// unread: ungelesene Chat-Nachrichten dieses Charakters (für die Auswahl „Als“: Charaktere mit neuen Nachrichten stehen oben)
+export type BubbleCharacter = { id: string; name: string; avatarUrl: string | null; unread: number };
 
 // activeCharacterId = der Charakter, mit dem die RPG-Chats gelesen und geschrieben werden.
 export type BubbleData = { chats: BubbleChat[]; activeCharacterId: string | null; characters: BubbleCharacter[] };
@@ -54,7 +55,8 @@ export async function getBubbleChats(characterId?: string | null): Promise<Bubbl
   let activeCharacterId: string | null = null;
   const world = await getActiveWorld(user.id);
   const ownCharacters = world ? await getOwnCharacters(user.id, world.id) : [];
-  const characters: BubbleCharacter[] = ownCharacters.map((c) => ({ id: c.id, name: c.name, avatarUrl: c.avatar_url }));
+  const { perCharacter } = ownCharacters.length > 1 ? await getUnreadOverview(user.id, ownCharacters.map((c) => c.id)) : { perCharacter: {} as Record<string, number> };
+  const characters: BubbleCharacter[] = ownCharacters.map((c) => ({ id: c.id, name: c.name, avatarUrl: c.avatar_url, unread: perCharacter[c.id] ?? 0 }));
   const chosen = characterId ? ownCharacters.find((c) => c.id === characterId) : null;
   const active = chosen ?? (world ? await getActiveCharacter(user.id, world.id) : null);
   if (world && active) {
