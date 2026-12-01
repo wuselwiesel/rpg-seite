@@ -269,7 +269,7 @@ export async function exportSelectionPdf(source: { storyPostId: string; entryIds
   }
   const bytes = await buildClipsPdf({
     title: scene.title,
-    subtitle: excerpts ? "Ausgewählte Textstellen" : "Ausgewählte Nachrichten",
+    subtitle: "",
     clips: [{ title: "", meta: "", note: null, items: pdfItems }],
   });
   return { file: exportFileName(`${scene.title}_Auswahl`, "pdf"), base64: Buffer.from(bytes).toString("base64") };
