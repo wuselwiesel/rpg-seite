@@ -1,10 +1,10 @@
 "use client";
 
 import { confirmDialog } from "@/components/confirm-dialog";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { BookOpen, Bookmark, Download, FileDown, FolderPlus, MessageSquareQuote, Pencil, Trash2, X } from "lucide-react";
+import { BookOpen, Bookmark, Download, FileDown, FolderPlus, MessageSquareQuote, MoreHorizontal, Pencil, Trash2, X, type LucideIcon } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { EmojiHtml } from "@/components/custom-emoji-provider";
 import { clipJumpHref, type Clip } from "@/lib/clips";
@@ -143,37 +143,29 @@ export function ChaboClips({ characterId }: { characterId: string }) {
                 </span>
               }
               actions={
-              <>
-                <a href={`/ausschnitte/export?sammlung=${c.id}`} download title="Als Text speichern" aria-label="Als Text speichern" className={iconBtn}>
-                  <Download className="h-4 w-4" strokeWidth={2} />
-                </a>
-                <a href={`/ausschnitte/pdf?sammlung=${c.id}`} download title="Als PDF speichern" aria-label="Als PDF speichern" className={iconBtn}>
-                  <FileDown className="h-4 w-4" strokeWidth={2} />
-                </a>
-                <button
-                  type="button"
-                  title="Sammlung umbenennen"
-                  aria-label="Sammlung umbenennen"
-                  className={iconBtn}
-                  onClick={() => {
-                    const name = window.prompt("Neuer Name der Sammlung", c.name);
-                    if (name !== null) void run(renameClipCollection(c.id, name));
-                  }}
-                >
-                  <Pencil className="h-4 w-4" strokeWidth={2} />
-                </button>
-                <button
-                  type="button"
-                  title="Sammlung löschen"
-                  aria-label="Sammlung löschen"
-                  className={`${iconBtn} hover:text-red-500`}
-                  onClick={async () => {
-                    if ((await confirmDialog({ message: `Sammlung „${c.name}“ löschen? Ausschnitte, die in keiner anderen Sammlung liegen, werden mitgelöscht.`, confirmLabel: "Löschen", danger: true }))) void run(deleteClipCollection(c.id));
-                  }}
-                >
-                  <Trash2 className="h-4 w-4" strokeWidth={2} />
-                </button>
-              </>
+                <ActionMenu
+                  label="Sammlung: weitere Aktionen"
+                  items={[
+                    { label: "Als PDF speichern", icon: FileDown, href: `/ausschnitte/pdf?sammlung=${c.id}` },
+                    { label: "Als Text speichern", icon: Download, href: `/ausschnitte/export?sammlung=${c.id}` },
+                    {
+                      label: "Umbenennen",
+                      icon: Pencil,
+                      onClick: () => {
+                        const name = window.prompt("Neuer Name der Sammlung", c.name);
+                        if (name !== null) void run(renameClipCollection(c.id, name));
+                      },
+                    },
+                    {
+                      label: "Sammlung löschen",
+                      icon: Trash2,
+                      danger: true,
+                      onClick: async () => {
+                        if ((await confirmDialog({ message: `Sammlung „${c.name}“ löschen? Ausschnitte, die in keiner anderen Sammlung liegen, werden mitgelöscht.`, confirmLabel: "Löschen", danger: true }))) void run(deleteClipCollection(c.id));
+                      },
+                    },
+                  ]}
+                />
               }
             >
               {c.clips.length === 0 ? (
@@ -227,30 +219,17 @@ function ClipView({ clip, defaultOpen, onRemove, onDelete, onEdit, onShare, onWi
         </>
       }
       actions={
-        <>
-          {clip.story_post_id && (
-            <button type="button" onClick={onShare} title="Im Chat der Szene teilen" aria-label="Im Chat der Szene teilen" className={iconBtn}>
-              <MessageSquareQuote className="h-4 w-4" strokeWidth={2} />
-            </button>
-          )}
-          {clip.story_post_id && !clip.wiki_page_id && (
-            <button type="button" onClick={onWiki} title="Im Wiki für alle zeigen" aria-label="Im Wiki für alle zeigen" className={iconBtn}>
-              <BookOpen className="h-4 w-4" strokeWidth={2} />
-            </button>
-          )}
-          <a href={`/ausschnitte/pdf?ausschnitt=${clip.id}`} download title="Als PDF speichern" aria-label="Ausschnitt als PDF speichern" className={iconBtn}>
-            <FileDown className="h-4 w-4" strokeWidth={2} />
-          </a>
-          <button type="button" onClick={onEdit} title="Titel und Notiz ändern" aria-label="Titel und Notiz ändern" className={iconBtn}>
-            <Pencil className="h-4 w-4" strokeWidth={2} />
-          </button>
-          <button type="button" onClick={onRemove} title="Aus dieser Sammlung entfernen" aria-label="Aus dieser Sammlung entfernen" className={iconBtn}>
-            <X className="h-4 w-4" strokeWidth={2} />
-          </button>
-          <button type="button" onClick={onDelete} title="Ausschnitt löschen" aria-label="Ausschnitt löschen" className={`${iconBtn} hover:text-red-500`}>
-            <Trash2 className="h-4 w-4" strokeWidth={2} />
-          </button>
-        </>
+        <ActionMenu
+          label="Ausschnitt: weitere Aktionen"
+          items={[
+            { label: "Als PDF speichern", icon: FileDown, href: `/ausschnitte/pdf?ausschnitt=${clip.id}` },
+            ...(clip.story_post_id ? [{ label: "Im Chat der Szene teilen", icon: MessageSquareQuote, onClick: onShare }] : []),
+            ...(clip.story_post_id && !clip.wiki_page_id ? [{ label: "Im Wiki für alle zeigen", icon: BookOpen, onClick: onWiki }] : []),
+            { label: "Titel und Notiz ändern", icon: Pencil, onClick: onEdit },
+            { label: "Aus Sammlung entfernen", icon: X, onClick: onRemove },
+            { label: "Ausschnitt löschen", icon: Trash2, danger: true, onClick: onDelete },
+          ]}
+        />
       }
     >
       {clip.note && <p className="mt-2 whitespace-pre-wrap text-sm italic text-fg-soft">{clip.note}</p>}
@@ -297,11 +276,64 @@ function Disclosure({
   const [open, setOpen] = useState(defaultOpen);
   return (
     <div data-open={open ? "" : undefined} className={`${group === "c" ? "group/c" : "group/k"} relative ${className}`}>
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className={`block w-full cursor-pointer text-left ${group === "k" ? "pr-48" : "pr-36"}`}>
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="block w-full cursor-pointer pr-10 text-left">
         {head}
       </button>
       <div className={group === "c" ? REVEAL_C : REVEAL_K}>{actions}</div>
       {open && children}
+    </div>
+  );
+}
+
+type MenuItem = { label: string; icon: LucideIcon; onClick?: () => void; href?: string; danger?: boolean };
+
+// Ein Symbol (drei Punkte) statt vieler einzelner: öffnet eine kurze Liste mit beschrifteten Aktionen
+function ActionMenu({ label, items }: { label: string; items: MenuItem[] }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  const itemCls = (danger?: boolean) => `flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm transition hover:bg-surface-2 ${danger ? "text-red-600 dark:text-red-400" : "text-fg"}`;
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} title={label} aria-label={label} className={iconBtn}>
+        <MoreHorizontal className="h-4 w-4" strokeWidth={2} />
+      </button>
+      {open && (
+        <div role="menu" className="absolute right-0 top-full z-30 mt-1 w-60 rounded-xl border border-line bg-surface p-1 shadow-lg">
+          {items.map((item) =>
+            item.href ? (
+              <a key={item.label} role="menuitem" href={item.href} download onClick={() => setOpen(false)} className={itemCls(item.danger)}>
+                <item.icon className="h-4 w-4 shrink-0 text-muted" strokeWidth={2} />
+                {item.label}
+              </a>
+            ) : (
+              <button
+                key={item.label}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  item.onClick?.();
+                }}
+                className={itemCls(item.danger)}
+              >
+                <item.icon className={`h-4 w-4 shrink-0 ${item.danger ? "" : "text-muted"}`} strokeWidth={2} />
+                {item.label}
+              </button>
+            ),
+          )}
+        </div>
+      )}
     </div>
   );
 }

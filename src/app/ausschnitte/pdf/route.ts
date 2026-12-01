@@ -7,6 +7,9 @@ import { exportFileName } from "@/lib/data-export";
 
 export const dynamic = "force-dynamic";
 
+// Dateiname ohne Umlaute und Sonderzeichen für Programme, die nur den einfachen Namen lesen (der volle Name steht in filename*)
+const asciiName = (name: string) => name.replace(/ß/g, "ss").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\x20-\x7e]/g, "_");
+
 // Gespeicherte Ausschnitte als PDF-Datei zum Herunterladen: eine ganze Sammlung (?sammlung=) oder ein einzelner Ausschnitt (?ausschnitt=).
 // Nur die eigenen: die Zugriffsregeln der Datenbank lassen nichts anderes zu.
 export async function GET(request: Request) {
@@ -37,7 +40,8 @@ export async function GET(request: Request) {
         .maybeSingle<Clip>();
       if (!clip) return new NextResponse("Nicht gefunden.", { status: 404 });
       title = clip.title;
-      subtitle = clip.scene_title ? `Szene: ${clip.scene_title}` : "";
+      // Die Szene steht schon in der Zeile unter dem Titel
+      subtitle = "";
       // Der Titel steht schon im Kopf der Seite
       clips = [{ ...clip, title: "" }];
     } else return new NextResponse("Sammlung oder Ausschnitt fehlt.", { status: 400 });
@@ -48,7 +52,7 @@ export async function GET(request: Request) {
     return new NextResponse(new Uint8Array(buffer), {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="${file}"; filename*=UTF-8''${encodeURIComponent(file)}`,
+        "Content-Disposition": `attachment; filename="${asciiName(file)}"; filename*=UTF-8''${encodeURIComponent(file)}`,
         "Cache-Control": "private, no-store",
       },
     });

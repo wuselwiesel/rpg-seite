@@ -504,7 +504,9 @@ function SelectionActions({
   if (!sel || typeof document === "undefined") return null;
   // Am Handy erscheint über der Markierung das Menü des Systems: die Knöpfe stehen darunter
   const coarse = window.matchMedia("(pointer: coarse)").matches;
-  const width = canQuote ? 400 : 270;
+  // Auf schmalen Bildschirmen stehen „Notiz“ und „PDF“ nur als Symbol, damit die Leiste ins Bild passt
+  const narrow = window.innerWidth < 440;
+  const width = canQuote ? (narrow ? 330 : 400) : (narrow ? 190 : 270);
   const left = Math.min(Math.max(8, sel.rect.left + sel.rect.width / 2 - width / 2), window.innerWidth - width - 8);
   const top = coarse ? Math.min(sel.rect.bottom + 14, window.innerHeight - 56) : Math.max(8, sel.rect.top - 48);
   if (sel.rect.bottom < 0 || sel.rect.top > window.innerHeight) return null;
@@ -525,8 +527,9 @@ function SelectionActions({
     <div
       role="toolbar"
       aria-label="Markierte Textstelle"
-      style={{ top, left }}
-      className="fixed z-40 flex flex-col gap-1"
+      // Schmal: über die ganze Breite (mit Rand) und mittig, statt nach geschätzter Breite zu rechnen
+      style={narrow ? { top, left: 8, right: 8 } : { top, left }}
+      className={`fixed z-40 flex flex-col gap-1 ${narrow ? "items-center" : ""}`}
       onMouseDown={(e) => e.preventDefault()}
     >
       <div className="flex items-center gap-1 rounded-full border border-line bg-surface p-1 shadow-lg">
@@ -538,7 +541,7 @@ function SelectionActions({
             className="flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium text-fg-soft transition hover:bg-surface-2 hover:text-fg disabled:opacity-50"
           >
             <Quote className="h-3.5 w-3.5" strokeWidth={2} />
-            Im Chat zitieren
+            {narrow ? "Zitieren" : "Im Chat zitieren"}
           </button>
         )}
         <button
@@ -556,7 +559,7 @@ function SelectionActions({
           className="flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium text-fg-soft transition hover:bg-surface-2 hover:text-fg disabled:opacity-50"
         >
           <NotebookPen className="h-3.5 w-3.5" strokeWidth={2} />
-          Notiz
+          <span className={narrow ? "sr-only" : ""}>Notiz</span>
         </button>
         <button
           type="button"
@@ -573,7 +576,7 @@ function SelectionActions({
           className="flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium text-fg-soft transition hover:bg-surface-2 hover:text-fg disabled:opacity-50"
         >
           <FileDown className="h-3.5 w-3.5" strokeWidth={2} />
-          PDF
+          <span className={narrow ? "sr-only" : ""}>PDF</span>
         </button>
         <button
           type="button"
