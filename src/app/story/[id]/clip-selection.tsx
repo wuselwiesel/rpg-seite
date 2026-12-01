@@ -2,13 +2,14 @@
 
 import { createPortal } from "react-dom";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { BookOpen, Bookmark, Check, Copy, NotebookPen, Quote, X } from "lucide-react";
+import { BookOpen, Bookmark, Check, Copy, FileDown, NotebookPen, Quote, X } from "lucide-react";
 import { copyEntries } from "@/lib/entry-copy";
 import { createClient } from "@/lib/supabase/client";
 import { defaultClipTitle } from "@/lib/clips";
 import { MAX_CLIP_ENTRIES_CLIENT } from "@/lib/clip-limits";
 import { requestQuote, visibleEntryElement, visibleEntryIds } from "@/lib/scene-quote";
-import { previewSceneQuote, saveSceneClip } from "@/app/story/clip-actions";
+import { exportSelectionPdf, previewSceneQuote, saveSceneClip } from "@/app/story/clip-actions";
+import { downloadBase64Pdf } from "@/lib/download-pdf";
 import { createNoteFromScene } from "@/app/notizen/actions";
 
 type Ctx = {
@@ -104,6 +105,18 @@ export function ClipSelectionProvider({
     return r.error ?? null;
   }
 
+  // Auswahl als PDF-Datei laden (ganze Nachrichten oder markierte Textstellen)
+  async function toPdf(entryIds: string[], excerpts?: Record<string, string>): Promise<string | null> {
+    try {
+      const r = await exportSelectionPdf({ storyPostId, entryIds, excerpts });
+      if ("error" in r) return r.error;
+      downloadBase64Pdf(r.file, r.base64);
+      return null;
+    } catch {
+      return "Das PDF konnte nicht erstellt werden.";
+    }
+  }
+
   async function quote() {
     setSaving(true);
     setQuoteError(null);
@@ -131,6 +144,11 @@ export function ClipSelectionProvider({
           onSave={(excerpts) => {
             setExcerptSave(excerpts);
             setDialog(true);
+          }}
+          onPdf={async (excerpts) => {
+            const err = await toPdf(Object.keys(excerpts), excerpts);
+            if (!err) setToast("PDF heruntergeladen");
+            return err;
           }}
         />
       )}
@@ -194,6 +212,25 @@ export function ClipSelectionProvider({
             >
               <NotebookPen className="h-3.5 w-3.5" strokeWidth={2} />
               Notiz
+            </button>
+            <button
+              type="button"
+              title="Als PDF speichern"
+              aria-label="Als PDF speichern"
+              disabled={saving}
+              onClick={() => {
+                setSaving(true);
+                void toPdf(selected).then((err) => {
+                  setSaving(false);
+                  if (err) return setQuoteError(err);
+                  cancel();
+                  setToast("PDF heruntergeladen");
+                });
+              }}
+              className="flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-line px-3 py-1.5 text-sm font-medium text-fg-soft transition hover:bg-surface-2 hover:text-fg disabled:opacity-50"
+            >
+              <FileDown className="h-3.5 w-3.5" strokeWidth={2} />
+              PDF
             </button>
             <button
               type="button"
@@ -431,12 +468,14 @@ function SelectionActions({
   onQuoted,
   onNote,
   onSave,
+  onPdf,
 }: {
   storyPostId: string;
   canQuote: boolean;
   onQuoted: () => void;
   onNote: (excerpts: Record<string, string>) => Promise<string | null>;
   onSave: (excerpts: Record<string, string>) => void;
+  onPdf: (excerpts: Record<string, string>) => Promise<string | null>;
 }) {
   const [sel, setSel] = useState<TextSelection | null>(null);
   const [busy, setBusy] = useState(false);
@@ -465,7 +504,7 @@ function SelectionActions({
   if (!sel || typeof document === "undefined") return null;
   // Am Handy erscheint über der Markierung das Menü des Systems: die Knöpfe stehen darunter
   const coarse = window.matchMedia("(pointer: coarse)").matches;
-  const width = canQuote ? 330 : 200;
+  const width = canQuote ? 400 : 270;
   const left = Math.min(Math.max(8, sel.rect.left + sel.rect.width / 2 - width / 2), window.innerWidth - width - 8);
   const top = coarse ? Math.min(sel.rect.bottom + 14, window.innerHeight - 56) : Math.max(8, sel.rect.top - 48);
   if (sel.rect.bottom < 0 || sel.rect.top > window.innerHeight) return null;
@@ -518,6 +557,23 @@ function SelectionActions({
         >
           <NotebookPen className="h-3.5 w-3.5" strokeWidth={2} />
           Notiz
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          title="Als PDF speichern"
+          onClick={async () => {
+            setBusy(true);
+            const err = await onPdf(sel.excerpts);
+            setBusy(false);
+            if (err) return setError(err);
+            window.getSelection()?.removeAllRanges();
+            setSel(null);
+          }}
+          className="flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium text-fg-soft transition hover:bg-surface-2 hover:text-fg disabled:opacity-50"
+        >
+          <FileDown className="h-3.5 w-3.5" strokeWidth={2} />
+          PDF
         </button>
         <button
           type="button"

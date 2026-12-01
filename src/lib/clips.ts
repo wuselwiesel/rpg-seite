@@ -62,7 +62,7 @@ export function collectionToText(name: string, characterName: string, clips: Cli
 }
 
 // Absätze und Zeilenumbrüche bleiben als Zeilen erhalten
-function stripHtmlKeepBreaks(html: string): string {
+export function stripHtmlKeepBreaks(html: string): string {
   return html
     .replace(/<\/(p|h[1-6]|li|blockquote|div)>/gi, "\n")
     .replace(/<br\s*\/?>/gi, "\n")
@@ -118,5 +118,19 @@ export function quoteFromExcerpts(storyPostId: string | null, items: { id: strin
     entryIds: items.map((i) => i.id),
     excerpt: true,
     items: items.slice(0, 6).map((i) => ({ author: i.author, text: i.text.replace(/\s+/g, " ").trim().slice(0, MAX_EXCERPT) })),
+  };
+}
+
+// Eingabe für das PDF: gespeicherte Ausschnitte (Wortlaut als Text mit Absätzen)
+export function clipsToPdfInput(title: string, subtitle: string, clips: Clip[]): import("@/lib/clips-pdf").ClipsPdfInput {
+  return {
+    title,
+    subtitle,
+    clips: clips.map((c) => ({
+      title: c.title,
+      meta: [c.scene_title && `Szene: ${c.scene_title}`, `gespeichert am ${dayFormat.format(new Date(c.created_at))}`].filter(Boolean).join(" · "),
+      note: c.note?.trim() || null,
+      items: c.items.map((i) => ({ author: i.author, at: dateFormat.format(new Date(i.at)), text: stripHtmlKeepBreaks(i.html) })),
+    })),
   };
 }

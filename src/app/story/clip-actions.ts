@@ -7,7 +7,9 @@ import { MAX_CLIP_ENTRIES, buildQuote, loadEntryItems, pickExcerptItems } from "
 import type { QuoteDraft, QuoteSource } from "@/lib/scene-quote";
 import { sanitizePostHtml } from "@/lib/sanitize";
 import { escapeHtml } from "@/lib/character-links";
-import type { ClipItem } from "@/lib/clips";
+import { stripHtmlKeepBreaks, type ClipItem } from "@/lib/clips";
+import { buildClipsPdf } from "@/lib/clips-pdf";
+import { exportFileName } from "@/lib/data-export";
 
 // Ausschnitt aus den gewählten Nachrichten einer Szene speichern und in eine Sammlung pro Charakter legen.
 export async function saveSceneClip(input: {
@@ -240,4 +242,35 @@ export async function publishClipToWiki(clipId: string): Promise<{ error: string
   await supabase.from("scene_clips").update({ wiki_page_id: page.id }).eq("id", clip.id);
   revalidatePath("/wiki", "layout");
   return { ok: true, pageId: page.id };
+}
+
+const pdfDate = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" });
+
+// Markierte Nachrichten oder Textstellen einer Szene gleich als PDF holen (ohne sie vorher zu speichern); der Browser lädt die Datei herunter
+export async function exportSelectionPdf(source: { storyPostId: string; entryIds: string[]; excerpts?: Record<string, string> }): Promise<{ error: string } | { file: string; base64: string }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Nicht angemeldet." };
+  if (!/^[0-9a-f-]{36}$/i.test(source.storyPostId) || source.entryIds.length === 0) return { error: "Keine Auswahl." };
+  const { data: scene } = await supabase.from("story_posts").select("title").eq("id", source.storyPostId).maybeSingle<{ title: string }>();
+  if (!scene) return { error: "Szene nicht gefunden." };
+  const items = await loadEntryItems(supabase, source.storyPostId, source.entryIds);
+  if (items.length === 0) return { error: "Die gewählten Nachrichten wurden nicht gefunden." };
+  const excerpts = source.excerpts && Object.keys(source.excerpts).length > 0 ? source.excerpts : null;
+  let pdfItems: { author: string; at: string; text: string; quote?: boolean }[];
+  if (excerpts) {
+    const picked = pickExcerptItems(items, excerpts);
+    if ("error" in picked) return picked;
+    pdfItems = picked.map((p) => ({ author: p.author, at: pdfDate.format(new Date(p.at)), text: p.text, quote: true }));
+  } else {
+    pdfItems = items.map((i) => ({ author: i.author, at: pdfDate.format(new Date(i.at)), text: stripHtmlKeepBreaks(i.html) }));
+  }
+  const bytes = await buildClipsPdf({
+    title: scene.title,
+    subtitle: excerpts ? "Ausgewählte Textstellen" : "Ausgewählte Nachrichten",
+    clips: [{ title: "", meta: "", note: null, items: pdfItems }],
+  });
+  return { file: exportFileName(`${scene.title}_Auswahl`, "pdf"), base64: Buffer.from(bytes).toString("base64") };
 }

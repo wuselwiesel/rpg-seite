@@ -1,64 +1,12 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import type { Book } from "@/lib/story-book";
 import { stripHtml } from "@/lib/strip-html";
+import { PAGE_H, PAGE_W, MARGIN, TEXT_W, cleaner, wrap, type Fonts } from "@/lib/pdf-writer";
 
 // PDF einer Szene oder eines Buchs ohne React (pdf-lib). @react-pdf/renderer lief in Next-Routen nicht
 // (unter der Bedingung „react-server“ fehlen die React-Interna: „Cannot read properties of undefined (reading 'S')“).
 // Die Standardschriften (Times) können nur Latin-1/WinAnsi: Umlaute, ß und typografische Anführungszeichen gehen,
 // Emojis und Sonderzeichen werden durch „?“ ersetzt beziehungsweise weggelassen.
-
-const PAGE_W = 595.28;
-const PAGE_H = 841.89;
-const MARGIN = 56;
-const TEXT_W = PAGE_W - 2 * MARGIN;
-
-type Fonts = { regular: PDFFont; bold: PDFFont; italic: PDFFont };
-
-function cleaner(font: PDFFont) {
-  const allowed = new Set(font.getCharacterSet());
-  return (text: string) =>
-    Array.from(text.replace(/\u00a0/g, " ").replace(/[\u200b-\u200f\u2060\ufe0e\ufe0f\u{1f3fb}-\u{1f3ff}]/gu, ""))
-      .map((ch) => {
-        if (ch === "\n" || ch === "\t") return ch === "\t" ? " " : ch;
-        if (allowed.has(ch.codePointAt(0)!)) return ch;
-        // Emojis und andere nicht darstellbare Zeichen: weglassen (ein „?“ pro Zeichen wäre unruhig)
-        return (ch.codePointAt(0)! > 0xffff || /\p{Extended_Pictographic}/u.test(ch)) ? "" : "?";
-      })
-      .join("");
-}
-
-function wrap(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
-  const lines: string[] = [];
-  for (const para of text.split("\n")) {
-    const words = para.split(/\s+/).filter(Boolean);
-    if (words.length === 0) {
-      lines.push("");
-      continue;
-    }
-    let line = "";
-    for (let word of words) {
-      // Sehr lange Wörter (Adressen) hart umbrechen
-      while (font.widthOfTextAtSize(word, size) > maxWidth) {
-        let cut = word.length - 1;
-        while (cut > 1 && font.widthOfTextAtSize(word.slice(0, cut), size) > maxWidth) cut--;
-        if (line) {
-          lines.push(line);
-          line = "";
-        }
-        lines.push(word.slice(0, cut));
-        word = word.slice(cut);
-      }
-      const next = line ? `${line} ${word}` : word;
-      if (font.widthOfTextAtSize(next, size) <= maxWidth) line = next;
-      else {
-        lines.push(line);
-        line = word;
-      }
-    }
-    if (line) lines.push(line);
-  }
-  return lines;
-}
 
 export async function buildBookPdf(book: Book): Promise<Uint8Array> {
   const doc = await PDFDocument.create();

@@ -946,3 +946,8 @@ Gebündelte Abschnitte (Charakter und Text je Abschnitt) werden als Entwurf im B
 - Beim Bearbeiten einer Nachricht (einfach oder gebündelt) wird der Stand als Entwurf gesichert (`draft:edit:<Nachrichten-ID>` in `story-entry-item.tsx`); nach dem Neuladen geht das Bearbeiten von selbst mit diesem Stand wieder auf. „Abbrechen“ und erfolgreiches Speichern löschen den Entwurf; ein unveränderter Text gilt nicht als Entwurf.
 - Seitenleiste: die Zahl am Avatar des Charakter-Knopfs (`who-switcher.tsx`, früher `waitingMark`) ist weg. Die Zahlen je Charakter stehen weiter in der Liste des Weltwechslers.
 - Chat-Fenster (`chat-bubble.tsx`): Reiter „Spiel“ heißt „Ingame“; in der Auswahl „Als“ zeigt jeder Charakter seine ungelesenen Chat-Nachrichten (`SearchSelect` Option `badge`, `BubbleCharacter.unread` aus `getUnreadOverview`), Charaktere mit neuen Nachrichten stehen oben.
+
+## Ausschnitte als PDF (2. Dezember)
+Markierte Textstellen und gespeicherte Ausschnitte lassen sich als PDF-Datei laden (pdf-lib wie das Szenen-PDF, gleiche Grenzen: keine Emojis). `lib/pdf-writer.ts` hält die gemeinsamen Bausteine (Seitenmaße, `cleaner`, `wrap`), `lib/clips-pdf.ts` baut das PDF (`buildClipsPdf`).
+- In der Szene: der schwebende Knopf an markiertem Text und die Leiste bei markierten Nachrichten haben „PDF“ (Server-Aktion `exportSelectionPdf` in `story/clip-actions.ts`; Textstellen werden wie beim Zitieren gegen die Nachricht geprüft; Download über `lib/download-pdf.ts`).
+- Im ChaBo („Wichtige Momente“): jeder Ausschnitt hat ein PDF-Symbol, das Symbol der Sammlung lädt jetzt ebenfalls die PDF-Datei statt den Druckdialog (`GET /ausschnitte/pdf?ausschnitt=` bzw. `?sammlung=`). Die alte Druckansicht `/ausschnitte/druck` bleibt bestehen.

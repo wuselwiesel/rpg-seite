@@ -4,7 +4,7 @@ import { confirmDialog } from "@/components/confirm-dialog";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { BookOpen, Bookmark, Download, FolderPlus, MessageSquareQuote, Pencil, Printer, Trash2, X } from "lucide-react";
+import { BookOpen, Bookmark, Download, FileDown, FolderPlus, MessageSquareQuote, Pencil, Trash2, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { EmojiHtml } from "@/components/custom-emoji-provider";
 import { clipJumpHref, type Clip } from "@/lib/clips";
@@ -147,8 +147,8 @@ export function ChaboClips({ characterId }: { characterId: string }) {
                 <a href={`/ausschnitte/export?sammlung=${c.id}`} download title="Als Text speichern" aria-label="Als Text speichern" className={iconBtn}>
                   <Download className="h-4 w-4" strokeWidth={2} />
                 </a>
-                <a href={`/ausschnitte/druck?sammlung=${c.id}`} target="_blank" rel="noreferrer" title="Als PDF speichern" aria-label="Als PDF speichern" className={iconBtn}>
-                  <Printer className="h-4 w-4" strokeWidth={2} />
+                <a href={`/ausschnitte/pdf?sammlung=${c.id}`} download title="Als PDF speichern" aria-label="Als PDF speichern" className={iconBtn}>
+                  <FileDown className="h-4 w-4" strokeWidth={2} />
                 </a>
                 <button
                   type="button"
@@ -238,6 +238,9 @@ function ClipView({ clip, defaultOpen, onRemove, onDelete, onEdit, onShare, onWi
               <BookOpen className="h-4 w-4" strokeWidth={2} />
             </button>
           )}
+          <a href={`/ausschnitte/pdf?ausschnitt=${clip.id}`} download title="Als PDF speichern" aria-label="Ausschnitt als PDF speichern" className={iconBtn}>
+            <FileDown className="h-4 w-4" strokeWidth={2} />
+          </a>
           <button type="button" onClick={onEdit} title="Titel und Notiz ändern" aria-label="Titel und Notiz ändern" className={iconBtn}>
             <Pencil className="h-4 w-4" strokeWidth={2} />
           </button>
@@ -294,7 +297,7 @@ function Disclosure({
   const [open, setOpen] = useState(defaultOpen);
   return (
     <div data-open={open ? "" : undefined} className={`${group === "c" ? "group/c" : "group/k"} relative ${className}`}>
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className={`block w-full cursor-pointer text-left pr-36`}>
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className={`block w-full cursor-pointer text-left ${group === "k" ? "pr-48" : "pr-36"}`}>
         {head}
       </button>
       <div className={group === "c" ? REVEAL_C : REVEAL_K}>{actions}</div>
