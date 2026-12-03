@@ -45,8 +45,9 @@ export function WinterSnow() {
     let height = 0;
     // Schneedecke: Höhe in Pixeln je schmaler Spalte; Flocken, die unten ankommen, lassen sie dort anwachsen
     const COL = 6;
-    const BASE = 3;
-    let maxPile = 12;
+    // Starthöhe und Höchsthöhe; am Handy deutlich höher als am Computer
+    let base = 3;
+    let maxPile = 13;
     let pile = new Float32Array(0);
     // Frisch freigewehte Spalten: bis zu diesem Zeitpunkt rutscht nichts von den Seiten nach
     let rest = new Float64Array(0);
@@ -82,12 +83,14 @@ export function WinterSnow() {
       // Nur die Höhe geändert (Browserleiste am Handy): Flocken und Schneedecke behalten
       if (sameWidth) return;
       flakes = Array.from({ length: snowFlakeCount(width * height, snowAmount()) }, () => make(false));
-      maxPile = width < 520 ? 9 : 13;
-      pile = new Float32Array(Math.ceil(width / COL) + 2).fill(BASE);
+      const phone = width < 520;
+      base = phone ? 11 : 3;
+      maxPile = phone ? 22 : 13;
+      pile = new Float32Array(Math.ceil(width / COL) + 2).fill(base);
       rest = new Float64Array(pile.length);
     };
 
-    const pileAt = (x: number) => pile[Math.min(pile.length - 1, Math.max(0, Math.round(x / COL)))] ?? BASE;
+    const pileAt = (x: number) => pile[Math.min(pile.length - 1, Math.max(0, Math.round(x / COL)))] ?? base;
 
     // Schnee um x wegnehmen und zu Pulver zerstäuben. dir: Richtung der Bewegung (0 beim Antippen)
     const blow = (x: number, radius: number, dir: number) => {
@@ -234,7 +237,7 @@ export function WinterSnow() {
       const wantPile = snowPileWanted();
       // Ausgeschaltet: angesammelten Schnee vergessen, damit er beim Wiedereinschalten neu wächst
       if (pileOn && !wantPile) {
-        pile.fill(BASE);
+        pile.fill(base);
         sparkles = [];
         puffs = [];
       }
