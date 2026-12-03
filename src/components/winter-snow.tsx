@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { SNOW_EVENT, snowAmount, snowFlakeCount, snowWanted } from "@/lib/palettes";
+import { SNOW_EVENT, snowAmount, snowFlakeCount, snowPileWanted, snowWanted } from "@/lib/palettes";
 
 type Flake = { x: number; y: number; r: number; vy: number; drift: number; phase: number };
 type Sparkle = { x: number; life: number };
@@ -27,6 +27,8 @@ export function WinterSnow() {
     const BASE = 3;
     let maxPile = 12;
     let pile = new Float32Array(0);
+    // Ohne Schneedecke (Schalter in „Aussehen“) fallen die Flocken unten einfach aus dem Bild
+    let pileOn = snowPileWanted();
 
     const make = (fromTop: boolean): Flake => ({
       x: Math.random() * width,
@@ -79,8 +81,8 @@ export function WinterSnow() {
         f.y += f.vy * dt * (0.6 + f.r / 3.6);
         f.phase += dt * 0.9;
         const x = f.x + Math.sin(f.phase) * f.drift;
-        if (f.y + f.r >= height - pileAt(x)) {
-          land(x, f.r);
+        if (pileOn ? f.y + f.r >= height - pileAt(x) : f.y - f.r > height) {
+          if (pileOn) land(x, f.r);
           flakes[i] = make(true);
           continue;
         }
@@ -88,6 +90,10 @@ export function WinterSnow() {
         ctx.arc(x, f.y, f.r, 0, Math.PI * 2);
         ctx.fill();
         if (!dark) ctx.stroke();
+      }
+      if (!pileOn) {
+        raf = requestAnimationFrame(frame);
+        return;
       }
       // Die Decke glättet sich von selbst: Spitzen sinken seitlich ab
       const prev = Float32Array.from(pile);
@@ -140,6 +146,13 @@ export function WinterSnow() {
       while (flakes.length < want) flakes.push(make(true));
     };
     const sync = () => {
+      const wantPile = snowPileWanted();
+      // Ausgeschaltet: angesammelten Schnee vergessen, damit er beim Wiedereinschalten neu wächst
+      if (pileOn && !wantPile) {
+        pile.fill(BASE);
+        sparkles = [];
+      }
+      pileOn = wantPile;
       adjustCount();
       if (snowWanted() && !reduced.matches) start();
       else stop();

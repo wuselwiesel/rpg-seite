@@ -153,3 +153,14 @@ export function snowFlakeCount(area: number, amount: number): number {
   const base = Math.min(110, Math.max(30, Math.round(area / 14000)));
   return Math.max(6, Math.round((base * amount) / 50));
 }
+
+// Angesammelter Schnee am unteren Rand: eigener Schalter; ohne gespeicherte Wahl an. Der Schneefall selbst bleibt davon unberührt
+export const SNOW_PILE_KEY = "wortwinkel:snow-pile";
+
+export function snowPileWanted(): boolean {
+  try {
+    return localStorage.getItem(SNOW_PILE_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}

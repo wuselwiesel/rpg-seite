@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
-import { Snowflake } from "lucide-react";
-import { SNOW_AMOUNT_DEFAULT, SNOW_AMOUNT_KEY, SNOW_AMOUNT_MAX, SNOW_AMOUNT_MIN, SNOW_EVENT, SNOW_STORAGE_KEY, clampSnowAmount, snowAmount, snowWanted } from "@/lib/palettes";
+import { useSyncExternalStore } from "react";
+import { Layers, Snowflake, type LucideIcon } from "lucide-react";
+import { SNOW_AMOUNT_DEFAULT, SNOW_AMOUNT_KEY, SNOW_AMOUNT_MAX, SNOW_AMOUNT_MIN, SNOW_EVENT, SNOW_PILE_KEY, SNOW_STORAGE_KEY, clampSnowAmount, snowAmount, snowPileWanted, snowWanted } from "@/lib/palettes";
 
 const subscribe = (cb: () => void) => {
   window.addEventListener(SNOW_EVENT, cb);
@@ -46,38 +46,51 @@ function SnowAmount() {
   );
 }
 
-// Schnee und Lichterkette ein- oder ausschalten, dazu der Regler für die Stärke (gilt für dieses Gerät)
-export function SnowToggle() {
-  const on = useSyncExternalStore(subscribe, snowWanted, () => false);
-  const [, force] = useState(0);
-  function toggle() {
-    try {
-      localStorage.setItem(SNOW_STORAGE_KEY, on ? "off" : "on");
-    } catch {
-      /* nur für diese Sitzung nicht merkbar */
-    }
-    window.dispatchEvent(new Event(SNOW_EVENT));
-    force((n) => n + 1);
-  }
+// Eine Zeile mit Schalter (Titel, Erklärung, Kippschalter rechts)
+function SwitchRow({ title, hint, icon: Icon, checked, onToggle }: { title: string; hint: string; icon: LucideIcon; checked: boolean; onToggle: () => void }) {
   return (
-    <div className="flex flex-col gap-3">
     <button
       type="button"
       role="switch"
-      aria-checked={on}
-      onClick={toggle}
+      aria-checked={checked}
+      onClick={onToggle}
       className="flex w-full items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-left transition hover:bg-surface-2"
     >
-      <Snowflake className="h-5 w-5 shrink-0 text-accent" strokeWidth={2} />
+      <Icon className="h-5 w-5 shrink-0 text-accent" strokeWidth={2} />
       <span className="min-w-0 flex-1">
-        <span className="block text-sm font-medium text-fg">Schnee und Lichterkette</span>
-        <span className="block text-xs text-muted">In der Winterzeit (1. Dezember bis 6. Januar) von selbst an.</span>
+        <span className="block text-sm font-medium text-fg">{title}</span>
+        <span className="block text-xs text-muted">{hint}</span>
       </span>
-      <span className={`relative h-6 w-11 shrink-0 rounded-full transition ${on ? "bg-accent-strong" : "bg-surface-3"}`}>
-        <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "left-[1.375rem]" : "left-0.5"}`} />
+      <span className={`relative h-6 w-11 shrink-0 rounded-full transition ${checked ? "bg-accent-strong" : "bg-surface-3"}`}>
+        <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${checked ? "left-[1.375rem]" : "left-0.5"}`} />
       </span>
     </button>
-    {on && <SnowAmount />}
+  );
+}
+
+// Gespeicherte Wahl schreiben und alle Teile (Schnee, Lichterkette, Schalter) benachrichtigen
+function store(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* nur für diese Sitzung nicht merkbar */
+  }
+  window.dispatchEvent(new Event(SNOW_EVENT));
+}
+
+// Schnee und Lichterkette ein- oder ausschalten, dazu Stärke des Schneefalls und angesammelter Schnee (gilt für dieses Gerät)
+export function SnowToggle() {
+  const on = useSyncExternalStore(subscribe, snowWanted, () => false);
+  const pileOn = useSyncExternalStore(subscribe, snowPileWanted, () => true);
+  return (
+    <div className="flex flex-col gap-3">
+      <SwitchRow title="Schnee und Lichterkette" hint="In der Winterzeit (1. Dezember bis 6. Januar) von selbst an." icon={Snowflake} checked={on} onToggle={() => store(SNOW_STORAGE_KEY, on ? "off" : "on")} />
+      {on && (
+        <>
+          <SnowAmount />
+          <SwitchRow title="Schnee am Boden" hint="Die Schneedecke am unteren Rand. Es schneit auch ohne sie." icon={Layers} checked={pileOn} onToggle={() => store(SNOW_PILE_KEY, pileOn ? "off" : "on")} />
+        </>
+      )}
     </div>
   );
 }
