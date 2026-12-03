@@ -406,9 +406,13 @@ function Toolbar({
     }
   }
 
+  // Notizen am Handy: alle Werkzeuge in einer einzigen Zeile zum Wischen (statt sieben Zeilen, die den halben Bildschirm füllen); ab sm wie gewohnt umgebrochen
+  const rowClass = notesTools
+    ? "flex flex-nowrap items-center gap-1 overflow-x-auto pb-1 [scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)] max-sm:[&>*]:shrink-0 sm:flex-wrap sm:overflow-visible sm:pb-0 [&::-webkit-scrollbar]:hidden"
+    : "flex flex-wrap items-center gap-1";
   return (
     <div className="flex flex-col gap-1 border-b border-line p-2">
-      <div className="flex flex-wrap items-center gap-1">
+      <div className={rowClass}>
         <ToolbarButton
           label="Fett"
           active={editor.isActive("bold")}

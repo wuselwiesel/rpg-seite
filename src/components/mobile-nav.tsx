@@ -3,9 +3,9 @@
 import { Fragment } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { NotebookPen } from "lucide-react";
 import { WhoSwitcher } from "./who-switcher";
-import { ThemeToggle } from "./theme-toggle";
+import { SettingsMenuButton } from "./settings-menu-button";
+import { WinterLights } from "./winter-lights";
 import type { OwnCharacterLite } from "@/lib/active-character";
 import { NotificationBell } from "./notification-bell";
 import { MobileTabLink } from "./mobile-tab-link";
@@ -15,7 +15,6 @@ import { CreateMenu } from "./create-menu";
 import { NavIcon } from "./nav-icon";
 import { SettingsSheet } from "./settings-sheet";
 import { navItems } from "@/lib/nav-model";
-import { useNotebook } from "./notebook-host";
 import { MobileModeButton } from "./mode-switch";
 import { useAppMode } from "@/components/mode-context";
 import { isImmersiveChatPath } from "@/lib/immersive-routes";
@@ -62,14 +61,13 @@ export function MobileNav({
 }) {
   const pathname = usePathname();
   const mode = useAppMode();
-  const notebook = useNotebook();
 
   if (isImmersiveChatPath(pathname)) return null;
 
   return (
     <>
       <div className="chrome sticky top-0 z-30 border-b border-line bg-app print:hidden lg:hidden">
-        <div className="flex items-center gap-2 px-3 py-2 max-[359px]:px-2">
+        <div className="flex items-center gap-2 px-4 py-2 max-[359px]:px-2">
           {mode === "redaktion" ? (
             <Link href="/redaktion/du" className="min-w-0 flex-1">
               <span className="block font-serif text-[22px] leading-none text-fg">Redaktion</span>
@@ -78,9 +76,7 @@ export function MobileNav({
           ) : (
             <WhoSwitcher variant="mobile" worlds={worlds} activeWorld={activeWorld} canManage={canManage} activeCharacter={activeCharacter} characters={allCharacters} />
           )}
-          <div className="flex shrink-0 items-center gap-0.5">
-            {/* Hell/Dunkel direkt in der Kopfzeile, links neben der Glocke, ohne Umweg über das Menü */}
-            <ThemeToggle size="h-8 w-8" />
+          <div className="flex shrink-0 items-center gap-1">
             <NotificationBell
               key={`${activeWorld.id}-${worldFilter}`}
               userId={userId}
@@ -89,18 +85,14 @@ export function MobileNav({
               initialNotifications={initialNotifications}
               initialUnreadCount={initialUnreadCount}
             />
-            <button
-              type="button"
-              onClick={() => notebook.open()}
-              aria-label="Notizbuch"
-              className="flex h-8 w-8 items-center justify-center rounded-full text-fg-soft transition hover:bg-surface-2 hover:text-fg"
-            >
-              <NotebookPen className="h-[18px] w-[18px]" strokeWidth={2} />
-            </button>
+            {/* Menü (Notizbuch, Einstellungen, Hell/Dunkel …) dort, wo vorher das Notizbuch-Symbol war */}
+            <SettingsMenuButton tone="bare" />
             <MobileModeButton />
           </div>
         </div>
       </div>
+
+      <WinterLights variant="inline" />
 
       <nav className="chrome mobile-bottom-nav transform-gpu fixed inset-x-0 bottom-0 z-30 flex items-stretch border-t border-line bg-surface pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden">
         {/* Zwei Einträge, „+ Erstellen“ in der Mitte, zwei Einträge (lib/nav-model.ts) */}

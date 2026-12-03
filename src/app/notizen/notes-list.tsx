@@ -137,7 +137,7 @@ export function NotesList() {
         <div className="mb-2 flex items-center gap-2">
           <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" strokeWidth={2} />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="In Notizen suchen" aria-label="In Notizen suchen" className="h-8 w-full min-w-0 rounded-full border border-line bg-surface pl-9 pr-3 text-sm text-fg outline-none focus:border-accent" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Suchen" aria-label="In Notizen suchen" className="h-8 w-full min-w-0 rounded-full border border-line bg-surface pl-9 pr-3 text-sm text-fg outline-none focus:border-accent" />
           </div>
           <div className="flex shrink-0 items-center">
             <select value={sort.key} onChange={(e) => setSort({ ...sort, key: e.target.value as SortKey })} aria-label="Sortieren nach" className="h-8 w-[6.2rem] rounded-l-full border border-r-0 border-line bg-surface pl-2.5 pr-1 text-sm text-fg-soft outline-none focus:border-accent">

@@ -378,7 +378,7 @@ export function NoteEditor({ id, initialTitle, initialBody, initialPinned, initi
             )
           )}
           {(editing || state === "error" || state === "offline") && (
-            <span className={`mr-2 max-w-[14rem] text-right text-xs ${state === "error" ? "text-red-600" : "text-muted"}`} aria-live="polite">
+            <span className={`mr-2 max-w-[14rem] text-right text-xs ${state === "error" ? "text-red-600" : "text-muted max-sm:sr-only"}`} aria-live="polite">
               {stateLabel}
             </span>
           )}

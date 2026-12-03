@@ -288,8 +288,13 @@ function Tabs({ templateCount }: { templateCount: number }) {
     { id: "archive", label: "Archiv", count: s.archived.length, go: () => s.setScope("archive") },
     { id: "trash", label: "Papierkorb", count: s.trashed.length, go: () => s.setScope("trash") },
   ];
+  // Am Handy läuft die Reiterreihe seitlich: der gewählte Reiter rückt ins Bild
+  const rowRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    rowRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [active]);
   return (
-    <div className="nb-tabs" role="tablist" aria-label="Register" aria-orientation="vertical">
+    <div ref={rowRef} className="nb-tabs" role="tablist" aria-label="Register" aria-orientation="vertical">
       {tabs.map((t) => (
         <button
           key={t.id}

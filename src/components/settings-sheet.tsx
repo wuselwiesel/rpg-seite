@@ -3,12 +3,13 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, CircleHelp, Compass, Globe2, Search, Settings, UserPlus, Users, X, type LucideIcon } from "lucide-react";
+import { BarChart3, CircleHelp, Compass, Globe2, NotebookPen, Search, Settings, UserPlus, Users, X, type LucideIcon } from "lucide-react";
 import { SwitchAccountButton } from "./switch-account-button";
 import { InstallAppButton } from "./install-app-button";
 import { ThemeToggle } from "./theme-toggle";
 import { BUBBLE_CHANGE_EVENT, BUBBLE_ENABLED_KEY, isBubbleEnabled } from "./chat-bubble";
 import { startTour } from "@/lib/tour";
+import { useNotebook } from "./notebook-host";
 
 // Event, mit dem das ≡ im eigenen Profil (Handy) den Einstellungen-Bogen öffnet
 export const SETTINGS_OPEN_EVENT = "ww:settings-open";
@@ -67,6 +68,24 @@ export function BubbleSwitch({ className = "" }: { className?: string }) {
   );
 }
 
+// Zeile „Notizbuch“: schließt den Bogen und öffnet das Notizbuch (am Handy steht es nicht mehr in der oberen Leiste)
+function NotebookRow({ onNavigate }: { onNavigate: () => void }) {
+  const notebook = useNotebook();
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        onNavigate();
+        notebook.open();
+      }}
+      className={ROW}
+    >
+      <NotebookPen className="h-[18px] w-[18px] shrink-0" strokeWidth={2} />
+      Notizbuch
+    </button>
+  );
+}
+
 // Inhalt des Einstellungen-Bogens; dieselbe Liste steht in der Redaktion unter „Du“
 export function SettingsList({
   appAdmin = false,
@@ -74,6 +93,7 @@ export function SettingsList({
   onNavigate = () => {},
   search = true,
   you = true,
+  notebook = false,
 }: {
   appAdmin?: boolean;
   altAccount?: string | null;
@@ -82,6 +102,8 @@ export function SettingsList({
   search?: boolean;
   // Abschnitt „Du“ (in der Redaktion steht er schon auf der Seite)
   you?: boolean;
+  // Zeile „Notizbuch“ ganz oben (nur im Bogen am Handy)
+  notebook?: boolean;
 }) {
   return (
     <>
@@ -94,6 +116,7 @@ export function SettingsList({
       <div className="flex flex-col gap-4">
         {you && (
           <Section title="Du">
+            {notebook && <NotebookRow onNavigate={onNavigate} />}
             <Row href="/worlds" icon={Globe2} onNavigate={onNavigate}>
               Meine Welten
             </Row>
@@ -172,13 +195,13 @@ export function SettingsSheet({ appAdmin = false, altAccount = null }: { appAdmi
       <div
         role="presentation"
         onClick={close}
-        className={`fixed inset-0 z-40 bg-black/40 transition-opacity lg:hidden ${open ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"}`}
+        className={`fixed inset-0 z-[48] bg-black/40 transition-opacity lg:hidden ${open ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"}`}
       />
       <div
         role="dialog"
         aria-label="Einstellungen"
         aria-hidden={!open}
-        className={`fixed inset-x-0 bottom-0 z-40 max-h-[88dvh] overflow-y-auto rounded-t-3xl border-t border-line bg-surface p-5 shadow-lg transition-[transform,visibility] duration-200 lg:hidden ${
+        className={`fixed inset-x-0 bottom-0 z-[48] max-h-[88dvh] overflow-y-auto rounded-t-3xl border-t border-line bg-surface p-5 shadow-lg transition-[transform,visibility] duration-200 lg:hidden ${
           open ? "translate-y-0" : "invisible translate-y-full"
         }`}
         style={{ paddingBottom: "calc(1.25rem + env(safe-area-inset-bottom))" }}
@@ -189,7 +212,7 @@ export function SettingsSheet({ appAdmin = false, altAccount = null }: { appAdmi
             <X className="h-5 w-5" strokeWidth={2} />
           </button>
         </div>
-        <SettingsList appAdmin={appAdmin} altAccount={altAccount} onNavigate={close} />
+        <SettingsList appAdmin={appAdmin} altAccount={altAccount} onNavigate={close} notebook />
       </div>
     </>
   );
