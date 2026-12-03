@@ -2,11 +2,15 @@
 
 import { useEffect, useRef } from "react";
 import { SNOW_EVENT, snowAmount, snowFlakeCount, snowPileWanted, snowWanted } from "@/lib/palettes";
+import { blowAway, wipePoints } from "@/lib/snow-pile";
 
 type Flake = { x: number; y: number; r: number; vy: number; drift: number; phase: number };
 type Sparkle = { x: number; life: number };
+// Aufgewirbelter Schnee: fliegt kurz hoch und verblasst
+type Puff = { x: number; y: number; vx: number; vy: number; r: number; life: number };
 
 // Schneefall über der ganzen Seite samt dünner Schneedecke am unteren Rand, die mit jeder gelandeten Flocke wächst: eine durchsichtige Fläche, die Klicks durchlässt.
+// Die Decke lässt sich mit Maus oder Finger wegwehen (darüberstreichen) oder aufwirbeln (klicken, antippen).
 // Läuft nur, wenn gewünscht (Winterzeit oder in „Aussehen“ eingeschaltet),
 // nicht bei „Bewegung reduzieren“ und nicht, solange der Tab verdeckt ist.
 export function WinterSnow() {
@@ -27,6 +31,9 @@ export function WinterSnow() {
     const BASE = 3;
     let maxPile = 12;
     let pile = new Float32Array(0);
+    // Frisch freigewehte Spalten: bis zu diesem Zeitpunkt rutscht nichts von den Seiten nach
+    let rest = new Float64Array(0);
+    let puffs: Puff[] = [];
     // Ohne Schneedecke (Schalter in „Aussehen“) fallen die Flocken unten einfach aus dem Bild
     let pileOn = snowPileWanted();
 
@@ -44,6 +51,7 @@ export function WinterSnow() {
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const sameWidth = width === window.innerWidth;
       width = window.innerWidth;
       height = window.innerHeight;
       canvas.width = Math.round(width * dpr);
@@ -51,12 +59,37 @@ export function WinterSnow() {
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // Nur die Höhe geändert (Browserleiste am Handy): Flocken und Schneedecke behalten
+      if (sameWidth) return;
       flakes = Array.from({ length: snowFlakeCount(width * height, snowAmount()) }, () => make(false));
       maxPile = width < 520 ? 9 : 13;
       pile = new Float32Array(Math.ceil(width / COL) + 2).fill(BASE);
+      rest = new Float64Array(pile.length);
     };
 
     const pileAt = (x: number) => pile[Math.min(pile.length - 1, Math.max(0, Math.round(x / COL)))] ?? BASE;
+
+    // Schnee um x wegnehmen und als kleine Wolke hochwirbeln. dir: Richtung der Bewegung (0 beim Antippen)
+    const blow = (x: number, radius: number, dir: number) => {
+      for (const b of blowAway(pile, x, COL, radius)) {
+        const n = Math.min(4, Math.ceil(b.amount / 3));
+        for (let k = 0; k < n && puffs.length < 240; k++) {
+          puffs.push({
+            x: b.x + (Math.random() - 0.5) * COL,
+            y: height - Math.random() * b.amount,
+            vx: dir * (40 + Math.random() * 90) + (Math.random() - 0.5) * (dir ? 40 : 130),
+            vy: -(50 + Math.random() * (dir ? 90 : 170)),
+            r: 1 + Math.random() * 2,
+            life: 0.7 + Math.random() * 0.6,
+          });
+        }
+      }
+      const until = performance.now() + 6000;
+      for (let i = Math.max(0, Math.floor((x - radius) / COL)); i <= Math.min(rest.length - 1, Math.ceil((x + radius) / COL)); i++) rest[i] = until;
+    };
+
+    // Reicht der Zeiger bis an die Schneedecke? (nur solange es schneit und die Decke an ist)
+    const nearPile = (y: number, reach: number) => raf !== 0 && pileOn && y >= height - maxPile - reach;
 
     const land = (x: number, r: number) => {
       const c = Math.round(x / COL);
@@ -95,13 +128,28 @@ export function WinterSnow() {
         raf = requestAnimationFrame(frame);
         return;
       }
+      // Aufgewirbelter Schnee
+      puffs = puffs.filter((p) => (p.life -= dt) > 0 && p.y < height + 4);
+      for (const p of puffs) {
+        p.vy += 240 * dt;
+        p.vx *= 1 - Math.min(1, dt * 1.6);
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        ctx.globalAlpha = Math.min(1, p.life * 1.8);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+        if (!dark) ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
       // Die Decke glättet sich von selbst: Spitzen sinken seitlich ab
       const prev = Float32Array.from(pile);
-      for (let i = 1; i < pile.length - 1; i++) pile[i] += ((prev[i - 1] + prev[i + 1]) / 2 - prev[i]) * Math.min(1, dt * 2.5);
+      for (let i = 1; i < pile.length - 1; i++) if (rest[i] <= t) pile[i] += ((prev[i - 1] + prev[i + 1]) / 2 - prev[i]) * Math.min(1, dt * 2.5);
       // Schneedecke zeichnen
       ctx.beginPath();
       ctx.moveTo(0, height);
-      for (let i = 0; i < pile.length; i++) ctx.lineTo(i * COL, height - (pile[i] + 0.9 * Math.sin(i * 0.37)));
+      // Freigewehte Stellen verschwinden ganz unter dem Bildrand, samt Umrisslinie
+      for (let i = 0; i < pile.length; i++) ctx.lineTo(i * COL, pile[i] < 0.3 ? height + 1 : height - Math.max(0, pile[i] + 0.9 * Math.sin(i * 0.37) * Math.min(1, pile[i] / 2)));
       ctx.lineTo(width, height);
       ctx.closePath();
       ctx.fillStyle = dark ? "rgba(236,246,255,0.96)" : "rgba(255,255,255,0.99)";
@@ -118,6 +166,7 @@ export function WinterSnow() {
       }
       sparkles = sparkles.filter((sp) => (sp.life -= dt * 1.1) > 0);
       for (const sp of sparkles) {
+        if (pileAt(sp.x) < 1) continue;
         const y = height - pileAt(sp.x) - 1;
         ctx.globalAlpha = Math.min(1, sp.life * 1.4) * 0.9;
         ctx.fillStyle = dark ? "#d8ebff" : "#ffffff";
@@ -151,6 +200,7 @@ export function WinterSnow() {
       if (pileOn && !wantPile) {
         pile.fill(BASE);
         sparkles = [];
+        puffs = [];
       }
       pileOn = wantPile;
       adjustCount();
@@ -159,14 +209,60 @@ export function WinterSnow() {
     };
     const onVisibility = () => (document.visibilityState === "hidden" ? stop() : sync());
 
+    // Maus und Stift: darüberfahren weht weg, klicken wirbelt auf. Finger siehe unten.
+    let mouseX: number | null = null;
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType === "touch") return;
+      if (!nearPile(e.clientY, 20)) {
+        mouseX = null;
+        return;
+      }
+      const from = mouseX ?? e.clientX;
+      const dir = Math.sign(e.clientX - from);
+      if (dir) for (const x of wipePoints(from, e.clientX, 12)) blow(x, 24, dir);
+      mouseX = e.clientX;
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType !== "touch" && nearPile(e.clientY, 20)) blow(e.clientX, 46, 0);
+    };
+
+    // Finger: eigene Touch-Ereignisse, weil Zeiger-Ereignisse beim Scrollen abbrechen. Nichts wird blockiert.
+    let touch: { x: number; startX: number; startY: number; moved: boolean } | null = null;
+    const onTouchStart = (e: TouchEvent) => {
+      const p = e.touches[0];
+      touch = e.touches.length === 1 && p ? { x: p.clientX, startX: p.clientX, startY: p.clientY, moved: false } : null;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      const p = e.touches[0];
+      if (!touch || !p) return;
+      if (Math.hypot(p.clientX - touch.startX, p.clientY - touch.startY) > 8) touch.moved = true;
+      const dir = Math.sign(p.clientX - touch.x);
+      if (dir && nearPile(p.clientY, 36)) for (const x of wipePoints(touch.x, p.clientX, 12)) blow(x, 30, dir);
+      touch.x = p.clientX;
+    };
+    const onTouchEnd = () => {
+      if (touch && !touch.moved && nearPile(touch.startY, 36)) blow(touch.startX, 46, 0);
+      touch = null;
+    };
+
     resize();
     sync();
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    window.addEventListener("pointerdown", onPointerDown, { passive: true });
+    window.addEventListener("touchstart", onTouchStart, { passive: true });
+    window.addEventListener("touchmove", onTouchMove, { passive: true });
+    window.addEventListener("touchend", onTouchEnd, { passive: true });
     window.addEventListener("resize", resize);
     window.addEventListener(SNOW_EVENT, sync);
     document.addEventListener("visibilitychange", onVisibility);
     reduced.addEventListener("change", sync);
     return () => {
       stop();
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchmove", onTouchMove);
+      window.removeEventListener("touchend", onTouchEnd);
       window.removeEventListener("resize", resize);
       window.removeEventListener(SNOW_EVENT, sync);
       document.removeEventListener("visibilitychange", onVisibility);

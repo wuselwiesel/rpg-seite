@@ -88,7 +88,7 @@ export function SnowToggle() {
       {on && (
         <>
           <SnowAmount />
-          <SwitchRow title="Schnee am Boden" hint="Die Schneedecke am unteren Rand. Es schneit auch ohne sie." icon={Layers} checked={pileOn} onToggle={() => store(SNOW_PILE_KEY, pileOn ? "off" : "on")} />
+          <SwitchRow title="Schnee am Boden" hint="Die Schneedecke am unteren Rand. Wisch sie mit Maus oder Finger weg. Es schneit auch ohne sie." icon={Layers} checked={pileOn} onToggle={() => store(SNOW_PILE_KEY, pileOn ? "off" : "on")} />
         </>
       )}
     </div>
