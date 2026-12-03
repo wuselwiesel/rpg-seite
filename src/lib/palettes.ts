@@ -1,5 +1,6 @@
 export type PaletteId =
   | "rose"
+  | "winter"
   | "amaranth"
   | "dusk"
   | "cocoa"
@@ -35,6 +36,7 @@ export const PALETTES: {
   dark: PaletteSwatch;
 }[] = [
   { id: "rose", name: "Rosé", light: { bg: "#fbf5f0", accent: "#96565d", strong: "#525871" }, dark: { bg: "#17151b", accent: "#e3aeb3", strong: "#f2c1a3" } },
+  { id: "winter", name: "Winter", light: { bg: "#e5f5f7", accent: "#17709c", strong: "#285fa0" }, dark: { bg: "#08182a", accent: "#7fd6e6", strong: "#8fb8ff" } },
   { id: "amaranth", name: "Amaranth", light: { bg: "#f7f1e6", accent: "#933b5b", strong: "#6c775a" }, dark: { bg: "#1a1712", accent: "#cf7d97", strong: "#b9c2ab" } },
   { id: "dusk", name: "Dusk", light: { bg: "#f6f3f7", accent: "#815989", strong: "#547089" }, dark: { bg: "#16151c", accent: "#c9a0d1", strong: "#9fbfd6" } },
   { id: "cocoa", name: "Cocoa", light: { bg: "#fbf2ee", accent: "#9d4d60", strong: "#7f5836" }, dark: { bg: "#1c1512", accent: "#f0b3ba", strong: "#c99a6e" } },
@@ -62,3 +64,24 @@ export const PALETTES: {
 
 export const DEFAULT_PALETTE: PaletteId = "rose";
 export const PALETTE_STORAGE_KEY = "palette";
+
+// Winterzeit: 1. Dezember bis 6. Januar. Dann gilt, solange man nichts anderes gewählt hat, die Palette „Winter“ und es schneit.
+// (Das Skript im Kopf der Seite in app/layout.tsx rechnet dasselbe.)
+export function isWinterSeason(date: Date): boolean {
+  const month = date.getMonth();
+  return month === 11 || (month === 0 && date.getDate() <= 6);
+}
+
+export const SNOW_STORAGE_KEY = "wortwinkel:snow";
+export const SNOW_EVENT = "wortwinkel:snow-change";
+
+// Schneefall: gespeicherte Wahl („on“/„off“), sonst nur in der Winterzeit
+export function snowWanted(): boolean {
+  try {
+    const stored = localStorage.getItem(SNOW_STORAGE_KEY);
+    if (stored === "on" || stored === "off") return stored === "on";
+  } catch {
+    /* ohne Speicher: nach Jahreszeit */
+  }
+  return isWinterSeason(new Date());
+}
