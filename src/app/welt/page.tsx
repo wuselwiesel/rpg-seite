@@ -5,7 +5,6 @@ import { getActiveWorld } from "@/lib/worlds";
 import { getWorldDiceEnabled } from "@/lib/world-dice";
 import { getWorldMembers } from "@/lib/world-members";
 import { WorldCover } from "@/components/world-cover";
-import { SettingsMenuButton } from "@/components/settings-menu-button";
 import { WorldTiles, type WorldTileDef } from "./world-tiles";
 
 export const metadata = { title: "Welt" };
@@ -50,8 +49,6 @@ export default async function WorldPage() {
       <div className="mb-5 flex items-center gap-3">
         <WorldCover name={world.name} coverUrl={world.cover_image_url} className="h-11 w-11 shrink-0 rounded-xl text-base" />
         <h1 className="min-w-0 flex-1 truncate font-serif text-3xl text-fg">{world.name}</h1>
-        {/* Menü mit Einstellungen (Konto, Aussehen, Hell/Dunkel …) am Handy gleich hier, über der Suche */}
-        <SettingsMenuButton tone="plain" className="shrink-0 lg:hidden" />
       </div>
       <form action="/search" role="search" className="mb-5">
         <label className="flex h-11 items-center gap-2.5 rounded-full border border-line bg-surface px-4 text-muted focus-within:border-accent">

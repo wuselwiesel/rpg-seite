@@ -86,7 +86,7 @@ export function MobileNav({
               initialUnreadCount={initialUnreadCount}
             />
             {/* Menü (Notizbuch, Einstellungen, Hell/Dunkel …) dort, wo vorher das Notizbuch-Symbol war */}
-            <SettingsMenuButton tone="bare" />
+            <SettingsMenuButton />
             <MobileModeButton />
           </div>
         </div>
