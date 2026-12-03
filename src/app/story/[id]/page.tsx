@@ -20,6 +20,7 @@ import { getWikiTypes } from "@/lib/wiki-data";
 import { datesFromRow } from "@/lib/wiki-calendar";
 import type { StoryEntry, StoryPost } from "@/lib/types";
 import { SceneCast } from "./scene-cast";
+import { SceneConditions } from "./scene-conditions";
 import { SceneArc } from "./scene-arc";
 import { StoryComposer } from "./story-composer";
 import { StoryEntryItem } from "./story-entry-item";
@@ -691,6 +692,13 @@ export default async function StoryPostDetailPage({
         </p>
       ) : (
         <div data-tour="story-composer">
+          <SceneConditions
+            storyPostId={storyPost.id}
+            characterIds={[...participantIds, ...cast.map((c) => c.id)]}
+            ownIds={ownCharacters.map((c) => c.id)}
+            activeId={activeCharacter?.id ?? null}
+            diceEnabled={world?.dice_enabled !== false}
+          />
           <StoryComposer
             storyPostId={storyPost.id}
             worldId={storyPost.world_id}

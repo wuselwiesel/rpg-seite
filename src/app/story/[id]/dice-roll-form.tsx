@@ -4,10 +4,10 @@ import { useActionState, useEffect, useRef, useState, useTransition } from "reac
 import { Clover, Dices } from "lucide-react";
 import { createDiceRoll, getLuckPointsRemaining, rerollWithLuck, type DiceRollState } from "../actions";
 import { parseSheetUrl, fetchPublicSheet } from "@/lib/charakterbogen";
-import { parseTalentConfig } from "@/lib/talents";
+import { DEFAULT_TALENTS, parseTalentConfig, type TalentDef } from "@/lib/talents";
 import { getStatOptions, luckPointsFromGl, type StatOption } from "@/lib/charakterbogen-stats";
 import { normalizeSheet } from "@/lib/sheet-rules";
-import { DICE_CONDITIONS, resolveCondition } from "@/lib/dice-conditions";
+import { attrsForStat, CONDITIONS_EVENT, conditionText, formatModifier, rollModifier, type StoredCondition } from "@/lib/dice-conditions";
 import { createClient } from "@/lib/supabase/client";
 import type { Character } from "@/lib/types";
 import { SearchSelect } from "@/components/search-select";
@@ -22,7 +22,6 @@ type LastRoll = {
   bonus: number;
   die: number;
   targetCharacterId: string | null;
-  condition: string | null;
 };
 
 function CloverRow({ remaining }: { remaining: number }) {
@@ -57,10 +56,9 @@ export function DiceRollForm({
   const [statName, setStatName] = useState("");
   const [value, setValue] = useState("");
   const [bonus, setBonus] = useState("");
-  // Zustand wie „Betrunken“: Auswahl (Zustand) und Stufe, z. B. „betrunken“ und „stark“
-  const [conditionId, setConditionId] = useState("");
-  const [conditionLevel, setConditionLevel] = useState("");
-  const condition = resolveCondition(conditionId && conditionLevel ? `${conditionId}:${conditionLevel}` : "");
+  // Zustände des Charakters und die Talente der Welt: nur zum Anzeigen, gerechnet wird auf dem Server
+  const [conditions, setConditions] = useState<StoredCondition[]>([]);
+  const [talents, setTalents] = useState<TalentDef[]>(DEFAULT_TALENTS);
   const [die, setDie] = useState(20);
   const [target, setTarget] = useState("");
   const [statOptions, setStatOptions] = useState<StatOption[]>([]);
@@ -74,6 +72,8 @@ export function DiceRollForm({
   const [lastSuccess, setLastSuccess] = useState<boolean | null>(null);
   const [luckDismissed, setLuckDismissed] = useState(false);
 
+  const stateText = conditionText(conditions);
+  const stateModifier = rollModifier(conditions, attrsForStat(statName, talents));
   const glueckOption = statOptions.find((o) => o.category === "Attribut" && o.name === "Glück");
   // Anzahl der Glückspunkte pro Szene (nicht der Glück-Wert selbst).
   const luckMax = glueckOption ? luckPointsFromGl(glueckOption.base ?? glueckOption.value) : 0;
@@ -108,6 +108,27 @@ export function DiceRollForm({
     };
   }, [sheetUrl, writerId, worldId]);
 
+  // Zustände laden, auch nach jeder Änderung über dem Schreibfeld
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      const supabase = createClient();
+      const [{ data: rows }, { data: world }] = await Promise.all([
+        supabase.from("character_conditions").select("condition_id, level").eq("character_id", writerId).returns<StoredCondition[]>(),
+        supabase.from("worlds").select("talent_config").eq("id", worldId).maybeSingle<{ talent_config: unknown }>(),
+      ]);
+      if (cancelled) return;
+      setConditions(rows ?? []);
+      setTalents(world?.talent_config ? parseTalentConfig(world.talent_config) : DEFAULT_TALENTS);
+    };
+    void load();
+    window.addEventListener(CONDITIONS_EVENT, load);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(CONDITIONS_EVENT, load);
+    };
+  }, [writerId, worldId]);
+
   // Vor dem ersten Wurf schon anzeigen, wie viele Glückspunkte in dieser Szene noch übrig sind.
   useEffect(() => {
     if (!glueckOption || luckMax <= 0) {
@@ -131,9 +152,8 @@ export function DiceRollForm({
         label,
         statName: statName || null,
         value: value === "" ? null : Number(value),
-        // Bonus samt Malus des Zustands (so rechnet auch der Server)
-        bonus: (bonus === "" ? 0 : Number(bonus)) + (value === "" ? 0 : (condition?.malus ?? 0)),
-        condition: value === "" ? null : (condition?.text ?? null),
+        // Nur der eigene Bonus; die Zustände rechnet der Server bei jedem Wurf selbst dazu
+        bonus: bonus === "" ? 0 : Number(bonus),
         die,
         targetCharacterId: target || null,
       });
@@ -145,8 +165,6 @@ export function DiceRollForm({
       setStatName("");
       setValue("");
       setBonus("");
-      setConditionId("");
-      setConditionLevel("");
       setTarget("");
       setRerollError(null);
     }
@@ -298,47 +316,12 @@ export function DiceRollForm({
           </select>
         </label>
       </div>
-      {value !== "" && (
-        <div className="flex flex-col gap-2">
-          <label className="flex w-48 max-w-full flex-col gap-1 text-sm text-fg-soft">
-            Zustand (optional)
-            <select
-              value={conditionId}
-              onChange={(e) => {
-                setConditionId(e.target.value);
-                setConditionLevel(DICE_CONDITIONS.find((c) => c.id === e.target.value)?.levels[0]?.id ?? "");
-              }}
-              className="rounded-md border border-line bg-app px-3 py-2 text-fg outline-none focus:border-accent"
-            >
-              <option value="">Keiner</option>
-              {DICE_CONDITIONS.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          {conditionId && (
-            <div role="radiogroup" aria-label="Stärke" className="flex flex-wrap gap-1.5">
-              {DICE_CONDITIONS.find((c) => c.id === conditionId)?.levels.map((l) => (
-                <button
-                  key={l.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={conditionLevel === l.id}
-                  onClick={() => setConditionLevel(l.id)}
-                  className={`flex flex-col items-center rounded-lg border px-3 py-1.5 text-sm transition ${conditionLevel === l.id ? "border-accent bg-surface text-fg" : "border-line text-fg-soft hover:border-accent/50"}`}
-                >
-                  <span className="font-medium">{l.label}</span>
-                  <span className="text-xs text-muted">{l.malus}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+      {value !== "" && stateText && (
+        <p className="-mt-1 rounded-lg border border-line bg-surface px-3 py-2 text-xs text-fg-soft">
+          Zustände: {stateText}
+          <span className="mt-0.5 block font-medium text-fg">{stateModifier === 0 ? "Ändert an dieser Probe nichts." : `${formatModifier(stateModifier)} auf diese Probe`}</span>
+        </p>
       )}
-      {value !== "" && condition && <input type="hidden" name="condition" value={`${conditionId}:${conditionLevel}`} />}
-
 
       {targets.length > 0 && (
         <label className="flex flex-col gap-1 text-sm text-fg-soft">

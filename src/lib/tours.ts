@@ -209,7 +209,7 @@ export const TOURS: Tour[] = [
       },
       {
         title: "Glückspunkte",
-        text: "Nach einem Misserfolg kannst du einen Glückspunkt einsetzen und neu würfeln. Wie viele du hast, steht im ChaBo (das gibt es nur in Welten mit Würfeln). Auch ein Zustand wie „Betrunken“ lässt sich bei der Probe wählen, er verändert den Wurf.",
+        text: "Nach einem Misserfolg kannst du einen Glückspunkt einsetzen und neu würfeln. Wie viele du hast, steht im ChaBo (das gibt es nur in Welten mit Würfeln). Zustände wie „Betrunken“ oder „Verletzt“ gibst du deinem Charakter über dem Schreibfeld; sie werden bei jeder Probe eingerechnet.",
         route: "@thread|/story",
       },
       {

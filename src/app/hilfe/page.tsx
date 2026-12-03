@@ -121,13 +121,14 @@ export default async function HelpPage() {
             <strong>Bonus:</strong> Ein positiver Bonus erleichtert die Probe, ein negativer erschwert sie. Er wird auf den Wert gerechnet, nicht auf den Wurf.
           </li>
           <li>
-            <strong>Zustand:</strong> Bei einer Probe mit Wert kannst du einen Zustand wählen, der den Wurf erschwert. Es gibt{" "}
-            {DICE_CONDITIONS.map((c) => (
-              <span key={c.id}>
-                „{c.label}“ in den Stufen {c.levels.map((l) => `${l.label.toLowerCase()} (${l.malus})`).join(", ")}
-              </span>
-            ))}
-            . Die Stufe zieht ihren Wert vom Wert ab, zusätzlich zu einem eigenen Bonus. Im Eintrag des Wurfs steht der Zustand dabei.
+            <strong>Zustände:</strong> Über dem Schreibfeld einer Szene gibst du deinem Charakter mit „+ Zustand“ einen oder mehrere Zustände, jeweils in vier Stufen. Sie bleiben, bis du sie entfernst, und alle in der Welt sehen sie. Bei jeder Probe mit Wert werden sie von selbst eingerechnet: Je Stufe wird ein betroffenes Attribut um 2 schwerer oder um 1 leichter. Bei Talenten zählt der Durchschnitt ihrer beiden Attribute, bei einem frei eingetippten Wert zählt jeder Zustand mit 2 je Stufe. Es gibt:
+            <ul>
+              {DICE_CONDITIONS.map((c) => (
+                <li key={c.id}>
+                  {c.label}: {[c.harder.length ? `schwerer ${c.harder.join(", ")}` : "", c.easier.length ? `leichter ${c.easier.length === ATTR_TABLE.length ? "alle Attribute" : c.easier.join(", ")}` : ""].filter(Boolean).join("; ")}
+                </li>
+              ))}
+            </ul>
           </li>
           <li>
             <strong>Ohne Wert:</strong> Es wird einfach nur gewürfelt, ohne Erfolg oder Misserfolg.

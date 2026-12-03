@@ -19,10 +19,10 @@ import { extractHashtags } from "@/lib/hashtags";
 import { notifyMentionedCharacterIds, createNotification } from "@/lib/notifications";
 import { parseMentionedCharacterIdsFromHtml } from "@/lib/mentions";
 import { isRateLimited } from "@/lib/rate-limit";
-import { resolveCondition } from "@/lib/dice-conditions";
+import { attrsForStat, conditionText, rollModifier, type StoredCondition } from "@/lib/dice-conditions";
 import { getStatOptions } from "@/lib/charakterbogen-stats";
 import { normalizeSheet } from "@/lib/sheet-rules";
-import { parseTalentConfig } from "@/lib/talents";
+import { DEFAULT_TALENTS, parseTalentConfig } from "@/lib/talents";
 import { columnsFromDates, parsePageDates } from "@/lib/wiki-calendar";
 import { loadWikiCalendar } from "@/lib/wiki-calendar-data";
 import { permissionError } from "@/lib/world-permissions";
@@ -1022,8 +1022,6 @@ type RollParams = {
   bonus: number;
   die: number;
   targetCharacterId: string | null;
-  // Bezeichnung eines Zustands wie „Betrunken (stark)“ (der Malus steckt schon im bonus), nur für die Anzeige
-  condition?: string | null;
 };
 
 // Wurde ein Wert aus dem Charakterbogen übernommen (statName), zählt immer der Bogen des schreibenden Charakters,
@@ -1036,6 +1034,20 @@ async function sheetStatValue(supabase: SupabaseClient, worldId: string, charact
   const option = options.find((o) => o.name === statName);
   if (!option) return { error: `„${statName}“ steht nicht im Charakterbogen dieses Charakters.` };
   return { value: option.value };
+}
+
+// Was die Zustände des Charakters an dieser Probe ändern (je nach Attribut oder Talent), samt Text für den Eintrag
+async function conditionEffect(supabase: SupabaseClient, characterId: string, statName: string | null): Promise<{ text: string | null; modifier: number }> {
+  const { data: rows } = await supabase.from("character_conditions").select("condition_id, level").eq("character_id", characterId).returns<StoredCondition[]>();
+  if (!rows?.length) return { text: null, modifier: 0 };
+  let attrs = attrsForStat(statName, DEFAULT_TALENTS);
+  if (statName) {
+    // Welten können eigene Talente haben
+    const { data: character } = await supabase.from("characters").select("worlds(talent_config)").eq("id", characterId).maybeSingle<{ worlds: { talent_config: unknown } | null }>();
+    const config = character?.worlds?.talent_config;
+    if (config) attrs = attrsForStat(statName, parseTalentConfig(config));
+  }
+  return { text: conditionText(rows), modifier: rollModifier(rows, attrs) };
 }
 
 // Für die Anzeige im Würfeln-Formular, bevor überhaupt gewürfelt wurde.
@@ -1080,12 +1092,17 @@ async function performDiceRoll(
   luckRemaining: number | null,
   spentLuck: boolean,
 ): Promise<DiceRollState> {
-  const { characterId, label, statName, value, bonus, die, targetCharacterId } = params;
-  const condition = params.condition?.trim().slice(0, 40) || null;
+  const { characterId, label, statName, value, die, targetCharacterId } = params;
 
   if (await isRateLimited(supabase, "story_entries", "character_id", characterId, 10, 15)) {
     return { error: "Zu viele Würfe in kurzer Zeit. Kurz warten und nochmal versuchen.", luckRemaining: null };
   }
+
+  // Zustände des Charakters (z. B. betrunken und verletzt): der Server rechnet sie bei jeder Probe selbst ein,
+  // damit niemand sie weglassen oder ändern kann
+  const effect = value === null ? { text: null, modifier: 0 } : await conditionEffect(supabase, characterId, statName);
+  const condition = effect.text;
+  const bonus = params.bonus + effect.modifier;
 
   const result = 1 + Math.floor(Math.random() * die);
   // Bonus/Malus (Erschwernis/Erleichterung) wirkt auf den Zielwert, nicht auf den Wurf selbst -
@@ -1168,9 +1185,8 @@ export async function createDiceRoll(
   // Ohne Wert wird nur der reine Würfelwurf angezeigt, ohne Erfolg/Misserfolg-Auswertung.
   const value = rawValue === "" ? null : Number(rawValue);
   const rawBonus = String(formData.get("bonus") ?? "").trim();
-  // Zustand (z. B. Betrunken, stark): sein Malus wird hier auf den Bonus gerechnet, damit niemand ihn weglassen oder ändern kann
-  const condition = resolveCondition(String(formData.get("condition") ?? ""));
-  const bonus = (rawBonus === "" ? 0 : Number(rawBonus)) + (condition?.malus ?? 0);
+  // Eigener Bonus; die Zustände des Charakters kommen in performDiceRoll dazu
+  const bonus = rawBonus === "" ? 0 : Number(rawBonus);
   const die = Number(formData.get("die"));
   const targetCharacterId = String(formData.get("target_character_id") ?? "").trim() || null;
   const rawLuckMax = String(formData.get("luck_max") ?? "").trim();
@@ -1217,7 +1233,7 @@ export async function createDiceRoll(
     supabase,
     user.id,
     storyPostId,
-    { characterId, label, statName, value: rollValue, bonus, die, targetCharacterId, condition: condition?.text ?? null },
+    { characterId, label, statName, value: rollValue, bonus, die, targetCharacterId },
     luckRemaining,
     false,
   );
