@@ -19,7 +19,7 @@ function getServerSnapshot() {
   return false;
 }
 
-export function ThemeToggle() {
+export function ThemeToggle({ size = "h-9 w-9" }: { size?: string } = {}) {
   const isDark = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const [, forceRerender] = useState(0);
 
@@ -37,7 +37,7 @@ export function ThemeToggle() {
       onClick={toggle}
       title={isDark ? "Zum hellen Modus wechseln" : "Zum dunklen Modus wechseln"}
       aria-label={isDark ? "Zum hellen Modus wechseln" : "Zum dunklen Modus wechseln"}
-      className="flex h-9 w-9 items-center justify-center rounded-full text-fg-soft transition hover:bg-surface-2 hover:text-fg"
+      className={`flex ${size} items-center justify-center rounded-full text-fg-soft transition hover:bg-surface-2 hover:text-fg`}
     >
       {isDark ? <Sun className="h-[18px] w-[18px]" strokeWidth={2} /> : <Moon className="h-[18px] w-[18px]" strokeWidth={2} />}
     </button>

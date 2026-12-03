@@ -960,3 +960,6 @@ Markierte Textstellen und gespeicherte Ausschnitte lassen sich als PDF-Datei lad
 - **Dunkelmodus:** Die Lichterkette ist dort bewusst dezent (kleinere Birnen, kaum Lichthof, gedämpfte Farben).
 - **Regler „Stärke des Schneefalls“** unter Einstellungen → Aussehen (nur sichtbar, wenn Schnee an ist): 10 (leicht) bis 100 (Schneesturm), Standard 50; `localStorage wortwinkel:snow-amount`, die Zahl der Flocken ändert sich sofort (`snowFlakeCount` in `lib/palettes.ts`, getestet in `palettes.test.ts`).
 - **Schalter** „Schnee und Lichterkette“ unter Einstellungen → Aussehen (`components/snow-toggle.tsx`, `localStorage wortwinkel:snow`, in der Winterzeit ohne Wahl an). Der Regler nimmt am Handy waagerechtes Ziehen an (`touch-pan-y`).
+
+## Hell/Dunkel in der Kopfzeile am Handy (3. Dezember)
+Der Schalter für Hell/Dunkel (`ThemeToggle`, Prop `size`) sitzt jetzt in der oberen Leiste am Handy (`mobile-nav.tsx`), links neben der Glocke. Damit der Name des Charakters Platz behält, sind die Symbole dort etwas kompakter (32 px, Rand 12 px). Bei sehr schmalen Geräten (320 px) wird der Name stark gekürzt.
