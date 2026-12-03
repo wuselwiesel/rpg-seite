@@ -586,7 +586,7 @@ export function StoryEntryItem({
               {entry.roll_target_character?.name && (
                 <>
                   {" "}
-                  gegen <span className="font-medium text-fg">{entry.roll_target_character.name}</span>
+                  {isCradleLabel(entry.roll_label) ? "für" : "gegen"} <span className="font-medium text-fg">{entry.roll_target_character.name}</span>
                 </>
               )}
               :{" "}

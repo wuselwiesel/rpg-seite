@@ -398,6 +398,7 @@ export function StoryComposer({
           worldId={worldId}
           sheetUrl={writer?.sheet_url}
           targets={others}
+          ownCharacters={ownCharacters}
           writerId={writerId}
           onTyping={() => announceTyping("roll")}
         />

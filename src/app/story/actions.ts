@@ -1250,11 +1250,20 @@ export async function createCradleRoll(
   if (choice !== "ja" && choice !== "nein") return { error: "Bitte angeben, ob verhütet wurde." };
   const isProtected = choice === "ja";
   const vampire = formData.get("vampire") === "on";
-  return postYesNoRoll(storyPostId, worldId, formData, cradleLabel(isProtected, vampire), rollCradle(isProtected, vampire));
+  const pregnantId = String(formData.get("pregnant_character_id") ?? "").trim();
+  if (!pregnantId) return { error: "Bitte auswählen, wer schwanger werden könnte." };
+  return postYesNoRoll(storyPostId, worldId, formData, cradleLabel(isProtected, vampire), rollCradle(isProtected, vampire), pregnantId);
 }
 
 // Gemeinsamer Teil: Rechte prüfen, Wurf in die Szene schreiben
-async function postYesNoRoll(storyPostId: string, worldId: string, formData: FormData, label: string, answer: boolean): Promise<YesNoRollState> {
+async function postYesNoRoll(
+  storyPostId: string,
+  worldId: string,
+  formData: FormData,
+  label: string,
+  answer: boolean,
+  targetId: string | null = null,
+): Promise<YesNoRollState> {
   const secret = formData.get("secret") === "on";
   const supabase = await createClient();
   const {
@@ -1271,7 +1280,14 @@ async function postYesNoRoll(storyPostId: string, worldId: string, formData: For
     return { error: "Zu viele Würfe in kurzer Zeit. Kurz warten und nochmal versuchen." };
   }
 
-  const content = `würfelt${secret ? " geheim" : ""} auf „${label}“: ${yesNoAnswer(label, answer)}`;
+  let target: { world_id: string; owner_id: string; name: string } | null = null;
+  if (targetId) {
+    const { data } = await supabase.from("characters").select("world_id, owner_id, name").eq("id", targetId).maybeSingle<{ world_id: string; owner_id: string; name: string }>();
+    if (!data || data.world_id !== worldId) return { error: "Ungültiger Charakter." };
+    target = data;
+  }
+
+  const content = `würfelt${secret ? " geheim" : ""} auf „${label}“${target ? ` für ${target.name}` : ""}: ${yesNoAnswer(label, answer)}`;
   const { error } = await supabase.from("story_entries").insert({
     story_post_id: storyPostId,
     character_id: characterId,
@@ -1282,10 +1298,25 @@ async function postYesNoRoll(storyPostId: string, worldId: string, formData: For
     roll_die: 2,
     roll_result: answer ? 1 : 2,
     roll_success: answer,
+    roll_target_character_id: targetId,
   });
   if (error) return { error: error.message };
 
   if (!secret) await afterWriting(supabase, storyPostId, user.id, characterId, "", true);
+
+  // Gehört der Charakter jemand anderem, bekommt die Person Bescheid (nicht bei geheimen Würfen, die sieht sie nicht)
+  if (!secret && target && target.owner_id !== user.id) {
+    const { data: actor } = await supabase.from("characters").select("name, avatar_url").eq("id", characterId).maybeSingle();
+    await createNotification(supabase, {
+      userId: target.owner_id,
+      type: "roll",
+      actorName: actor?.name ?? "Jemand",
+      actorAvatarUrl: actor?.avatar_url ?? null,
+      link: `/story/${storyPostId}`,
+      recipientName: target.name,
+      message: `hat die Schicksalswiege für dich befragt: ${yesNoAnswer(label, answer)}`,
+    });
+  }
 
   revalidatePath(`/story/${storyPostId}`);
   return { error: null, answer, secret };

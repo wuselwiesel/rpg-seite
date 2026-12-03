@@ -134,7 +134,7 @@ export default async function RollHistoryPage({ searchParams }: PageProps<"/stor
                       {r.roll_target_character?.name && (
                         <>
                           {" "}
-                          gegen <span className="font-medium text-fg">{r.roll_target_character.name}</span>
+                          {isCradleLabel(r.roll_label) ? "für" : "gegen"} <span className="font-medium text-fg">{r.roll_target_character.name}</span>
                         </>
                       )}
                     </span>

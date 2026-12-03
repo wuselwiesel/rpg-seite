@@ -2,18 +2,35 @@
 
 import { useActionState, useState } from "react";
 import { Baby, EyeOff } from "lucide-react";
+import { SearchSelect, type SearchSelectOption } from "@/components/search-select";
 import { cradleAnswer } from "@/lib/cradle";
+import type { Character } from "@/lib/types";
 import { createCradleRoll, type YesNoRollState } from "../actions";
 
 const INITIAL_STATE: YesNoRollState = { error: null };
 
 // Schicksalswiege: Verhütung wählen, dann entscheidet der Zufall, ob der schreibende Charakter (bzw. das Paar) ein Kind erwartet
-export function CradleRollForm({ storyPostId, worldId, writerId }: { storyPostId: string; worldId: string; writerId: string }) {
+export function CradleRollForm({
+  storyPostId,
+  worldId,
+  writerId,
+  ownCharacters,
+  otherCharacters,
+}: {
+  storyPostId: string;
+  worldId: string;
+  writerId: string;
+  ownCharacters: Character[];
+  otherCharacters: Character[];
+}) {
   const action = createCradleRoll.bind(null, storyPostId, worldId);
   const [state, formAction, pending] = useActionState(action, INITIAL_STATE);
   const [contraception, setContraception] = useState<"" | "ja" | "nein">("");
   const [secret, setSecret] = useState(false);
   const [vampire, setVampire] = useState(false);
+  const [pregnantId, setPregnantId] = useState("");
+  const option = (group: string) => (c: Character): SearchSelectOption => ({ value: c.id, label: c.name, avatar: true, avatarUrl: c.avatar_url, group });
+  const options = [...ownCharacters.map(option("Meine Charaktere")), ...otherCharacters.map(option("Andere Charaktere"))];
 
   const choice = (value: "ja" | "nein", label: string) => (
     <label
@@ -30,6 +47,20 @@ export function CradleRollForm({ storyPostId, worldId, writerId }: { storyPostId
     <form action={formAction} className="flex flex-col gap-3 rounded-xl bg-surface-2 p-4">
       <input type="hidden" name="character_id" value={writerId} />
       <p className="text-sm text-muted">Schwangerschaft: Das Schicksal entscheidet, ob ein Kind unterwegs ist.</p>
+      <div className="flex max-w-xs flex-col gap-1 text-sm text-fg-soft">
+        Wer könnte schwanger werden?
+        <SearchSelect
+          name="pregnant_character_id"
+          value={pregnantId}
+          onChange={setPregnantId}
+          options={options}
+          emptyOption="Bitte wählen"
+          ariaLabel="Wer könnte schwanger werden?"
+          placeholder="Charakter suchen …"
+          className="rounded-md border border-line bg-app px-3 py-2 text-fg"
+        />
+      </div>
+
       <fieldset className="flex flex-wrap items-center gap-2">
         <legend className="mb-1 text-sm text-fg-soft">Verhütung</legend>
         {choice("ja", "Ja")}
@@ -52,7 +83,7 @@ export function CradleRollForm({ storyPostId, worldId, writerId }: { storyPostId
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="submit"
-          disabled={pending || !contraception}
+          disabled={pending || !contraception || !pregnantId}
           className="flex items-center gap-2 rounded-md bg-accent-strong px-4 py-1.5 text-sm font-medium text-on-accent-strong transition hover:opacity-90 disabled:opacity-50"
         >
           <Baby className="h-4 w-4" strokeWidth={2} />

@@ -1,5 +1,5 @@
 import "server-only";
-import { yesNoAnswer } from "./cradle";
+import { isCradleLabel, yesNoAnswer } from "./cradle";
 import sanitizeHtml from "sanitize-html";
 import { createClient } from "@/lib/supabase/server";
 import { stripHtml } from "@/lib/strip-html";
@@ -50,6 +50,7 @@ type EntryRow = {
   chapter_summary: string | null;
   roll_label: string | null;
   roll_kind: string | null;
+  roll_target_character?: { name: string } | null;
   roll_result: number | null;
   roll_value: number | null;
   roll_die: number | null;
@@ -120,7 +121,7 @@ export async function loadBook(scope: { sceneId: string } | { arcId: string } | 
       ...(await allRows<EntryRow>((from, to) =>
         supabase
           .from("story_entries")
-          .select("story_post_id, content, kind, chapter_title, chapter_summary, roll_label, roll_kind, roll_result, roll_value, roll_die, roll_success, created_at, characters!story_entries_character_id_fkey(name)")
+          .select("story_post_id, content, kind, chapter_title, chapter_summary, roll_label, roll_kind, roll_result, roll_value, roll_die, roll_success, created_at, characters!story_entries_character_id_fkey(name), roll_target_character:characters!story_entries_roll_target_character_id_fkey(name)")
           .in("story_post_id", ids)
           .eq("roll_secret", false)
           .order("created_at", { ascending: true })
@@ -148,7 +149,7 @@ export async function loadBook(scope: { sceneId: string } | { arcId: string } | 
         if (e.roll_label) {
           const text =
             e.roll_kind === "yesno"
-              ? `würfelt auf „${e.roll_label}“: ${yesNoAnswer(e.roll_label, e.roll_success)}`
+              ? `würfelt auf „${e.roll_label}“${isCradleLabel(e.roll_label) && e.roll_target_character?.name ? ` für ${e.roll_target_character.name}` : ""}: ${yesNoAnswer(e.roll_label, e.roll_success)}`
               : `würfelt auf „${e.roll_label}“: ${e.roll_result}/${e.roll_value} (W${e.roll_die}) – ${e.roll_success ? "Erfolg" : "Misserfolg"}`;
           return { kind: "roll", author: e.characters?.name ?? "", html: `<p>${escapeXml(text)}</p>` };
         }

@@ -12,6 +12,7 @@ export function DiceTab({
   worldId,
   sheetUrl,
   targets,
+  ownCharacters,
   writerId,
   onTyping,
 }: {
@@ -19,6 +20,7 @@ export function DiceTab({
   worldId: string;
   sheetUrl?: string | null;
   targets: Character[];
+  ownCharacters: Character[];
   writerId: string;
   onTyping?: () => void;
 }) {
@@ -46,7 +48,13 @@ export function DiceTab({
       ) : mode === "yesno" ? (
         <YesNoRollForm storyPostId={storyPostId} worldId={worldId} writerId={writerId} onTyping={onTyping} />
       ) : (
-        <CradleRollForm storyPostId={storyPostId} worldId={worldId} writerId={writerId} />
+        <CradleRollForm
+          storyPostId={storyPostId}
+          worldId={worldId}
+          writerId={writerId}
+          ownCharacters={ownCharacters}
+          otherCharacters={targets.filter((c) => !ownCharacters.some((o) => o.id === c.id))}
+        />
       )}
     </div>
   );
