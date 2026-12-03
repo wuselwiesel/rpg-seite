@@ -6,8 +6,25 @@ import { blowAway, wipePoints } from "@/lib/snow-pile";
 
 type Flake = { x: number; y: number; r: number; vy: number; drift: number; phase: number };
 type Sparkle = { x: number; life: number };
-// Aufgewirbelter Schnee: fliegt kurz hoch und verblasst
-type Puff = { x: number; y: number; vx: number; vy: number; r: number; life: number };
+// Aufgewirbelter Pulverschnee: feine Körnchen (mist = false) und weiche Staubschwaden (mist = true), die schweben und verblassen
+type Puff = { x: number; y: number; vx: number; vy: number; r: number; life: number; max: number; mist: boolean };
+const MAX_PUFFS = 900;
+
+// Weiche Schwade einmal vorzeichnen, dann nur noch skaliert stempeln
+function mistSprite(rgb: string) {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = c.getContext("2d");
+  if (g) {
+    const fade = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    fade.addColorStop(0, `rgba(${rgb},0.9)`);
+    fade.addColorStop(0.5, `rgba(${rgb},0.4)`);
+    fade.addColorStop(1, `rgba(${rgb},0)`);
+    g.fillStyle = fade;
+    g.fillRect(0, 0, 64, 64);
+  }
+  return c;
+}
 
 // Schneefall über der ganzen Seite samt dünner Schneedecke am unteren Rand, die mit jeder gelandeten Flocke wächst: eine durchsichtige Fläche, die Klicks durchlässt.
 // Die Decke lässt sich mit Maus oder Finger wegwehen (darüberstreichen) oder aufwirbeln (klicken, antippen).
@@ -34,6 +51,9 @@ export function WinterSnow() {
     // Frisch freigewehte Spalten: bis zu diesem Zeitpunkt rutscht nichts von den Seiten nach
     let rest = new Float64Array(0);
     let puffs: Puff[] = [];
+    // Im hellen Modus bläulich, sonst sieht man den Staub auf dem hellen Grund nicht
+    const mistDark = mistSprite("235,245,255");
+    const mistLight = mistSprite("150,188,225");
     // Ohne Schneedecke (Schalter in „Aussehen“) fallen die Flocken unten einfach aus dem Bild
     let pileOn = snowPileWanted();
 
@@ -69,20 +89,27 @@ export function WinterSnow() {
 
     const pileAt = (x: number) => pile[Math.min(pile.length - 1, Math.max(0, Math.round(x / COL)))] ?? BASE;
 
-    // Schnee um x wegnehmen und als kleine Wolke hochwirbeln. dir: Richtung der Bewegung (0 beim Antippen)
+    // Schnee um x wegnehmen und zu Pulver zerstäuben. dir: Richtung der Bewegung (0 beim Antippen)
     const blow = (x: number, radius: number, dir: number) => {
+      const spawn = (px: number, py: number, mist: boolean) => {
+        if (puffs.length >= MAX_PUFFS) return;
+        const life = mist ? 0.7 + Math.random() * 0.7 : 0.8 + Math.random() * 0.9;
+        const power = mist ? 0.45 : 1;
+        puffs.push({
+          x: px,
+          y: py,
+          vx: (dir * (50 + Math.random() * 170) + (Math.random() - 0.5) * (dir ? 70 : 220)) * power,
+          vy: -(20 + Math.random() * Math.random() * (dir ? 170 : 260)) * power,
+          r: mist ? 5 + Math.random() * 6 : 0.35 + Math.random() * Math.random() * 0.95,
+          life,
+          max: life,
+          mist,
+        });
+      };
       for (const b of blowAway(pile, x, COL, radius)) {
-        const n = Math.min(4, Math.ceil(b.amount / 3));
-        for (let k = 0; k < n && puffs.length < 240; k++) {
-          puffs.push({
-            x: b.x + (Math.random() - 0.5) * COL,
-            y: height - Math.random() * b.amount,
-            vx: dir * (40 + Math.random() * 90) + (Math.random() - 0.5) * (dir ? 40 : 130),
-            vy: -(50 + Math.random() * (dir ? 90 : 170)),
-            r: 1 + Math.random() * 2,
-            life: 0.7 + Math.random() * 0.6,
-          });
-        }
+        const grains = Math.min(16, Math.ceil(b.amount * 1.6));
+        for (let k = 0; k < grains; k++) spawn(b.x + (Math.random() - 0.5) * COL * 2, height - Math.random() * (b.amount + 3), false);
+        if (Math.random() < 0.6) spawn(b.x, height - b.amount / 2, true);
       }
       const until = performance.now() + 6000;
       for (let i = Math.max(0, Math.floor((x - radius) / COL)); i <= Math.min(rest.length - 1, Math.ceil((x + radius) / COL)); i++) rest[i] = until;
@@ -128,18 +155,27 @@ export function WinterSnow() {
         raf = requestAnimationFrame(frame);
         return;
       }
-      // Aufgewirbelter Schnee
-      puffs = puffs.filter((p) => (p.life -= dt) > 0 && p.y < height + 4);
+      // Aufgewirbelter Pulverschnee: bremst in der Luft schnell ab, tanzt leicht und sinkt langsam
+      puffs = puffs.filter((p) => (p.life -= dt) > 0 && p.y < height + 8);
+      const sprite = dark ? mistDark : mistLight;
+      ctx.fillStyle = dark ? "#f2f8ff" : "#8fb4da";
       for (const p of puffs) {
-        p.vy += 240 * dt;
-        p.vx *= 1 - Math.min(1, dt * 1.6);
+        const drag = 1 - Math.min(1, dt * 3);
+        p.vx = p.vx * drag + (p.mist ? 0 : (Math.random() - 0.5) * 220 * dt);
+        p.vy = p.vy * drag + (p.mist ? 6 : 75) * dt;
         p.x += p.vx * dt;
         p.y += p.vy * dt;
-        ctx.globalAlpha = Math.min(1, p.life * 1.8);
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fill();
-        if (!dark) ctx.stroke();
+        const left = p.life / p.max;
+        if (p.mist) {
+          const size = p.r * (1 + (1 - left) * 2.2) * 2;
+          ctx.globalAlpha = left * (dark ? 0.3 : 0.42);
+          ctx.drawImage(sprite, p.x - size / 2, p.y - size / 2, size, size);
+        } else {
+          ctx.globalAlpha = Math.min(1, left * 1.6) * 0.8;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       ctx.globalAlpha = 1;
       // Die Decke glättet sich von selbst: Spitzen sinken seitlich ab
