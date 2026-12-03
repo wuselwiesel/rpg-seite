@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { SNOW_EVENT, snowWanted } from "@/lib/palettes";
+import { SNOW_EVENT, snowAmount, snowFlakeCount, snowWanted } from "@/lib/palettes";
 
-type Flake = { x: number; y: number; r: number; vy: number; drift: number; phase: number; star: boolean; spin: number };
+type Flake = { x: number; y: number; r: number; vy: number; drift: number; phase: number };
 type Sparkle = { x: number; life: number };
 
 // Schneefall über der ganzen Seite samt dünner Schneedecke am unteren Rand, die mit jeder gelandeten Flocke wächst: eine durchsichtige Fläche, die Klicks durchlässt.
@@ -28,21 +28,15 @@ export function WinterSnow() {
     let maxPile = 12;
     let pile = new Float32Array(0);
 
-    // Etwa jede fünfte größere Flocke ist ein kleiner Schneestern, der sich langsam dreht
-    const make = (fromTop: boolean): Flake => {
-      const r = 1 + Math.random() * 2.6;
-      return {
-        x: Math.random() * width,
-        y: fromTop ? -10 : Math.random() * height,
-        r,
-        vy: 22 + Math.random() * 38,
-        drift: 8 + Math.random() * 16,
-        phase: Math.random() * Math.PI * 2,
-        star: r > 2.3 && Math.random() < 0.55,
-        spin: (Math.random() - 0.5) * 1.6,
-      };
-    };
-    // Glitzer auf der Schneedecke: kleine Sterne, die kurz aufblitzen
+    const make = (fromTop: boolean): Flake => ({
+      x: Math.random() * width,
+      y: fromTop ? -10 : Math.random() * height,
+      r: 1 + Math.random() * 2.6,
+      vy: 22 + Math.random() * 38,
+      drift: 8 + Math.random() * 16,
+      phase: Math.random() * Math.PI * 2,
+    });
+    // Glitzer auf der Schneedecke: kleine runde Lichtpunkte, die kurz aufblitzen
     let sparkles: Sparkle[] = [];
     let nextSparkle = 0;
 
@@ -55,8 +49,7 @@ export function WinterSnow() {
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const count = Math.min(110, Math.max(30, Math.round((width * height) / 14000)));
-      flakes = Array.from({ length: count }, () => make(false));
+      flakes = Array.from({ length: snowFlakeCount(width * height, snowAmount()) }, () => make(false));
       maxPile = width < 520 ? 9 : 13;
       pile = new Float32Array(Math.ceil(width / COL) + 2).fill(BASE);
     };
@@ -91,30 +84,10 @@ export function WinterSnow() {
           flakes[i] = make(true);
           continue;
         }
-        if (f.star) {
-          const arm = f.r * 2.1;
-          const rot = f.phase * f.spin;
-          const path = new Path2D();
-          for (let k = 0; k < 3; k++) {
-            const a = rot + (k * Math.PI) / 3;
-            path.moveTo(x - Math.cos(a) * arm, f.y - Math.sin(a) * arm);
-            path.lineTo(x + Math.cos(a) * arm, f.y + Math.sin(a) * arm);
-          }
-          if (!dark) {
-            ctx.strokeStyle = "rgba(110,150,195,0.6)";
-            ctx.lineWidth = 2.6;
-            ctx.stroke(path);
-          }
-          ctx.strokeStyle = "rgba(255,255,255,0.98)";
-          ctx.lineWidth = 1.2;
-          ctx.stroke(path);
-          ctx.lineWidth = 0.8;
-        } else {
-          ctx.beginPath();
-          ctx.arc(x, f.y, f.r, 0, Math.PI * 2);
-          ctx.fill();
-          if (!dark) ctx.stroke();
-        }
+        ctx.beginPath();
+        ctx.arc(x, f.y, f.r, 0, Math.PI * 2);
+        ctx.fill();
+        if (!dark) ctx.stroke();
       }
       // Die Decke glättet sich von selbst: Spitzen sinken seitlich ab
       const prev = Float32Array.from(pile);
@@ -132,7 +105,7 @@ export function WinterSnow() {
         ctx.lineWidth = 1;
         ctx.stroke();
       }
-      // Glitzern: alle paar Zehntelsekunden blitzt irgendwo auf der Decke ein Sternchen auf
+      // Glitzern: alle paar Zehntelsekunden blitzt irgendwo auf der Decke ein Lichtpunkt auf
       if (t > nextSparkle && sparkles.length < 8) {
         sparkles.push({ x: Math.random() * width, life: 1 });
         nextSparkle = t + 250 + Math.random() * 450;
@@ -140,19 +113,11 @@ export function WinterSnow() {
       sparkles = sparkles.filter((sp) => (sp.life -= dt * 1.1) > 0);
       for (const sp of sparkles) {
         const y = height - pileAt(sp.x) - 1;
-        const size = 2.5 + 3 * Math.sin(sp.life * Math.PI);
-        ctx.globalAlpha = Math.min(1, sp.life * 1.6);
-        ctx.fillStyle = dark ? "#cfe6ff" : "#ffffff";
-        ctx.strokeStyle = "rgba(110,150,195,0.7)";
-        ctx.lineWidth = 0.7;
+        ctx.globalAlpha = Math.min(1, sp.life * 1.4) * 0.9;
+        ctx.fillStyle = dark ? "#d8ebff" : "#ffffff";
         ctx.beginPath();
-        ctx.moveTo(sp.x, y - size);
-        ctx.quadraticCurveTo(sp.x, y, sp.x + size, y);
-        ctx.quadraticCurveTo(sp.x, y, sp.x, y + size);
-        ctx.quadraticCurveTo(sp.x, y, sp.x - size, y);
-        ctx.quadraticCurveTo(sp.x, y, sp.x, y - size);
+        ctx.arc(sp.x, y, 1.2 + 1.6 * Math.sin(sp.life * Math.PI), 0, Math.PI * 2);
         ctx.fill();
-        if (!dark) ctx.stroke();
         ctx.globalAlpha = 1;
       }
       raf = requestAnimationFrame(frame);
@@ -168,7 +133,14 @@ export function WinterSnow() {
       last = performance.now();
       raf = requestAnimationFrame(frame);
     };
+    // Regler in „Aussehen“: Flocken dazugeben oder wegnehmen, ohne neu zu beginnen
+    const adjustCount = () => {
+      const want = snowFlakeCount(width * height, snowAmount());
+      if (flakes.length > want) flakes.length = want;
+      while (flakes.length < want) flakes.push(make(true));
+    };
     const sync = () => {
+      adjustCount();
       if (snowWanted() && !reduced.matches) start();
       else stop();
     };

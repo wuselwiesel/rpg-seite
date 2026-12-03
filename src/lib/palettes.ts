@@ -85,3 +85,32 @@ export function snowWanted(): boolean {
   }
   return isWinterSeason(new Date());
 }
+
+// Stärke des Schneefalls: Regler von 10 (leicht) bis 100 (Schneesturm), Standard 50 (so viel wie bisher)
+export const SNOW_AMOUNT_KEY = "wortwinkel:snow-amount";
+export const SNOW_AMOUNT_DEFAULT = 50;
+export const SNOW_AMOUNT_MIN = 10;
+export const SNOW_AMOUNT_MAX = 100;
+
+export function clampSnowAmount(value: unknown): number {
+  if (value === null || value === undefined || value === "") return SNOW_AMOUNT_DEFAULT;
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n)) return SNOW_AMOUNT_DEFAULT;
+  return Math.min(SNOW_AMOUNT_MAX, Math.max(SNOW_AMOUNT_MIN, Math.round(n)));
+}
+
+export function snowAmount(): number {
+  try {
+    const stored = localStorage.getItem(SNOW_AMOUNT_KEY);
+    if (stored !== null) return clampSnowAmount(stored);
+  } catch {
+    /* ohne Speicher: Standard */
+  }
+  return SNOW_AMOUNT_DEFAULT;
+}
+
+// Anzahl Flocken: bei 50 so viel wie bisher (nach Fläche), bei 10 etwa ein Fünftel, bei 100 das Doppelte
+export function snowFlakeCount(area: number, amount: number): number {
+  const base = Math.min(110, Math.max(30, Math.round(area / 14000)));
+  return Math.max(6, Math.round((base * amount) / 50));
+}

@@ -2066,7 +2066,11 @@ html:not(.dark) .winter-lights .glow { opacity: 0.12; }
 html:not(.dark) .winter-lights .glass { stroke: rgba(20, 40, 80, 0.45); stroke-width: 0.8px; }
 .winter-lights .wire { stroke: rgba(40, 70, 110, 0.7); }
 .winter-lights .cap { fill: rgba(40, 70, 110, 0.9); }
-.dark .winter-lights .wire { stroke: rgba(160, 195, 235, 0.55); }
+.dark .winter-lights { opacity: 0.8; filter: saturate(0.7) brightness(0.82); }
+/* Dunkel: kleinere, zurückhaltende Birnen mit kaum sichtbarem Lichthof */
+.dark .winter-lights .glow { opacity: 0.1; transform-box: fill-box; transform-origin: center; transform: scale(0.5); }
+.dark .winter-lights .glass { transform-box: fill-box; transform-origin: center; transform: scale(0.8); }
+.dark .winter-lights .wire { stroke: rgba(160, 195, 235, 0.4); }
 .dark .winter-lights .cap { fill: rgba(160, 195, 235, 0.85); }
 @keyframes winter-twinkle {
   0%, 100% { opacity: 1; }
@@ -2074,7 +2078,7 @@ html:not(.dark) .winter-lights .glass { stroke: rgba(20, 40, 80, 0.45); stroke-w
 }
 @keyframes winter-flash {
   0% { transform: translateY(0) scale(1); filter: brightness(1); }
-  25% { transform: translateY(3px) scale(1.55); filter: brightness(1.7); }
+  25% { transform: translateY(3px) scale(1.4); filter: brightness(1.45); }
   100% { transform: translateY(0) scale(1); filter: brightness(1); }
 }
 .winter-lights .bulb { animation: winter-twinkle 2.6s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 10%; cursor: pointer; }
