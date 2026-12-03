@@ -1,5 +1,6 @@
 "use client";
 
+import { isCradleLabel, yesNoAnswer } from "@/lib/cradle";
 import { confirmDialog, alertDialog } from "@/components/confirm-dialog";
 import { EmojiHtml } from "@/components/custom-emoji-provider";
 import { useEffect, useRef, useState, useActionState } from "react";
@@ -609,10 +610,10 @@ export function StoryEntryItem({
             {entry.roll_kind === "yesno" && (
               <span
                 className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                  entry.roll_success ? "bg-green-500/15 text-green-700 dark:text-green-400" : "bg-red-500/15 text-red-700 dark:text-red-400"
+                  isCradleLabel(entry.roll_label) ? "bg-accent/15 text-fg" : entry.roll_success ? "bg-green-500/15 text-green-700 dark:text-green-400" : "bg-red-500/15 text-red-700 dark:text-red-400"
                 }`}
               >
-                {entry.roll_success ? "Ja" : "Nein"}
+                {yesNoAnswer(entry.roll_label, entry.roll_success)}
               </span>
             )}
             {entry.roll_secret && <EyeOff className="h-3.5 w-3.5 shrink-0 text-muted" strokeWidth={2} aria-label="Geheim" />}

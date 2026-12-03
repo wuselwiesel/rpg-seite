@@ -1,5 +1,6 @@
 "use server";
 
+import { cradleLabel, rollCradle, yesNoAnswer } from "@/lib/cradle";
 import { syncCharacterBadges } from "@/lib/badges-server";
 import { after } from "next/server";
 import { cookies } from "next/headers";
@@ -1234,9 +1235,26 @@ export async function createYesNoRoll(
   formData: FormData,
 ): Promise<YesNoRollState> {
   const label = String(formData.get("label") ?? "").trim().slice(0, 200);
-  const secret = formData.get("secret") === "on";
   if (!label) return { error: "Bitte die Frage angeben." };
+  return postYesNoRoll(storyPostId, worldId, formData, label, Math.random() < 0.5);
+}
 
+// Wiegenorakel: Schwangerschaftszufall mit oder ohne Verhütung (lib/cradle.ts)
+export async function createCradleRoll(
+  storyPostId: string,
+  worldId: string,
+  _prevState: YesNoRollState | null,
+  formData: FormData,
+): Promise<YesNoRollState> {
+  const choice = String(formData.get("contraception") ?? "");
+  if (choice !== "ja" && choice !== "nein") return { error: "Bitte angeben, ob verhütet wurde." };
+  const isProtected = choice === "ja";
+  return postYesNoRoll(storyPostId, worldId, formData, cradleLabel(isProtected), rollCradle(isProtected));
+}
+
+// Gemeinsamer Teil: Rechte prüfen, Wurf in die Szene schreiben
+async function postYesNoRoll(storyPostId: string, worldId: string, formData: FormData, label: string, answer: boolean): Promise<YesNoRollState> {
+  const secret = formData.get("secret") === "on";
   const supabase = await createClient();
   const {
     data: { user },
@@ -1252,8 +1270,7 @@ export async function createYesNoRoll(
     return { error: "Zu viele Würfe in kurzer Zeit. Kurz warten und nochmal versuchen." };
   }
 
-  const answer = Math.random() < 0.5;
-  const content = `würfelt${secret ? " geheim" : ""} auf „${label}“: ${answer ? "Ja" : "Nein"}`;
+  const content = `würfelt${secret ? " geheim" : ""} auf „${label}“: ${yesNoAnswer(label, answer)}`;
   const { error } = await supabase.from("story_entries").insert({
     story_post_id: storyPostId,
     character_id: characterId,

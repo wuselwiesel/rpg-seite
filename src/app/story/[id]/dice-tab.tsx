@@ -4,8 +4,9 @@ import { useState } from "react";
 import type { Character } from "@/lib/types";
 import { DiceRollForm } from "./dice-roll-form";
 import { YesNoRollForm } from "./yes-no-roll-form";
+import { CradleRollForm } from "./cradle-roll-form";
 
-// Reiter „Würfeln“: normaler Würfelwurf oder Ja/Nein-Wurf
+// Reiter „Würfeln“: normaler Würfelwurf, Ja/Nein-Wurf oder Wiegenorakel (Schwangerschaft)
 export function DiceTab({
   storyPostId,
   worldId,
@@ -21,8 +22,8 @@ export function DiceTab({
   writerId: string;
   onTyping?: () => void;
 }) {
-  const [mode, setMode] = useState<"dice" | "yesno">("dice");
-  const item = (id: "dice" | "yesno", label: string) => (
+  const [mode, setMode] = useState<"dice" | "yesno" | "cradle">("dice");
+  const item = (id: "dice" | "yesno" | "cradle", label: string) => (
     <button
       type="button"
       role="radio"
@@ -38,11 +39,14 @@ export function DiceTab({
       <div role="radiogroup" aria-label="Art des Wurfs" className="flex w-fit gap-1 rounded-lg bg-surface-2 p-1">
         {item("dice", "Würfel")}
         {item("yesno", "Ja / Nein")}
+        {item("cradle", "Wiegenorakel")}
       </div>
       {mode === "dice" ? (
         <DiceRollForm storyPostId={storyPostId} worldId={worldId} sheetUrl={sheetUrl} targets={targets} writerId={writerId} onTyping={onTyping} />
-      ) : (
+      ) : mode === "yesno" ? (
         <YesNoRollForm storyPostId={storyPostId} worldId={worldId} writerId={writerId} onTyping={onTyping} />
+      ) : (
+        <CradleRollForm storyPostId={storyPostId} worldId={worldId} writerId={writerId} />
       )}
     </div>
   );

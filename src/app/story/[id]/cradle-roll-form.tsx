@@ -1,0 +1,64 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import { Baby, EyeOff } from "lucide-react";
+import { cradleAnswer } from "@/lib/cradle";
+import { createCradleRoll, type YesNoRollState } from "../actions";
+
+const INITIAL_STATE: YesNoRollState = { error: null };
+
+// Wiegenorakel: Verhütung wählen, dann entscheidet der Zufall, ob der schreibende Charakter (bzw. das Paar) ein Kind erwartet
+export function CradleRollForm({ storyPostId, worldId, writerId }: { storyPostId: string; worldId: string; writerId: string }) {
+  const action = createCradleRoll.bind(null, storyPostId, worldId);
+  const [state, formAction, pending] = useActionState(action, INITIAL_STATE);
+  const [contraception, setContraception] = useState<"" | "ja" | "nein">("");
+  const [secret, setSecret] = useState(false);
+
+  const choice = (value: "ja" | "nein", label: string) => (
+    <label
+      className={`cursor-pointer rounded-md border px-4 py-1.5 text-sm transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${
+        contraception === value ? "border-accent-strong bg-accent-strong font-medium text-on-accent-strong" : "border-line bg-app text-fg-soft hover:text-fg"
+      }`}
+    >
+      <input type="radio" name="contraception" value={value} checked={contraception === value} onChange={() => setContraception(value)} className="sr-only" />
+      {label}
+    </label>
+  );
+
+  return (
+    <form action={formAction} className="flex flex-col gap-3 rounded-xl bg-surface-2 p-4">
+      <input type="hidden" name="character_id" value={writerId} />
+      <p className="text-sm text-muted">Schwangerschaft: Das Schicksal entscheidet, ob ein Kind unterwegs ist.</p>
+      <fieldset className="flex flex-wrap items-center gap-2">
+        <legend className="mb-1 text-sm text-fg-soft">Verhütung</legend>
+        {choice("ja", "Ja")}
+        {choice("nein", "Nein")}
+      </fieldset>
+
+      <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-fg-soft">
+        <input type="checkbox" name="secret" checked={secret} onChange={(e) => setSecret(e.target.checked)} className="h-4 w-4 accent-[var(--accent)]" />
+        <EyeOff className="h-4 w-4" strokeWidth={2} />
+        Geheim
+      </label>
+
+      {state.error && <p className="text-sm text-red-600 dark:text-red-400">{state.error}</p>}
+
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="submit"
+          disabled={pending || !contraception}
+          className="flex items-center gap-2 rounded-md bg-accent-strong px-4 py-1.5 text-sm font-medium text-on-accent-strong transition hover:opacity-90 disabled:opacity-50"
+        >
+          <Baby className="h-4 w-4" strokeWidth={2} />
+          {pending ? "Würfle..." : "Orakel befragen"}
+        </button>
+        {!pending && !state.error && state.answer != null && (
+          <span role="status" className="inline-flex items-center gap-1.5 rounded-full bg-accent/15 px-3 py-1 text-sm font-medium text-fg">
+            {state.secret && <EyeOff className="h-3.5 w-3.5" strokeWidth={2} />}
+            {cradleAnswer(state.answer)}
+          </span>
+        )}
+      </div>
+    </form>
+  );
+}

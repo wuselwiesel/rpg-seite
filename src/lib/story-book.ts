@@ -1,4 +1,5 @@
 import "server-only";
+import { yesNoAnswer } from "./cradle";
 import sanitizeHtml from "sanitize-html";
 import { createClient } from "@/lib/supabase/server";
 import { stripHtml } from "@/lib/strip-html";
@@ -147,7 +148,7 @@ export async function loadBook(scope: { sceneId: string } | { arcId: string } | 
         if (e.roll_label) {
           const text =
             e.roll_kind === "yesno"
-              ? `würfelt auf „${e.roll_label}“: ${e.roll_success ? "Ja" : "Nein"}`
+              ? `würfelt auf „${e.roll_label}“: ${yesNoAnswer(e.roll_label, e.roll_success)}`
               : `würfelt auf „${e.roll_label}“: ${e.roll_result}/${e.roll_value} (W${e.roll_die}) – ${e.roll_success ? "Erfolg" : "Misserfolg"}`;
           return { kind: "roll", author: e.characters?.name ?? "", html: `<p>${escapeXml(text)}</p>` };
         }

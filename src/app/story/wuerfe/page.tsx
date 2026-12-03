@@ -1,3 +1,4 @@
+import { isCradleLabel, yesNoAnswer } from "@/lib/cradle";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ChevronLeft, ChevronRight, Clover, Dices, EyeOff } from "lucide-react";
@@ -142,10 +143,10 @@ export default async function RollHistoryPage({ searchParams }: PageProps<"/stor
                     {r.roll_kind === "yesno" ? (
                       <span
                         className={`rounded-full px-2.5 py-0.5 text-sm font-medium ${
-                          r.roll_success ? "bg-green-500/15 text-green-700 dark:text-green-400" : "bg-red-500/15 text-red-700 dark:text-red-400"
+                          isCradleLabel(r.roll_label) ? "bg-accent/15 text-fg" : r.roll_success ? "bg-green-500/15 text-green-700 dark:text-green-400" : "bg-red-500/15 text-red-700 dark:text-red-400"
                         }`}
                       >
-                        {r.roll_success ? "Ja" : "Nein"}
+                        {yesNoAnswer(r.roll_label, r.roll_success)}
                       </span>
                     ) : (
                       <>
