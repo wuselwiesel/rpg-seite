@@ -132,7 +132,8 @@ export function WinterSnow() {
     };
 
     const frame = (t: number) => {
-      const dt = Math.min((t - last) / 1000 || 0, 0.05);
+      // Nie rückwärts: der erste Zeitstempel kann älter sein als der Start (sonst negative Radien, und der Schnee bleibt stehen)
+      const dt = Math.max(0, Math.min((t - last) / 1000 || 0, 0.05));
       last = t;
       ctx.clearRect(0, 0, width, height);
       const dark = document.documentElement.classList.contains("dark");
