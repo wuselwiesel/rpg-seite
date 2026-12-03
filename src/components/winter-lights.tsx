@@ -6,7 +6,7 @@ import { SNOW_EVENT, snowWanted } from "@/lib/palettes";
 
 // Schmale Lichterkette am oberen Rand. Ein Klick auf eine Glühbirne lässt eine Lichtwelle von dort über die Kette laufen und wechselt die Farben.
 // Nur die Glühbirnen fangen Klicks ab, alles andere geht durch. Läuft mit dem Schalter „Schnee und Lichterkette“ (Winterzeit von selbst).
-const COLORS = ["#ff4d63", "#4aa8ff", "#8fd3ff", "#ffffff", "#ff7d8e", "#7b8cff", "#5ee0d4", "#ffd88a"];
+const COLORS = ["#ff4d63", "#4aa8ff", "#5bc2ff", "#3fd08a", "#ff7d8e", "#7b8cff", "#5ee0d4", "#ffd34d"];
 
 export function WinterLights() {
   const [width, setWidth] = useState(0);
@@ -77,7 +77,7 @@ export function WinterLights() {
           <g
             key={`${i}-${wave?.id ?? 0}`}
             className={`bulb${wave ? " flash" : ""}`}
-            style={{ pointerEvents: "auto", animationDelay: wave ? `${Math.abs(i - wave.from) * 55}ms` : undefined }}
+            style={{ pointerEvents: "auto", color, animationDelay: wave ? `${Math.abs(i - wave.from) * 55}ms` : undefined }}
             onClick={() => {
               setShift((s) => s + 1);
               setWave((w) => ({ from: i, id: (w?.id ?? 0) + 1 }));

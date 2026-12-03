@@ -2061,16 +2061,16 @@ html.has-lights aside.chrome { padding-top: 2.2rem; }
 /* Am Handy: Platz zwischen oberer Leiste und Inhalt (Story-Reihe), in dem die Kette hängt */
 html.has-lights .chrome.sticky { margin-bottom: 22px; }
 /* Hell: kräftigere Farben, damit die Birnen auf dem hellen Grund leuchten */
-html:not(.dark) .winter-lights { filter: saturate(1.9) brightness(0.8); }
-html:not(.dark) .winter-lights .glow { opacity: 0.12; }
-html:not(.dark) .winter-lights .glass { stroke: rgba(20, 40, 80, 0.45); stroke-width: 0.8px; }
+html:not(.dark) .winter-lights { filter: saturate(1.5) brightness(0.96); }
+html:not(.dark) .winter-lights .glow { opacity: 0.2; transform-box: fill-box; transform-origin: center; transform: scale(0.62); }
+html:not(.dark) .winter-lights .glass { stroke: rgba(20, 40, 80, 0.4); stroke-width: 0.8px; filter: drop-shadow(0 0 2.5px currentColor); }
 .winter-lights .wire { stroke: rgba(40, 70, 110, 0.7); }
 .winter-lights .cap { fill: rgba(40, 70, 110, 0.9); }
-.dark .winter-lights { opacity: 0.8; filter: saturate(0.7) brightness(0.82); }
-/* Dunkel: kleinere, zurückhaltende Birnen mit kaum sichtbarem Lichthof */
-.dark .winter-lights .glow { opacity: 0.1; transform-box: fill-box; transform-origin: center; transform: scale(0.5); }
-.dark .winter-lights .glass { transform-box: fill-box; transform-origin: center; transform: scale(0.8); }
-.dark .winter-lights .wire { stroke: rgba(160, 195, 235, 0.4); }
+/* Dunkel: Birnen klar sichtbar und leuchtend, der Lichthof drumherum bleibt klein und weich */
+.dark .winter-lights { filter: saturate(1.15) brightness(1.12); }
+.dark .winter-lights .glow { opacity: 0.17; transform-box: fill-box; transform-origin: center; transform: scale(0.62); }
+.dark .winter-lights .glass { filter: drop-shadow(0 0 2px currentColor); }
+.dark .winter-lights .wire { stroke: rgba(160, 195, 235, 0.5); }
 .dark .winter-lights .cap { fill: rgba(160, 195, 235, 0.85); }
 @keyframes winter-twinkle {
   0%, 100% { opacity: 1; }
