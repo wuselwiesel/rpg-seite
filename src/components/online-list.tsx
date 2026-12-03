@@ -89,19 +89,6 @@ function StatusEditor({ onDone }: { onDone: () => void }) {
           ✦
         </button>
       </div>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <button
-          type="button"
-          onClick={() => {
-            // Schnellstart: Kopfhörer-Emoji und „Ich höre gerade “ vorbelegen; den Rest tippt man selbst
-            setEmoji("🎧");
-            setText((t) => (t.trim() ? t : "Ich höre gerade "));
-          }}
-          className="rounded-full border border-line px-2.5 py-1 text-xs text-fg-soft transition hover:bg-surface-2 hover:text-fg"
-        >
-          🎧 Ich höre gerade …
-        </button>
-      </div>
       {symbols && (
         <SymbolPicker
           onPick={(symbol) =>
