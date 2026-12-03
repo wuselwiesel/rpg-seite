@@ -4,7 +4,7 @@ import { notificationTail } from "@/lib/notification-text";
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, MessageCircle, MessageSquare, Heart, AtSign, UserPlus, Dices, Hourglass, BookOpen, BellRing, Star } from "lucide-react";
+import { Bell, MessageCircle, MessageSquare, Heart, AtSign, UserPlus, Dices, Hourglass, BookOpen, BellRing, Star, Award, Megaphone, ClipboardCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { formatDateTime } from "@/lib/format";
 import type { AppNotification } from "@/lib/notifications";
@@ -13,14 +13,17 @@ import { openInWorld } from "@/app/worlds/actions";
 
 function iconForType(type: string) {
   if (type === "chat_message") return <MessageCircle className="h-4 w-4" strokeWidth={2} />;
-  if (type === "mention") return <AtSign className="h-4 w-4" strokeWidth={2} />;
-  if (type === "comment") return <MessageSquare className="h-4 w-4" strokeWidth={2} />;
-  if (type === "like") return <Heart className="h-4 w-4" strokeWidth={2} />;
+  if (type === "mention" || type === "story_mention") return <AtSign className="h-4 w-4" strokeWidth={2} />;
+  if (type === "comment" || type === "redaktion_comment" || type === "ticket_comment") return <MessageSquare className="h-4 w-4" strokeWidth={2} />;
+  if (type === "like" || type === "story_like" || type === "redaktion_reaction") return <Heart className="h-4 w-4" strokeWidth={2} />;
   if (type === "roll") return <Dices className="h-4 w-4" strokeWidth={2} />;
   if (type === "new_scene") return <BookOpen className="h-4 w-4" strokeWidth={2} />;
   if (type === "turn") return <Hourglass className="h-4 w-4" strokeWidth={2} />;
   if (type === "scene_notice") return <BellRing className="h-4 w-4" strokeWidth={2} />;
   if (type === "session_end") return <Star className="h-4 w-4" strokeWidth={2} />;
+  if (type === "badge") return <Award className="h-4 w-4" strokeWidth={2} />;
+  if (type === "redaktion_post" || type.startsWith("ticket_")) return <Megaphone className="h-4 w-4" strokeWidth={2} />;
+  if (type === "character_review" || type === "character_change") return <ClipboardCheck className="h-4 w-4" strokeWidth={2} />;
   return <UserPlus className="h-4 w-4" strokeWidth={2} />;
 }
 

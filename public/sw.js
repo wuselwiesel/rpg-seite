@@ -17,8 +17,8 @@ self.addEventListener("push", (event) => {
   const title = data.title || "Wortwinkel";
   const options = {
     body: data.body || "",
-    icon: "/icon-192",
-    badge: "/icon-192",
+    icon: "/icons/icon-192.png",
+    badge: "/icons/icon-192.png",
     data: { url: data.url || "/" },
   };
   // Gleiches Tag ersetzt die vorige Meldung (gebündelte Likes/Kommentare/Reaktionen).
