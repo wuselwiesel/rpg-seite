@@ -1239,7 +1239,7 @@ export async function createYesNoRoll(
   return postYesNoRoll(storyPostId, worldId, formData, label, Math.random() < 0.5);
 }
 
-// Wiegenorakel: Schwangerschaftszufall mit oder ohne Verhütung (lib/cradle.ts)
+// Schicksalswiege: Schwangerschaftszufall mit oder ohne Verhütung (lib/cradle.ts)
 export async function createCradleRoll(
   storyPostId: string,
   worldId: string,

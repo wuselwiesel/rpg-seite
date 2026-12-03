@@ -3,7 +3,7 @@ import { cradleLabel, isCradleLabel, rollCradle, yesNoAnswer } from "./cradle";
 
 const sequence = (...values: number[]) => () => values.shift() ?? 0;
 
-describe("Wiegenorakel", () => {
+describe("Schicksalswiege", () => {
   it("ohne Verhütung liegt die Chance zwischen 20 und 30 Prozent", () => {
     expect(rollCradle(false, sequence(0, 0.199))).toBe(true);
     expect(rollCradle(false, sequence(0, 0.2))).toBe(false);
@@ -21,6 +21,7 @@ describe("Wiegenorakel", () => {
     expect(isCradleLabel(cradleLabel(true))).toBe(true);
     expect(yesNoAnswer(cradleLabel(false), true)).toBe("Schwanger");
     expect(yesNoAnswer(cradleLabel(false), false)).toBe("Nicht schwanger");
+    expect(isCradleLabel("Wiegenorakel · mit Verhütung")).toBe(true);
     expect(yesNoAnswer("Folgt uns jemand?", true)).toBe("Ja");
   });
 });

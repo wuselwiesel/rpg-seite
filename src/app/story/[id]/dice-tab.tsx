@@ -6,7 +6,7 @@ import { DiceRollForm } from "./dice-roll-form";
 import { YesNoRollForm } from "./yes-no-roll-form";
 import { CradleRollForm } from "./cradle-roll-form";
 
-// Reiter „Würfeln“: normaler Würfelwurf, Ja/Nein-Wurf oder Wiegenorakel (Schwangerschaft)
+// Reiter „Würfeln“: normaler Würfelwurf, Ja/Nein-Wurf oder Schicksalswiege (Schwangerschaft)
 export function DiceTab({
   storyPostId,
   worldId,
@@ -39,7 +39,7 @@ export function DiceTab({
       <div role="radiogroup" aria-label="Art des Wurfs" className="flex w-fit gap-1 rounded-lg bg-surface-2 p-1">
         {item("dice", "Würfel")}
         {item("yesno", "Ja / Nein")}
-        {item("cradle", "Wiegenorakel")}
+        {item("cradle", "Schicksalswiege")}
       </div>
       {mode === "dice" ? (
         <DiceRollForm storyPostId={storyPostId} worldId={worldId} sheetUrl={sheetUrl} targets={targets} writerId={writerId} onTyping={onTyping} />

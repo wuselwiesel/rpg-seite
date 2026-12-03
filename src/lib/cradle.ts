@@ -1,16 +1,18 @@
-// Wiegenorakel: Zufallswurf, ob aus einer Nacht eine Schwangerschaft wird. Er wird wie ein Ja/Nein-Wurf gespeichert
+// Schicksalswiege: Zufallswurf, ob aus einer Nacht eine Schwangerschaft wird. Er wird wie ein Ja/Nein-Wurf gespeichert
 // (roll_kind "yesno", roll_success = schwanger); erkannt wird er an seiner festen Beschriftung.
-const NAME = "Wiegenorakel";
+const NAME = "Schicksalswiege";
+// Würfe unter dem früheren Namen bleiben erkennbar
+const OLD_NAMES = ["Wiegenorakel"];
 
 // Chance in Prozent, je Wurf zufällig innerhalb der Spanne
 export const CRADLE_ODDS = { protected: [1, 3], unprotected: [20, 30] } as const;
 
-export function cradleLabel(isProtected: boolean): string {
-  return `${NAME} · ${isProtected ? "mit" : "ohne"} Verhütung`;
+export function cradleLabel(isProtected: boolean, name: string = NAME): string {
+  return `${name} · ${isProtected ? "mit" : "ohne"} Verhütung`;
 }
 
 export function isCradleLabel(label: string | null | undefined): boolean {
-  return label === cradleLabel(true) || label === cradleLabel(false);
+  return [NAME, ...OLD_NAMES].some((name) => label === cradleLabel(true, name) || label === cradleLabel(false, name));
 }
 
 export function cradleAnswer(pregnant: boolean | null | undefined): string {

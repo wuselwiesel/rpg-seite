@@ -7,7 +7,7 @@ import { createCradleRoll, type YesNoRollState } from "../actions";
 
 const INITIAL_STATE: YesNoRollState = { error: null };
 
-// Wiegenorakel: Verhütung wählen, dann entscheidet der Zufall, ob der schreibende Charakter (bzw. das Paar) ein Kind erwartet
+// Schicksalswiege: Verhütung wählen, dann entscheidet der Zufall, ob der schreibende Charakter (bzw. das Paar) ein Kind erwartet
 export function CradleRollForm({ storyPostId, worldId, writerId }: { storyPostId: string; worldId: string; writerId: string }) {
   const action = createCradleRoll.bind(null, storyPostId, worldId);
   const [state, formAction, pending] = useActionState(action, INITIAL_STATE);
@@ -50,7 +50,7 @@ export function CradleRollForm({ storyPostId, worldId, writerId }: { storyPostId
           className="flex items-center gap-2 rounded-md bg-accent-strong px-4 py-1.5 text-sm font-medium text-on-accent-strong transition hover:opacity-90 disabled:opacity-50"
         >
           <Baby className="h-4 w-4" strokeWidth={2} />
-          {pending ? "Würfle..." : "Orakel befragen"}
+          {pending ? "Würfle..." : "Wiege befragen"}
         </button>
         {!pending && !state.error && state.answer != null && (
           <span role="status" className="inline-flex items-center gap-1.5 rounded-full bg-accent/15 px-3 py-1 text-sm font-medium text-fg">
