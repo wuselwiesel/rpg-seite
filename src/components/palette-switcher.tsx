@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { Check } from "lucide-react";
-import { PALETTES, DEFAULT_PALETTE, PALETTE_STORAGE_KEY, type PaletteId } from "@/lib/palettes";
+import { PALETTES, DEFAULT_PALETTE, PALETTE_STORAGE_KEY, WINTER_RESTORE_KEY, type PaletteId } from "@/lib/palettes";
 
 function subscribeToPaletteChange(callback: () => void) {
   const observer = new MutationObserver(callback);
@@ -35,6 +35,8 @@ export function PaletteSwitcher() {
   function choose(id: PaletteId) {
     document.documentElement.setAttribute("data-palette", id);
     localStorage.setItem(PALETTE_STORAGE_KEY, id);
+    // Eigene Wahl: nach der Winterzeit nicht auf die frühere Palette zurücksetzen
+    localStorage.removeItem(WINTER_RESTORE_KEY);
   }
 
   return (

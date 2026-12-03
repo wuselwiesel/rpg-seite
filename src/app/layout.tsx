@@ -88,6 +88,7 @@ import { SelectionCookieKeeper } from "@/components/selection-cookie-keeper";
 import { ThemeColorSync } from "@/components/theme-color-sync";
 import { ThemeKeeper } from "@/components/theme-keeper";
 import { WinterSnow } from "@/components/winter-snow";
+import { applyWinterSeason } from "@/lib/palettes";
 import { WinterLights } from "@/components/winter-lights";
 import { CustomEmojiProvider } from "@/components/custom-emoji-provider";
 import { getEmojiMap } from "@/lib/custom-emoji-server";
@@ -318,9 +319,8 @@ try {
     var apple = document.querySelector('link[rel="apple-touch-icon"]');
     if (apple) apple.href = '/icons/logos/' + logo + '-apple.png?v=3';
   } else if (favicon) favicon.href = dark ? '/icons/icon-dark-32.png?v=3' : '/icon.png?v=3';
-  var palette = localStorage.getItem('palette');
-  // Winterzeit (1. Dezember bis 6. Januar): ohne eigene Wahl gilt die Palette „Winter“ (lib/palettes.ts, isWinterSeason)
-  if (!palette) { var now = new Date(); if (now.getMonth() === 11 || (now.getMonth() === 0 && now.getDate() <= 6)) palette = 'winter'; }
+  // Palette; in der Winterzeit (1. Dezember bis 6. Januar) gilt für alle zuerst „Winter“ (lib/palettes.ts, applyWinterSeason)
+  var palette = (${applyWinterSeason.toString()})(localStorage, new Date());
   if (palette) document.documentElement.setAttribute('data-palette', palette);
 } catch (e) {}
 if (location.pathname.indexOf('/redaktion') === 0) document.documentElement.setAttribute('data-mode', 'redaktion');

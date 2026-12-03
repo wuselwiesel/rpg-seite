@@ -36,7 +36,7 @@ function SnowAmount() {
         value={amount}
         onChange={(e) => change(e.target.value)}
         aria-valuetext={label}
-        className="mt-2 w-full cursor-pointer accent-[var(--accent)]"
+        className="mt-2 w-full cursor-pointer touch-pan-y accent-[var(--accent)]"
       />
       <div className="flex justify-between text-[11px] text-muted">
         <span>leicht</span>

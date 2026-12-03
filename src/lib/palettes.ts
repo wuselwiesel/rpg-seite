@@ -65,11 +65,50 @@ export const PALETTES: {
 export const DEFAULT_PALETTE: PaletteId = "rose";
 export const PALETTE_STORAGE_KEY = "palette";
 
-// Winterzeit: 1. Dezember bis 6. Januar. Dann gilt, solange man nichts anderes gewählt hat, die Palette „Winter“ und es schneit.
-// (Das Skript im Kopf der Seite in app/layout.tsx rechnet dasselbe.)
+// Winterzeit: 1. Dezember bis 6. Januar. Dann gilt für alle die Palette „Winter“ und es schneit; wer danach selbst eine andere Palette wählt, behält sie.
 export function isWinterSeason(date: Date): boolean {
   const month = date.getMonth();
   return month === 11 || (month === 0 && date.getDate() <= 6);
+}
+
+export const WINTER_SEASON_KEY = "wortwinkel:winter-season";
+export const WINTER_RESTORE_KEY = "wortwinkel:winter-restore";
+
+// Winter für alle, einmal je Winterzeit und Gerät: Am Anfang wird die Palette „Winter“ gesetzt (auch bei Leuten mit eigener Palette), die vorherige merkt sich
+// WINTER_RESTORE_KEY. Wählt jemand danach selbst eine Palette (PaletteSwitcher), gilt diese und der Merker fällt weg. Nach der Winterzeit kehrt die alte
+// Palette zurück, falls noch „Winter“ gilt, die man nicht selbst gewählt hat. Gibt die Palette zurück, die jetzt gilt (oder null für den Standard).
+// Reine Funktion ohne Abhängigkeiten: Das Skript im Kopf der Seite (app/layout.tsx) führt genau diesen Text aus (toString), damit es keine zweite Fassung gibt.
+export function applyWinterSeason(
+  storage: { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void },
+  date: Date,
+): string | null {
+  const month = date.getMonth();
+  const inSeason = month === 11 || (month === 0 && date.getDate() <= 6);
+  let palette = storage.getItem("palette");
+  if (inSeason) {
+    const season = String(month === 11 ? date.getFullYear() : date.getFullYear() - 1);
+    if (storage.getItem("wortwinkel:winter-season") !== season) {
+      storage.setItem("wortwinkel:winter-restore", palette || "-");
+      storage.setItem("wortwinkel:winter-season", season);
+      storage.setItem("palette", "winter");
+      palette = "winter";
+    }
+  } else {
+    const restore = storage.getItem("wortwinkel:winter-restore");
+    if (restore) {
+      if (palette === "winter") {
+        if (restore === "-") {
+          storage.removeItem("palette");
+          palette = null;
+        } else {
+          storage.setItem("palette", restore);
+          palette = restore;
+        }
+      }
+      storage.removeItem("wortwinkel:winter-restore");
+    }
+  }
+  return palette;
 }
 
 export const SNOW_STORAGE_KEY = "wortwinkel:snow";
