@@ -22,7 +22,7 @@ import type { AppNotification } from "@/lib/notifications";
 import type { Character, World } from "@/lib/types";
 
 // Handy (Variante D): oben „Wer und wo“, Glocke, Notizbuch, Modus; unten zwei Einträge, „+ Erstellen“, zwei Einträge.
-// Einstellungen und Seltenes liegen im Einstellungen-Bogen (≡ im eigenen Profil, „Du“ in der Redaktion).
+// Einstellungen und Seltenes liegen im Einstellungen-Bogen (≡ oben in der Leiste).
 export function MobileNav({
   worlds,
   activeWorld,

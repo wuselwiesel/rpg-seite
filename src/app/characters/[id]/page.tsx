@@ -13,7 +13,6 @@ import { ChevronDown, Clock, Grid3x3, History, IdCard, Images, MessageCircle, No
 import { createClient } from "@/lib/supabase/server";
 import { getActiveWorld } from "@/lib/worlds";
 import { getActiveCharacter, getOwnCharacters } from "@/lib/active-character";
-import { SettingsMenuButton } from "@/components/settings-menu-button";
 import { ProfileNotes } from "./profile-notes";
 import { POST_SELECT, toFeedPost } from "@/lib/feed";
 import { SocialPostCard } from "@/components/social-post-card";
@@ -212,7 +211,6 @@ export default async function CharacterProfilePage({
             // eslint-disable-next-line @next/next/no-img-element
             <img loading="lazy" decoding="async" src={character.banner_url} alt="" className="h-full w-full object-cover" />
           )}
-          {isOwnerView && <SettingsMenuButton className="absolute right-3 top-3 lg:hidden" />}
         </div>
 
         <div className="px-4 sm:px-6">

@@ -74,7 +74,7 @@ export const TOURS: Tour[] = [
       },
       {
         title: "Einstellungen und Hilfe",
-        text: "In den Einstellungen findest du Konto, Freund:innen, Meine Charaktere, die Chat-Blase und die Rundgänge: am Computer über ≡ in der Seitenleiste, am Handy über ≡ in deinem Profil oder in der Redaktion unter „Du“. Die Seite „Hilfe“ erklärt Würfeln, Attribute, Talente und Tastenkürzel ausführlicher.",
+        text: "In den Einstellungen findest du Konto, Freund:innen, Meine Charaktere, die Chat-Blase und die Rundgänge: am Computer über ≡ in der Seitenleiste, am Handy über ≡ oben in der Leiste. Die Seite „Hilfe“ erklärt Würfeln, Attribute, Talente und Tastenkürzel ausführlicher.",
         route: "@profile|/",
         match: { attr: "account-menu" },
       },
@@ -628,7 +628,7 @@ export const TOURS: Tour[] = [
     steps: [
       {
         title: "Konto & Einstellungen",
-        text: "Hier stellst du Profil, Benachrichtigungen, Aussehen und mehr ein. Am Handy öffnest du es über ≡ in deinem Profil.",
+        text: "Hier stellst du Profil, Benachrichtigungen, Aussehen und mehr ein. Am Handy öffnest du es über ≡ oben in der Leiste.",
         route: "/profile",
         match: { attr: "account-menu" },
       },

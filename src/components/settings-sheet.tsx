@@ -11,7 +11,7 @@ import { BUBBLE_CHANGE_EVENT, BUBBLE_ENABLED_KEY, isBubbleEnabled } from "./chat
 import { startTour } from "@/lib/tour";
 import { useNotebook } from "./notebook-host";
 
-// Event, mit dem das ≡ im eigenen Profil (Handy) den Einstellungen-Bogen öffnet
+// Event, mit dem das ≡ (Handy) den Einstellungen-Bogen öffnet
 export const SETTINGS_OPEN_EVENT = "ww:settings-open";
 export const openSettingsSheet = () => window.dispatchEvent(new Event(SETTINGS_OPEN_EVENT));
 
