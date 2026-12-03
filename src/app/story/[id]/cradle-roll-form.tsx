@@ -50,7 +50,7 @@ export function CradleRollForm({ storyPostId, worldId, writerId }: { storyPostId
           className="flex items-center gap-2 rounded-md bg-accent-strong px-4 py-1.5 text-sm font-medium text-on-accent-strong transition hover:opacity-90 disabled:opacity-50"
         >
           <Baby className="h-4 w-4" strokeWidth={2} />
-          {pending ? "Würfle..." : "Wiege befragen"}
+          {pending ? "Würfle..." : "Schicksal herausfordern"}
         </button>
         {!pending && !state.error && state.answer != null && (
           <span role="status" className="inline-flex items-center gap-1.5 rounded-full bg-accent/15 px-3 py-1 text-sm font-medium text-fg">
