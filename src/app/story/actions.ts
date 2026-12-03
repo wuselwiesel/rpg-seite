@@ -1249,7 +1249,8 @@ export async function createCradleRoll(
   const choice = String(formData.get("contraception") ?? "");
   if (choice !== "ja" && choice !== "nein") return { error: "Bitte angeben, ob verhütet wurde." };
   const isProtected = choice === "ja";
-  return postYesNoRoll(storyPostId, worldId, formData, cradleLabel(isProtected), rollCradle(isProtected));
+  const vampire = formData.get("vampire") === "on";
+  return postYesNoRoll(storyPostId, worldId, formData, cradleLabel(isProtected, vampire), rollCradle(isProtected, vampire));
 }
 
 // Gemeinsamer Teil: Rechte prüfen, Wurf in die Szene schreiben

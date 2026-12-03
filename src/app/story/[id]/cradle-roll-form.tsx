@@ -13,6 +13,7 @@ export function CradleRollForm({ storyPostId, worldId, writerId }: { storyPostId
   const [state, formAction, pending] = useActionState(action, INITIAL_STATE);
   const [contraception, setContraception] = useState<"" | "ja" | "nein">("");
   const [secret, setSecret] = useState(false);
+  const [vampire, setVampire] = useState(false);
 
   const choice = (value: "ja" | "nein", label: string) => (
     <label
@@ -34,6 +35,11 @@ export function CradleRollForm({ storyPostId, worldId, writerId }: { storyPostId
         {choice("ja", "Ja")}
         {choice("nein", "Nein")}
       </fieldset>
+
+      <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-fg-soft">
+        <input type="checkbox" name="vampire" checked={vampire} onChange={(e) => setVampire(e.target.checked)} className="h-4 w-4 accent-[var(--accent)]" />
+        Vampir
+      </label>
 
       <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-fg-soft">
         <input type="checkbox" name="secret" checked={secret} onChange={(e) => setSecret(e.target.checked)} className="h-4 w-4 accent-[var(--accent)]" />

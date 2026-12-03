@@ -6,13 +6,18 @@ const OLD_NAMES = ["Wiegenorakel"];
 
 // Chance in Prozent, je Wurf zufällig innerhalb der Spanne
 export const CRADLE_ODDS = { protected: [1, 3], unprotected: [20, 30] } as const;
+// Bei Vampiren fest und deutlich seltener
+export const VAMPIRE_ODDS = { protected: [0.5, 0.5], unprotected: [5, 5] } as const;
+const VAMPIRE_SUFFIX = " · Vampir";
 
-export function cradleLabel(isProtected: boolean, name: string = NAME): string {
-  return `${name} · ${isProtected ? "mit" : "ohne"} Verhütung`;
+export function cradleLabel(isProtected: boolean, vampire = false, name: string = NAME): string {
+  return `${name} · ${isProtected ? "mit" : "ohne"} Verhütung${vampire ? VAMPIRE_SUFFIX : ""}`;
 }
 
 export function isCradleLabel(label: string | null | undefined): boolean {
-  return [NAME, ...OLD_NAMES].some((name) => label === cradleLabel(true, name) || label === cradleLabel(false, name));
+  return [NAME, ...OLD_NAMES].some((name) =>
+    [true, false].some((isProtected) => [true, false].some((vampire) => label === cradleLabel(isProtected, vampire, name))),
+  );
 }
 
 export function cradleAnswer(pregnant: boolean | null | undefined): string {
@@ -25,8 +30,9 @@ export function yesNoAnswer(label: string | null | undefined, success: boolean |
   return success ? "Ja" : "Nein";
 }
 
-export function rollCradle(isProtected: boolean, random: () => number = Math.random): boolean {
-  const [min, max] = isProtected ? CRADLE_ODDS.protected : CRADLE_ODDS.unprotected;
+export function rollCradle(isProtected: boolean, vampire = false, random: () => number = Math.random): boolean {
+  const odds = vampire ? VAMPIRE_ODDS : CRADLE_ODDS;
+  const [min, max] = isProtected ? odds.protected : odds.unprotected;
   const percent = min + random() * (max - min);
   return random() * 100 < percent;
 }
