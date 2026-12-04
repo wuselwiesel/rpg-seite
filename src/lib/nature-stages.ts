@@ -38,9 +38,9 @@ export const STAGED_NATURES: Record<string, StagedNature> = {
     statuses: [
       { id: "welpe", label: "Welpe", permanent: -4, craving: [-6, -8, -10, -12] },
       { id: "jungwolf", label: "Jungwolf", permanent: -2, craving: [-4, -5, -6, -8] },
-      { id: "geboren", label: "Geborener Werwolf", permanent: -1, craving: [-2, -3, -4, -6] },
       { id: "erfahren", label: "Erfahren", permanent: -1, craving: [-1, -2, -3, -4] },
       { id: "altwolf", label: "Altwolf", permanent: 0, craving: [0, -1, -2, -3] },
+      { id: "geboren", label: "Geborener Werwolf", permanent: -1, craving: [-2, -3, -4, -6] },
     ],
     ranks: [
       { id: "alpha", label: "Alpha", bonuses: { MU: 1, CH: 1 }, extra: 0 },
@@ -55,9 +55,9 @@ export const STAGED_NATURES: Record<string, StagedNature> = {
     statuses: [
       { id: "neugeboren", label: "Neugeboren", permanent: -4, craving: [-6, -8, -10, -12] },
       { id: "jung", label: "Jung", permanent: -2, craving: [-4, -5, -6, -8] },
-      { id: "geboren", label: "Geborener Vampir", permanent: -1, craving: [-2, -3, -4, -6] },
       { id: "gereift", label: "Gereift", permanent: -1, craving: [-1, -2, -3, -4] },
       { id: "uralt", label: "Uralt", permanent: 0, craving: [0, -1, -2, -3] },
+      { id: "geboren", label: "Geborener Vampir", permanent: -1, craving: [-2, -3, -4, -6] },
     ],
     ranks: [
       { id: "oberhaupt", label: "Clanoberhaupt", bonuses: { CH: 1, SB: 1 }, extra: 0 },

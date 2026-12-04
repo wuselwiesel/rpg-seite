@@ -26,13 +26,16 @@ export const DEFAULT_TALENTS: TalentDef[] = [
   { name: "Mythologie", attrs: ["IG", "MU"] },
   { name: "Reparieren", attrs: ["FF", "IG"] },
   { name: "Empathie", attrs: ["IN", "CH"] },
-  { name: "Sinnesschärfe", attrs: ["IN", "IG"] },
+  { name: "Wahrnehmung", attrs: ["IN", "IG"] },
   { name: "Vernunft", attrs: ["IG", "SB"] },
   { name: "Überleben", attrs: ["KO", "MU"] },
 ];
 
 export const MAX_TALENTS = 40;
 export const MAX_TALENT_NAME = 30;
+
+// Umbenannte Talente: neuer Schlüssel → früherer Schlüssel, damit verteilte Punkte erhalten bleiben
+export const RENAMED_TALENT_SLUGS: Record<string, string> = { talent_wahrnehmung: "talent_sinnesschaerfe" };
 
 // Schlüssel eines Talents im gespeicherten Bogen (talentBonus/talentBasis)
 export function talentSlug(name: string) {

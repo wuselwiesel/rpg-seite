@@ -256,3 +256,11 @@ describe("Titel der Familien-Sektion", () => {
     expect(normalizeSheet({ familyTitle: "Familie" }).familyTitle).toBe("Familie");
   });
 });
+
+describe("umbenanntes Talent", () => {
+  it("übernimmt die Punkte von „Sinnesschärfe“ nach „Wahrnehmung“", () => {
+    expect(normalizeSheet({ talentBonus: { talent_sinnesschaerfe: "4" } }).talentBonus.talent_wahrnehmung).toBe("4");
+    // einmal neu gespeichert, zählt nur noch der neue Wert
+    expect(normalizeSheet({ talentBonus: { talent_sinnesschaerfe: "4", talent_wahrnehmung: "" } }).talentBonus.talent_wahrnehmung).toBe("");
+  });
+});

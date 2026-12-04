@@ -1,7 +1,7 @@
 // Regeln des Charakterbogens („ChaBo“): Attribute, Talente, Budgets, Glückspunkte, Besondere Natur.
 // Rein und ohne DOM, damit Server (Speichern) und Oberfläche dieselben Zahlen benutzen. Datenform wie der alte Charakterbogen.
 import { ATTR_TABLE, luckPointsFromGl } from "@/lib/charakterbogen-stats";
-import { DEFAULT_TALENTS, talentSlug, type TalentDef } from "@/lib/talents";
+import { DEFAULT_TALENTS, talentSlug, RENAMED_TALENT_SLUGS, type TalentDef } from "@/lib/talents";
 import { DEFAULT_NATURES, type NatureDef } from "@/lib/natures";
 import { natureRank, natureStatus, stagedNature } from "@/lib/nature-stages";
 
@@ -274,7 +274,11 @@ export function normalizeSheet(raw: unknown, talentDefs?: TalentDef[], natureDef
     attrBonus[a.code] = a.code === "GL" ? "" : numStr(rec(r.attrBonus)[a.code]);
   }
   const talentBonus: Record<string, string> = {};
-  for (const { name } of talentDefs ?? DEFAULT_TALENTS) talentBonus[talentSlug(name)] = numStr(rec(r.talentBonus)[talentSlug(name)]);
+  for (const { name } of talentDefs ?? DEFAULT_TALENTS) {
+    const slug = talentSlug(name);
+    const stored = rec(r.talentBonus);
+    talentBonus[slug] = numStr(stored[slug] ?? stored[RENAMED_TALENT_SLUGS[slug]]);
+  }
 
   const fields = Array.isArray(r.personalFields) ? r.personalFields : null;
   const personalFields = fields

@@ -213,7 +213,7 @@ export function DiceRollForm({
             onTyping?.();
           }}
           required
-          placeholder="z. B. Überzeugen, Klettern, Sinnesschärfe..."
+          placeholder="z. B. Überzeugen, Klettern, Wahrnehmung..."
           className="rounded-md border border-line bg-app px-3 py-2 text-fg outline-none focus:border-accent"
         />
       </label>
