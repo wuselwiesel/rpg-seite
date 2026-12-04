@@ -21,6 +21,7 @@ import { datesFromRow } from "@/lib/wiki-calendar";
 import type { StoryEntry, StoryPost } from "@/lib/types";
 import { SceneCast } from "./scene-cast";
 import { SceneConditions } from "./scene-conditions";
+import { WorldClockSlot } from "@/components/world-clock/world-clock-slot";
 import { SceneArc } from "./scene-arc";
 import { StoryComposer } from "./story-composer";
 import { StoryEntryItem } from "./story-entry-item";
@@ -420,6 +421,7 @@ export default async function StoryPostDetailPage({
       />
     )}
     <div className="mx-auto max-w-2xl xl:max-w-3xl px-4 py-10">
+      <WorldClockSlot worldId={storyPost.world_id} calendar={calendar} isAdmin={isWorldOwner} />
       <article className="group/scene mb-8 rounded-lg border border-line bg-surface p-6">
         <StoryPostControls
           storyPostId={storyPost.id}

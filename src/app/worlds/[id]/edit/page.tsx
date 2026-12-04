@@ -39,6 +39,7 @@ export default async function EditWorldPage({ params }: PageProps<"/worlds/[id]/
   const lists = await getWorldChoiceLists(id);
   const { data: notifyPrefs } = await supabase.from("world_admin_notify_prefs").select("muted_events").eq("world_id", id).eq("user_id", user.id).maybeSingle<{ muted_events: string[] }>();
   const mutedEvents = parseMutedEvents(notifyPrefs?.muted_events);
+  const { data: clock } = await supabase.from("world_clocks").select("open_to_all").eq("world_id", id).maybeSingle<{ open_to_all: boolean }>();
 
   const talentsInitial = (world as unknown as { talent_config?: unknown }).talent_config
     ? parseTalentConfig((world as unknown as { talent_config?: unknown }).talent_config)
@@ -80,7 +81,7 @@ export default async function EditWorldPage({ params }: PageProps<"/worlds/[id]/
       <h1 className="mb-4 font-serif text-3xl text-fg">{world.name}</h1>
       <WorldAdminTabs worldId={world.id} />
 
-      <EditWorldForm world={world} welcomeInitial={world.welcome_html ?? ""} talentsInitial={talentsInitial} naturesInitial={naturesInitial} listsSlot={listsSlot} notifySlot={<AdminNotifySwitches worldId={world.id} mutedInitial={mutedEvents} />} />
+      <EditWorldForm world={world} welcomeInitial={world.welcome_html ?? ""} talentsInitial={talentsInitial} naturesInitial={naturesInitial} clockOpen={!!clock?.open_to_all} listsSlot={listsSlot} notifySlot={<AdminNotifySwitches worldId={world.id} mutedInitial={mutedEvents} />} />
 
       {isOwner && (
         <div data-tour="welt-loeschen" className="mt-8 border-t border-line pt-6">

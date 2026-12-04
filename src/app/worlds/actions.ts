@@ -247,6 +247,12 @@ export async function saveWorldSettings(worldId: string, _prevState: string | nu
   if (error) return error.message;
   if (!count) return "Das dürfen nur die Besitzer:in und Admins der Welt.";
 
+  // Wer die Spieluhr stellen darf, steht bei der Uhr selbst (Zeitstand und Tempo bleiben dabei unverändert)
+  if (formData.has("clock_form")) {
+    const { error: clockError } = await supabase.from("world_clocks").upsert({ world_id: worldId, open_to_all: formData.get("clock_open") === "on" }, { onConflict: "world_id" });
+    if (clockError) return "Gespeichert, aber die Einstellung zur Spieluhr nicht.";
+  }
+
   // Wiki-Einträge einschalten: fehlende Seiten für alle Figuren anlegen (ausgeschaltet bleiben die Seiten erhalten, sind aber nicht sichtbar)
   if (patch.character_wiki_enabled) {
     const { error: syncError } = await supabase.rpc("sync_character_wiki", { p_world: worldId });

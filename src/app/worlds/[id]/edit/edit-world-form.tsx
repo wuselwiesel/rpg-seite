@@ -22,6 +22,7 @@ export function EditWorldForm({
   welcomeInitial,
   talentsInitial,
   naturesInitial,
+  clockOpen,
   listsSlot,
   notifySlot,
 }: {
@@ -29,6 +30,8 @@ export function EditWorldForm({
   welcomeInitial: string;
   talentsInitial: TalentDef[];
   naturesInitial: NatureDef[];
+  // Spieluhr: dürfen alle Mitglieder sie stellen?
+  clockOpen: boolean;
   listsSlot: ReactNode;
   // Schalter für die eigenen Admin-Meldungen (wirken sofort, ohne Speichern)
   notifySlot: ReactNode;
@@ -212,6 +215,11 @@ export function EditWorldForm({
       <label className="flex items-center gap-3 text-sm text-fg">
         <input type="checkbox" name="cast_enabled" defaultChecked={world.cast_enabled === true} className="h-4 w-4 accent-[var(--accent-strong)]" />
         Besetzung (Rollenliste im Wiki)
+      </label>
+      <label className="flex items-center gap-3 text-sm text-fg">
+        <input type="hidden" name="clock_form" value="1" />
+        <input type="checkbox" name="clock_open" defaultChecked={clockOpen} className="h-4 w-4 accent-[var(--accent-strong)]" />
+        Spieluhr: alle dürfen sie stellen (sonst nur Besitzer:in und Admins)
       </label>
       <label className="flex items-center gap-3 text-sm text-fg">
         <input type="checkbox" name="character_wiki_enabled" defaultChecked={world.character_wiki_enabled === true} className="h-4 w-4 accent-[var(--accent-strong)]" />

@@ -693,6 +693,20 @@ export default async function HelpPage() {
           </li>
         </ul>
       </Section>
+
+      <Section id="spieluhr" title="24. Spieluhr">
+        <ul className="flex list-disc flex-col gap-2 pl-5">
+          <li>
+            <strong>Wo:</strong> Oben in jeder Szene zeigt ein schmaler Himmelsstreifen die Zeit in der Welt. Ein Tipp darauf öffnet die große Uhr, wahlweise als Wanduhr oder als Himmelsscheibe.
+          </li>
+          <li>
+            <strong>Stellen:</strong> Zeit anhalten oder laufen lassen, Tempo wählen (langsam: 1 Spieltag dauert eine Woche; normal: wie im echten Leben; schnell: 1 Spieltag dauert eine Stunde) und mit „Zeit stellen“ Uhrzeit und Datum nach dem Kalender der Welt setzen. Solange niemand sie gestellt hat, zeigt die Uhr die deutsche Zeit.
+          </li>
+          <li>
+            <strong>Wer darf:</strong> Besitzer:in und Admins. Unter „Einstellungen“ der Welt lässt sich das mit „Spieluhr: alle dürfen sie stellen“ für alle Mitglieder öffnen.
+          </li>
+        </ul>
+      </Section>
     </div>
   );
 }
