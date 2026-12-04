@@ -24,8 +24,9 @@ type Props = {
   characters: OwnCharacterLite[];
 };
 
-// „Wer und wo“: aktiver Charakter mit Welt-Abzeichen; ein Tipp öffnet „Du spielst“ (Charakter wechseln, Profil, Welten).
-// Handy: Bogen von unten; Computer: Popover unter der Karte in der Seitenleiste.
+// „Wer und wo“: aktiver Charakter mit Welt-Abzeichen. „Du spielst“ (Charakter wechseln, Profil, Welten) öffnet sich
+// am Handy per Tipp auf die ganze Fläche (Bogen von unten), am Computer über den Pfeil (Popover unter der Karte);
+// dort führt der Charakter selbst zum Profil.
 export function WhoSwitcher({ variant, worlds, activeWorld, canManage, activeCharacter, characters }: Props) {
   const [openAt, setOpenAt] = useState<string | null>(null);
   const pathname = usePathname();
@@ -194,29 +195,39 @@ export function WhoSwitcher({ variant, worlds, activeWorld, canManage, activeCha
   const label = c ? `${c.name} in ${activeWorld.name}. Charakter und Welt wechseln` : `Welt: ${activeWorld.name}. Wechseln`;
 
   if (variant === "sidebar") {
+    const who = (
+      <>
+        <span className="relative shrink-0">
+          {c ? <CharacterAvatar name={c.name} avatarUrl={c.avatar_url} size={40} /> : <WorldCover name={activeWorld.name} coverUrl={activeWorld.cover_image_url} className="h-10 w-10 rounded-lg text-sm" />}
+          {c && badge}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[15px] font-medium leading-tight text-fg">{c ? c.name : activeWorld.name}</span>
+          <span className="block truncate font-serif text-[15px] leading-tight text-muted">{c ? activeWorld.name : "Charakter anlegen"}</span>
+        </span>
+      </>
+    );
+    const toggle = { ref: buttonRef, type: "button" as const, onClick: () => setOpen(!open), "aria-expanded": open, "aria-label": label };
+    const chevron = <ChevronDown className="h-4 w-4 shrink-0 text-muted" strokeWidth={2} aria-hidden />;
     return (
       <div className="relative">
-        <button
-          ref={buttonRef}
-          type="button"
-          onClick={() => setOpen(!open)}
-          aria-expanded={open}
-          aria-label={label}
-          data-tour="world"
-          data-world-id={activeWorld.id}
-          data-character-id={c?.id}
-          className="flex w-full items-center gap-3 rounded-xl px-1 py-1 text-left transition hover:bg-surface-3"
-        >
-          <span className="relative shrink-0">
-            {c ? <CharacterAvatar name={c.name} avatarUrl={c.avatar_url} size={40} /> : <WorldCover name={activeWorld.name} coverUrl={activeWorld.cover_image_url} className="h-10 w-10 rounded-lg text-sm" />}
-            {c && badge}
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[15px] font-medium leading-tight text-fg">{c ? c.name : activeWorld.name}</span>
-            <span className="block truncate font-serif text-[15px] leading-tight text-muted">{c ? activeWorld.name : "Charakter anlegen"}</span>
-          </span>
-          <ChevronDown className="h-4 w-4 shrink-0 text-muted" strokeWidth={2} aria-hidden />
-        </button>
+        <div data-tour="world" data-world-id={activeWorld.id} data-character-id={c?.id} className="flex items-stretch gap-0.5">
+          {c ? (
+            <>
+              <Link href={profileHref(c)} aria-label={`Profil von ${c.name}`} onClick={close} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-1 py-1 transition hover:bg-surface-3">
+                {who}
+              </Link>
+              <button {...toggle} className="flex w-9 shrink-0 items-center justify-center rounded-xl transition hover:bg-surface-3">
+                {chevron}
+              </button>
+            </>
+          ) : (
+            <button {...toggle} className="flex w-full items-center gap-3 rounded-xl px-1 py-1 text-left transition hover:bg-surface-3">
+              {who}
+              {chevron}
+            </button>
+          )}
+        </div>
         {open && (
           <div ref={boxRef} className="menu-pop absolute left-0 top-full z-50 mt-2 max-h-[75vh] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-3 shadow-lg">
             {panel}

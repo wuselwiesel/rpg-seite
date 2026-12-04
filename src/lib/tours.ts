@@ -38,7 +38,7 @@ export const TOURS: Tour[] = [
       },
       {
         title: "Deine Welt",
-        text: "Alles gehört zu einer Welt: Szenen, Wiki, Charaktere und Chats. Oben siehst du, als wer und in welcher Welt du gerade bist. Ein Tipp darauf öffnet „Du spielst“: dort wechselst du Charakter und Welt. Alles, was zur Welt gehört (Wiki, Charaktere, Beziehungen, Karten, Zeitleiste, Mitglieder), findest du unter „Welt“. Neue Welten legst du unter „Deine Welten“ an oder trittst per Einladung bei.",
+        text: "Alles gehört zu einer Welt: Szenen, Wiki, Charaktere und Chats. Oben siehst du, als wer und in welcher Welt du gerade bist. Ein Tipp darauf (am Computer: auf den Pfeil daneben) öffnet „Du spielst“: dort wechselst du Charakter und Welt. Alles, was zur Welt gehört (Wiki, Charaktere, Beziehungen, Karten, Zeitleiste, Mitglieder), findest du unter „Welt“. Neue Welten legst du unter „Deine Welten“ an oder trittst per Einladung bei.",
         route: "/",
         match: { any: [{ attr: "world" }, { attr: "account-menu" }] },
       },
@@ -50,7 +50,7 @@ export const TOURS: Tour[] = [
       },
       {
         title: "Dein Charakter",
-        text: "Du schreibst immer als einer deiner Charaktere. Ein Tipp auf dein Charakterbild oben öffnet „Du spielst“; dort wechselst du, wer gerade aktiv ist (am Handy auch: zweimal auf deinen Charakter unten tippen). Wechselst du, ändern sich Profil, ChaBo (bzw. Steckbrief) und Chats mit. Wie viele Charaktere du hast, bestimmst du selbst.",
+        text: "Du schreibst immer als einer deiner Charaktere. Am Handy öffnet ein Tipp auf dein Charakterbild oben „Du spielst“ (oder zweimal auf deinen Charakter unten tippen). Am Computer führt dein Charakter oben zu seinem Profil, der Pfeil daneben öffnet „Du spielst“. Dort wechselst du, wer gerade aktiv ist. Wechselst du, ändern sich Profil, ChaBo (bzw. Steckbrief) und Chats mit. Wie viele Charaktere du hast, bestimmst du selbst.",
         route: "/",
         match: { attr: "world" },
       },
@@ -495,7 +495,7 @@ export const TOURS: Tour[] = [
     steps: [
       {
         title: "Eigene Welt verwalten",
-        text: "Dieser Rundgang zeigt, was Besitzer:innen und Admins an einer Welt einstellen können. Als normales Mitglied siehst du davon nur die Mitgliederliste. Über „Du spielst“ (oben, ein Tipp auf deinen Charakter und die Welt) erreichst du „Welten verwalten“, „Diese Welt bearbeiten“ (Besitzer:in und Admins), „Welten entdecken“ und „Neue Welt erschaffen“.",
+        text: "Dieser Rundgang zeigt, was Besitzer:innen und Admins an einer Welt einstellen können. Als normales Mitglied siehst du davon nur die Mitgliederliste. Über „Du spielst“ (oben: am Handy ein Tipp auf deinen Charakter, am Computer der Pfeil daneben) erreichst du „Welten verwalten“, „Diese Welt bearbeiten“ (Besitzer:in und Admins), „Welten entdecken“ und „Neue Welt erschaffen“.",
         route: "/worlds",
         match: { any: [{ attr: "world" }, { attr: "account-menu" }] },
       },
