@@ -629,7 +629,7 @@ export function StoryEntryItem({
               :{" "}
               {entry.roll_kind === "yesno" ? null : entry.roll_value != null ? (
                 <>
-                  {entry.roll_result}/{entry.roll_value + (entry.roll_bonus ?? 0)}
+                  {entry.roll_result}/{Math.max(1, entry.roll_value + (entry.roll_bonus ?? 0))}
                   {entry.roll_bonus ? (
                     <span className="text-muted">
                       {" "}

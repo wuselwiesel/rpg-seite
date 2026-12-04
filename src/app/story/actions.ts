@@ -21,6 +21,7 @@ import { extractHashtags } from "@/lib/hashtags";
 import { notifyMentionedCharacterIds, createNotification } from "@/lib/notifications";
 import { parseMentionedCharacterIdsFromHtml } from "@/lib/mentions";
 import { isRateLimited } from "@/lib/rate-limit";
+import { natureStateOf } from "@/lib/nature-stages";
 import { attrsForStat, conditionText, rollModifier, type StoredCondition } from "@/lib/dice-conditions";
 import { getStatOptions } from "@/lib/charakterbogen-stats";
 import { normalizeSheet } from "@/lib/sheet-rules";
@@ -1130,7 +1131,8 @@ async function conditionEffect(supabase: SupabaseClient, characterId: string, st
     const config = character?.worlds?.talent_config;
     if (config) attrs = attrsForStat(statName, parseTalentConfig(config));
   }
-  return { text: conditionText(rows), modifier: rollModifier(rows, attrs) };
+  const { data: sheet } = await supabase.from("character_sheets").select("data").eq("character_id", characterId).maybeSingle<{ data: unknown }>();
+  return { text: conditionText(rows), modifier: rollModifier(rows, attrs, natureStateOf(sheet?.data)) };
 }
 
 // Für die Anzeige im Würfeln-Formular, bevor überhaupt gewürfelt wurde.

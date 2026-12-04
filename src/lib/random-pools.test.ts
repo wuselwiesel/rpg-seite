@@ -178,7 +178,7 @@ describe("rollAllFields („Alles zufällig“)", () => {
       const expected = wesen === "Werwolf" ? "werwolf" : wesen === "Vampir" ? "vampir" : "none";
       expect(out.race).toBe(expected);
       expect(raceOfSheet(out)).toBe(expected);
-      if (expected !== "none") for (const [code, bonus] of Object.entries(RACE_BONUSES[expected])) expect(out.attrBonus[code]).toBe(String(bonus));
+      if (expected !== "none") for (const [code, bonus] of Object.entries(RACE_BONUSES[expected])) expect(out.attrBonus[code]).toBe(code === "SB" ? "-2" : String(bonus));
       const age = Number(value(out, "Alter"));
       if (expected === "vampir") expect(age).toBeGreaterThanOrEqual(80);
       else expect(age).toBeLessThanOrEqual(70);
@@ -232,7 +232,7 @@ describe("rollRow (Würfel je Zeile)", () => {
       const wesen = out.personalFields[i].value;
       const race = wesen === "Werwolf" ? "werwolf" : wesen === "Vampir" ? "vampir" : "none";
       expect(out.race).toBe(race);
-      const wanted = race === "none" ? {} : RACE_BONUSES[race];
+      const wanted = race === "none" ? {} : { ...RACE_BONUSES[race], SB: -2 };
       for (const code of ["MU", "GE", "KO", "IN", "KK", "CH", "SB"]) expect(out.attrBonus[code] ?? "").toBe(String((wanted as Record<string, number>)[code] ?? ""));
     }
   });

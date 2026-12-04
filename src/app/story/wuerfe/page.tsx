@@ -157,7 +157,7 @@ export default async function RollHistoryPage({ searchParams }: PageProps<"/stor
                     ) : (
                       <>
                         <span className="font-serif text-xl text-fg">
-                          {r.roll_value != null ? `${r.roll_result}/${r.roll_value + (r.roll_bonus ?? 0)}` : r.roll_result}
+                          {r.roll_value != null ? `${r.roll_result}/${Math.max(1, r.roll_value + (r.roll_bonus ?? 0))}` : r.roll_result}
                         </span>
                         <span className="text-muted">
                           W{r.roll_die}

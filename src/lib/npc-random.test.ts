@@ -38,7 +38,7 @@ describe("rollNpcSheet", () => {
       const species = speciesOfSheet(d);
       seen.add(species);
       expect(d.race).toBe(species === "mensch" ? "none" : species);
-      if (d.race !== "none") for (const [code, bonus] of Object.entries(RACE_BONUSES[d.race])) expect(d.attrBonus[code]).toBe(String(bonus));
+      if (d.race !== "none") for (const [code, bonus] of Object.entries(RACE_BONUSES[d.race])) expect(d.attrBonus[code]).toBe(code === "SB" ? "-2" : String(bonus));
     }
     expect([...seen].sort()).toEqual(["mensch", "vampir", "werwolf"]);
   });

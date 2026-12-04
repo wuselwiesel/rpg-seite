@@ -33,6 +33,8 @@ import {
   MAX_NOTE_BLOCKS,
   MAX_PERSONAL_FIELDS,
   raceOptions,
+  setNatureRank,
+  setNatureStatus,
   TALENT_BONUS_BUDGET,
   TALENT_BONUS_MAX,
   TALENT_BONUS_MIN,
@@ -50,6 +52,8 @@ import {
   type SheetData,
   DEFAULT_FAMILY_TITLE,
 } from "@/lib/sheet-rules";
+import { formatModifier } from "@/lib/dice-conditions";
+import { cravingModifier, natureRank, natureStatus, stagedNature } from "@/lib/nature-stages";
 import { UPLOAD_CACHE } from "@/lib/upload-cache";
 
 // Jedes Attribut hat einen festen Farbton (dieselben Töne wie bei Ordnern und Seitenarten im Wiki).
@@ -257,6 +261,11 @@ export function Chabo({
   const activeAttrs = new Set(talents.find((t) => t.slug === activeTalent)?.attrs ?? []);
   const raceChoices = raceOptions(data.natureDefs);
   const raceLabel = raceChoices.find((r) => r.id === data.race)?.label;
+  const staged = stagedNature(data.race);
+  const statusDef = natureStatus(data.race, data.natureStatus);
+  const rankDef = natureRank(data.race, data.natureRank);
+  // Bei Werwolf und Vampir gibt es den Rang als Auswahl: das leere freie Feld „Rang“ entfällt dann (Ausgefülltes bleibt)
+  const replacedByRank = (f: { label: string; value: string }) => dice && staged !== null && f.label.trim().toLowerCase() === "rang" && !f.value.trim();
 
   async function importLegacy() {
     if (!legacyUrl) return;
@@ -309,7 +318,7 @@ export function Chabo({
 
   // Persönliche Angaben würfeln: gemerkt werden Zeilen, Besondere Natur und deren Boni (das Wesen setzt sie mit).
   function rememberFields() {
-    const before: Partial<SheetData> = { personalFields: data.personalFields, race: data.race, attrBonus: data.attrBonus };
+    const before: Partial<SheetData> = { personalFields: data.personalFields, race: data.race, natureStatus: data.natureStatus, natureRank: data.natureRank, attrBonus: data.attrBonus };
     setSnapshots((s) => ({ ...s, fields: [...s.fields, before].slice(-MAX_UNDO) }));
   }
   const takenNames = worldNames(mentionCharacters);
@@ -382,7 +391,9 @@ export function Chabo({
               <Title className="font-serif text-3xl leading-tight text-fg @xl:text-4xl">{characterName}</Title>
               <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
                 <span>{dice ? "Charakterbogen" : "Steckbrief"}</span>
-                {dice && data.race !== "none" && raceLabel && <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-medium text-fg-soft">{raceLabel}</span>}
+                {dice && data.race !== "none" && raceLabel && (
+                  <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-medium text-fg-soft">{[raceLabel, statusDef?.label, rankDef?.label].filter(Boolean).join(" · ")}</span>
+                )}
               </p>
             </div>
           </div>
@@ -399,6 +410,36 @@ export function Chabo({
                   ))}
                 </select>
               </label>}
+              {dice && staged && (
+                <>
+                  <label className="flex items-center gap-2 text-fg-soft">
+                    Status
+                    <select value={data.natureStatus} onChange={(e) => commit(setNatureStatus(data, e.target.value))} className="max-w-full rounded-lg border border-line bg-app px-2.5 py-1.5 text-sm text-fg outline-none focus:border-accent">
+                      {!statusDef && <option value="">Nicht gewählt</option>}
+                      {staged.statuses.map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="flex items-center gap-2 text-fg-soft">
+                    Rang
+                    <select value={data.natureRank} onChange={(e) => commit(setNatureRank(data, e.target.value))} className="rounded-lg border border-line bg-app px-2.5 py-1.5 text-sm text-fg outline-none focus:border-accent">
+                      <option value="">Keiner</option>
+                      {staged.ranks.map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <p className="w-full text-xs text-muted">
+                    {statusDef ? `Selbstbeherrschung dauerhaft ${formatModifier(statusDef.permanent + (rankDef?.bonuses.SB ?? 0))}. ` : "Ohne Status bleibt die Selbstbeherrschung, wie sie ist. "}
+                    {staged.conditionLabel} (leicht bis sehr stark): {[1, 4].map((step) => formatModifier(cravingModifier(staged.conditionId, step, { race: data.race, status: data.natureStatus, rank: data.natureRank }) ?? 0)).join(" bis ")}.
+                  </p>
+                </>
+              )}
               {legacyUrl && (
                 <button type="button" onClick={importLegacy} disabled={importing} className="rounded-lg bg-surface-2 px-3 py-1.5 text-sm text-fg-soft transition hover:text-fg disabled:opacity-50">
                   {importing ? "Übernimmt …" : "Aus altem Charakterbogen übernehmen"}
@@ -436,7 +477,7 @@ export function Chabo({
                       Rückgängig
                     </button>
                   </div>
-                  {data.personalFields.map((f, i) => (
+                  {data.personalFields.map((f, i) => replacedByRank(f) ? null : (
                     <div key={i} className="group/sec grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-2 gap-y-1.5 @xl:grid-cols-[9rem_minmax(0,1fr)_auto_auto]">
                       <input value={f.label} maxLength={40} placeholder="Bezeichnung" aria-label="Bezeichnung" onChange={(e) => commit({ ...data, personalFields: data.personalFields.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })} className={`${textInput} col-span-3 @xl:col-span-1`} />
                       <div className="relative min-w-0">

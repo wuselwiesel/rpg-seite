@@ -7,6 +7,7 @@ import { parseSheetUrl, fetchPublicSheet } from "@/lib/charakterbogen";
 import { DEFAULT_TALENTS, parseTalentConfig, type TalentDef } from "@/lib/talents";
 import { getStatOptions, luckPointsFromGl, type StatOption } from "@/lib/charakterbogen-stats";
 import { normalizeSheet } from "@/lib/sheet-rules";
+import { natureStateOf, type NatureState } from "@/lib/nature-stages";
 import { attrsForStat, CONDITIONS_EVENT, conditionText, formatModifier, rollModifier, type StoredCondition } from "@/lib/dice-conditions";
 import { createClient } from "@/lib/supabase/client";
 import type { Character } from "@/lib/types";
@@ -59,6 +60,7 @@ export function DiceRollForm({
   // Zustände des Charakters und die Talente der Welt: nur zum Anzeigen, gerechnet wird auf dem Server
   const [conditions, setConditions] = useState<StoredCondition[]>([]);
   const [talents, setTalents] = useState<TalentDef[]>(DEFAULT_TALENTS);
+  const [nature, setNature] = useState<NatureState | null>(null);
   const [die, setDie] = useState(20);
   const [target, setTarget] = useState("");
   const [statOptions, setStatOptions] = useState<StatOption[]>([]);
@@ -73,7 +75,7 @@ export function DiceRollForm({
   const [luckDismissed, setLuckDismissed] = useState(false);
 
   const stateText = conditionText(conditions);
-  const stateModifier = rollModifier(conditions, attrsForStat(statName, talents));
+  const stateModifier = rollModifier(conditions, attrsForStat(statName, talents), nature);
   const glueckOption = statOptions.find((o) => o.category === "Attribut" && o.name === "Glück");
   // Anzahl der Glückspunkte pro Szene (nicht der Glück-Wert selbst).
   const luckMax = glueckOption ? luckPointsFromGl(glueckOption.base ?? glueckOption.value) : 0;
@@ -113,12 +115,14 @@ export function DiceRollForm({
     let cancelled = false;
     const load = async () => {
       const supabase = createClient();
-      const [{ data: rows }, { data: world }] = await Promise.all([
+      const [{ data: rows }, { data: world }, { data: sheet }] = await Promise.all([
         supabase.from("character_conditions").select("condition_id, level").eq("character_id", writerId).returns<StoredCondition[]>(),
         supabase.from("worlds").select("talent_config").eq("id", worldId).maybeSingle<{ talent_config: unknown }>(),
+        supabase.from("character_sheets").select("data").eq("character_id", writerId).maybeSingle<{ data: unknown }>(),
       ]);
       if (cancelled) return;
       setConditions(rows ?? []);
+      setNature(natureStateOf(sheet?.data));
       setTalents(world?.talent_config ? parseTalentConfig(world.talent_config) : DEFAULT_TALENTS);
     };
     void load();

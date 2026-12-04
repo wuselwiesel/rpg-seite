@@ -3,6 +3,7 @@
 import { ATTR_TABLE, luckPointsFromGl } from "@/lib/charakterbogen-stats";
 import { DEFAULT_TALENTS, talentSlug, type TalentDef } from "@/lib/talents";
 import { DEFAULT_NATURES, type NatureDef } from "@/lib/natures";
+import { natureRank, natureStatus, stagedNature } from "@/lib/nature-stages";
 
 export const BASIS_MIN = 1;
 export const BASIS_MAX = 19;
@@ -54,6 +55,9 @@ export type SheetData = {
   // Naturen der Welt; wird ebenfalls nicht gespeichert (fehlt sie, gelten die Standard-Naturen)
   natureDefs?: NatureDef[];
   race: Race;
+  // Nur bei Werwolf und Vampir (nature-stages.ts); leer = nicht gewählt
+  natureStatus: string;
+  natureRank: string;
   portraitUrl: string | null;
   luckPointsUsed: number;
   personalFields: SheetItem[];
@@ -72,6 +76,8 @@ export type SheetData = {
 export function emptySheet(): SheetData {
   return {
     race: "none",
+    natureStatus: "",
+    natureRank: "",
     portraitUrl: null,
     luckPointsUsed: 0,
     personalFields: PERSONAL_DEFAULT_LABELS.map((label) => ({ label, value: "" })),
@@ -151,18 +157,58 @@ export function luckAvailable(data: SheetData): number {
   return Math.max(0, luckTotal(data) - Math.max(0, data.luckPointsUsed || 0));
 }
 
+// Boni eines Rangs auf die Bogenwerte addieren (sign 1) oder wieder abziehen (sign -1)
+function shiftRank(attrBonus: Record<string, string>, race: string, rank: string, sign: 1 | -1) {
+  for (const [code, v] of Object.entries(natureRank(race, rank)?.bonuses ?? {})) {
+    const current = parseWhole(attrBonus[code]);
+    const next = (current == null || Number.isNaN(current) ? 0 : current) + sign * (v ?? 0);
+    attrBonus[code] = next === 0 ? "" : String(next);
+  }
+}
+
+// Der Status ersetzt den Bonus auf Selbstbeherrschung (samt dem, was der Rang dazugibt)
+function applyStatusValue(attrBonus: Record<string, string>, race: string, status: string, rank: string) {
+  const chosen = natureStatus(race, status);
+  if (!chosen) return;
+  const value = chosen.permanent + (natureRank(race, rank)?.bonuses.SB ?? 0);
+  attrBonus.SB = value === 0 ? "" : String(value);
+}
+
 // Besondere Natur: setzt die Boni der Rasse; bei Wechsel werden die Boni der alten und der neuen Rasse überschrieben (wie im alten Bogen).
+// Werwolf und Vampir bekommen dabei gleich den mittleren Status; ein Rang wird beim Wechsel zurückgesetzt.
 export function applyRace(data: SheetData, requested: Race): SheetData {
   // Eine Natur, die es in dieser Welt nicht gibt, gilt als „Keine“
   const race: Race = requested !== "none" && (data.natureDefs ?? DEFAULT_NATURES).some((n) => n.id === requested) ? requested : "none";
+  const same = race === data.race;
+  const status = same ? data.natureStatus : (stagedNature(race)?.defaultStatus ?? "");
+  const rank = same ? data.natureRank : "";
   const oldB = natureBonuses(data.natureDefs, data.race);
   const newB = natureBonuses(data.natureDefs, race);
   const attrBonus = { ...data.attrBonus };
+  shiftRank(attrBonus, data.race, data.natureRank, -1);
   for (const code of new Set([...Object.keys(oldB), ...Object.keys(newB)])) {
     const v = newB[code];
     attrBonus[code] = v !== undefined ? String(v) : "";
   }
-  return { ...data, race, attrBonus };
+  shiftRank(attrBonus, race, rank, 1);
+  applyStatusValue(attrBonus, race, status, rank);
+  return { ...data, race, natureStatus: status, natureRank: rank, attrBonus };
+}
+
+export function setNatureStatus(data: SheetData, status: string): SheetData {
+  if (!natureStatus(data.race, status)) return data;
+  const attrBonus = { ...data.attrBonus };
+  applyStatusValue(attrBonus, data.race, status, data.natureRank);
+  return { ...data, natureStatus: status, attrBonus };
+}
+
+// Rang wählen oder („“) wieder entfernen; die übrigen Boni bleiben, wie sie sind
+export function setNatureRank(data: SheetData, requested: string): SheetData {
+  const rank = natureRank(data.race, requested)?.id ?? "";
+  const attrBonus = { ...data.attrBonus };
+  shiftRank(attrBonus, data.race, data.natureRank, -1);
+  shiftRank(attrBonus, data.race, rank, 1);
+  return { ...data, natureRank: rank, attrBonus };
 }
 
 // Fehler je Feld und für die Budgets. Leere Felder sind gültig.
@@ -255,6 +301,8 @@ export function normalizeSheet(raw: unknown, talentDefs?: TalentDef[], natureDef
     ...(talentDefs ? { talentDefs } : {}),
     ...(natureDefs ? { natureDefs } : {}),
     race,
+    natureStatus: natureStatus(race, String(r.natureStatus ?? ""))?.id ?? "",
+    natureRank: natureRank(race, String(r.natureRank ?? ""))?.id ?? "",
     portraitUrl: portrait,
     luckPointsUsed: Number.isInteger(used) && used >= 0 && used <= 99 ? used : 0,
     personalFields,

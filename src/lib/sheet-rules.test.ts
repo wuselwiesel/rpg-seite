@@ -108,7 +108,9 @@ describe("Besondere Natur", () => {
   it("Werwolf setzt die Boni, Wechsel zu Keine leert sie wieder", () => {
     const wolf = applyRace(emptySheet(), "werwolf");
     expect(wolf.attrBonus.KK).toBe("5");
-    expect(wolf.attrBonus.SB).toBe("-5");
+    // neu gewählt: mittlerer Status Jungwolf
+    expect(wolf.natureStatus).toBe("jungwolf");
+    expect(wolf.attrBonus.SB).toBe("-2");
     const back = applyRace(wolf, "none");
     expect(back.attrBonus.KK).toBe("");
     expect(back.race).toBe("none");

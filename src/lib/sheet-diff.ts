@@ -1,4 +1,5 @@
 // Vergleich zweier ChaBo-Stände für den Verlauf in der Redaktion: Was hat sich geändert (Feld, alter und neuer Wert)?
+import { natureRank, natureStatus } from "@/lib/nature-stages";
 import { raceOptions, attrRows, talentRows, type SheetData } from "@/lib/sheet-rules";
 
 export type SheetChange = { key: string; label: string; from: string | null; to: string | null };
@@ -41,6 +42,12 @@ export function diffSheets(prev: SheetData | null, next: SheetData): SheetChange
   if (prev.race !== next.race) {
     const name = (r: SheetData["race"]) => raceOptions(next.natureDefs).find((x) => x.id === r)?.label ?? "Keine";
     changes.push({ key: "race", label: "Besondere Natur", from: name(prev.race), to: name(next.race) });
+  }
+
+  // Status und Rang (ein Wechsel der Natur steht schon oben)
+  if (prev.race === next.race) {
+    if (prev.natureStatus !== next.natureStatus) changes.push({ key: "natureStatus", label: "Status", from: natureStatus(prev.race, prev.natureStatus)?.label ?? null, to: natureStatus(next.race, next.natureStatus)?.label ?? null });
+    if (prev.natureRank !== next.natureRank) changes.push({ key: "natureRank", label: "Rang", from: natureRank(prev.race, prev.natureRank)?.label ?? null, to: natureRank(next.race, next.natureRank)?.label ?? null });
   }
 
   // Attribute: Anzeige als Gesamtwert (Glück: Basiswert). Änderungen, die nur die Natur ausgelöst hat, zählen nicht einzeln.

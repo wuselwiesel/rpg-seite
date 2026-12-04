@@ -4,6 +4,7 @@
 
 import { ATTR_TABLE } from "@/lib/charakterbogen-stats";
 import type { TalentDef } from "@/lib/talents";
+import { cravingModifier, type NatureState } from "@/lib/nature-stages";
 
 export const CONDITION_LEVELS = [
   { id: "leicht", label: "Leicht" },
@@ -30,6 +31,7 @@ export type DiceCondition = {
 };
 
 const ALL_ATTRS = ATTR_TABLE.map((a) => a.name);
+const SELF_CONTROL = "Selbstbeherrschung";
 
 const condition = (group: string, id: string, label: string, harder: string[], easier: string[] = [], advantage = false): DiceCondition => ({ id, label, group, harder, easier, advantage });
 
@@ -88,10 +90,12 @@ export function attrsForStat(statName: string | null | undefined, talents: Talen
 }
 
 // Was alle Zustände zusammen an einer Probe ändern (positiv = leichter). attrs null: frei eingetippter Wert.
-export function rollModifier(rows: StoredCondition[], attrs: string[] | null): number {
+export function rollModifier(rows: StoredCondition[], attrs: string[] | null, nature?: NatureState | null): number {
   const total = activeConditions(rows).reduce((sum, c) => {
     if (!attrs) return sum + (c.advantage ? FREE : -FREE) * c.step;
-    return sum + attrs.reduce((s, a) => s + (c.harder.includes(a) ? -HARDER * c.step : c.easier.includes(a) ? EASIER * c.step : 0), 0);
+    // Vollmond beim Werwolf, Blutdurst beim Vampir: die Selbstbeherrschung richtet sich nach Status und Rang
+    const craving = cravingModifier(c.id, c.step, nature);
+    return sum + attrs.reduce((s, a) => s + (a === SELF_CONTROL && craving !== null ? craving : c.harder.includes(a) ? -HARDER * c.step : c.easier.includes(a) ? EASIER * c.step : 0), 0);
   }, 0);
   // Durchschnitt der Attribute, halbe Werte weg von null (nie „−0“)
   const average = total / (attrs?.length || 1);
@@ -99,11 +103,14 @@ export function rollModifier(rows: StoredCondition[], attrs: string[] | null): n
 }
 
 // Beschreibung für die Auswahl: „Schwerer: Gewandtheit −2, … Leichter: Mut +1“
-export function effectLines(id: string, levelId: string): string[] {
+export function effectLines(id: string, levelId: string, nature?: NatureState | null): string[] {
   const [c] = activeConditions([{ condition_id: id, level: levelId }]);
   if (!c) return [];
   const lines: string[] = [];
-  if (c.harder.length) lines.push(`Schwerer (${formatModifier(-HARDER * c.step)}): ${c.harder.join(", ")}`);
+  const craving = cravingModifier(c.id, c.step, nature);
+  const harder = craving === null ? c.harder : c.harder.filter((a) => a !== SELF_CONTROL);
+  if (craving !== null && craving < 0) lines.push(`Schwerer (${formatModifier(craving)}): ${SELF_CONTROL}`);
+  if (harder.length) lines.push(`Schwerer (${formatModifier(-HARDER * c.step)}): ${harder.join(", ")}`);
   if (c.easier.length) lines.push(`Leichter (${formatModifier(EASIER * c.step)}): ${c.easier.length === ALL_ATTRS.length ? "alle Attribute" : c.easier.join(", ")}`);
   return lines;
 }

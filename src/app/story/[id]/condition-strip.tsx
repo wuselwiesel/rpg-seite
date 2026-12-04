@@ -4,10 +4,11 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, X } from "lucide-react";
 import { CharacterAvatar } from "@/components/character-avatar";
+import type { NatureState } from "@/lib/nature-stages";
 import { activeConditions, CONDITION_GROUPS, CONDITION_LEVELS, CONDITIONS_EVENT, DICE_CONDITIONS, effectLines, type ActiveCondition, type StoredCondition } from "@/lib/dice-conditions";
 import { removeCharacterCondition, setCharacterCondition } from "../condition-actions";
 
-export type ConditionCharacter = { id: string; name: string; avatarUrl: string | null; own: boolean; conditions: StoredCondition[] };
+export type ConditionCharacter = { id: string; name: string; avatarUrl: string | null; own: boolean; conditions: StoredCondition[]; nature: NatureState | null };
 
 const selectClass = "rounded-md border border-line bg-app px-3 py-2 text-fg outline-none focus:border-accent";
 
@@ -74,7 +75,7 @@ export function ConditionStrip({
                 <span className="text-muted">{a.levelLabel.toLowerCase()}</span>
               </>
             );
-            const effect = diceEnabled ? effectLines(a.id, a.levelId).join(" · ") : "";
+            const effect = diceEnabled ? effectLines(a.id, a.levelId, c.nature).join(" · ") : "";
             const tone = a.advantage ? "border-emerald-600/40 bg-emerald-500/10" : "border-line bg-surface-2";
             return c.own ? (
               <span key={a.id} className={`inline-flex items-center rounded-full border text-xs text-fg ${tone}`}>
@@ -179,7 +180,7 @@ export function ConditionStrip({
           )}
           {diceEnabled && condition && level && (
             <ul className="text-xs text-fg-soft">
-              {effectLines(conditionId, level).map((line) => (
+              {effectLines(conditionId, level, chosen.nature).map((line) => (
                 <li key={line}>{line}</li>
               ))}
             </ul>
