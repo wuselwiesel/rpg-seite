@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeConditions, attrsForStat, conditionText, DICE_CONDITIONS, effectLines, formatModifier, isCondition, rollModifier } from "./dice-conditions";
+import { applyConditionChanges, activeConditions, attrsForStat, conditionText, DICE_CONDITIONS, effectLines, formatModifier, isCondition, rollModifier } from "./dice-conditions";
 import { ATTR_TABLE } from "./charakterbogen-stats";
 import { DEFAULT_TALENTS } from "./talents";
 
@@ -65,5 +65,16 @@ describe("Zustände", () => {
     expect(effectLines("wut", "mittel")).toEqual(["Schwerer (−4): Selbstbeherrschung, Intelligenz, Charisma", "Leichter (+2): Körperkraft, Mut"]);
     expect(effectLines("ausgeruht", "leicht")).toEqual(["Leichter (+1): alle Attribute"]);
     expect([formatModifier(4), formatModifier(-6), formatModifier(0)]).toEqual(["+4", "−6", "±0"]);
+  });
+});
+
+describe("eigene Änderungen sofort anzeigen", () => {
+  it("fügt hinzu, ändert und entfernt", () => {
+    const rows = [{ condition_id: "betrunken", level: "leicht" }, { condition_id: "verletzt", level: "mittel" }];
+    expect(applyConditionChanges(rows, { betrunken: "stark", verletzt: null, wut: "leicht" })).toEqual([
+      { condition_id: "betrunken", level: "stark" },
+      { condition_id: "wut", level: "leicht" },
+    ]);
+    expect(applyConditionChanges(rows, {})).toEqual(rows);
   });
 });

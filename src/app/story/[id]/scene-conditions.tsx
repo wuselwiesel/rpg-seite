@@ -5,13 +5,11 @@ import { ConditionStrip, type ConditionCharacter } from "./condition-strip";
 
 // Zustände der Charaktere dieser Szene: lädt selbst, was dafür nötig ist
 export async function SceneConditions({
-  storyPostId,
   characterIds,
   ownIds,
   activeId,
   diceEnabled,
 }: {
-  storyPostId: string;
   // Alle, die in der Szene vorkommen (geschrieben oder „Mit dabei“)
   characterIds: string[];
   // Eigene Charaktere (auch eigene NPCs): bei ihnen darf man ändern
@@ -37,5 +35,5 @@ export async function SceneConditions({
     conditions: (rows ?? []).filter((r) => r.character_id === c.id),
     nature: natureStateOf(sheets?.find((s) => s.character_id === c.id)),
   }));
-  return <ConditionStrip storyPostId={storyPostId} characters={list} activeId={activeId} diceEnabled={diceEnabled} />;
+  return <ConditionStrip characters={list} activeId={activeId} diceEnabled={diceEnabled} />;
 }

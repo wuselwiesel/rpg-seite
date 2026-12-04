@@ -65,6 +65,13 @@ export type StoredCondition = { condition_id: string; level: string };
 
 export type ActiveCondition = DiceCondition & { levelId: string; levelLabel: string; step: number };
 
+// Noch nicht neu geladene eigene Änderungen auf die geladenen Zeilen legen (Stufe null = entfernt)
+export function applyConditionChanges(rows: StoredCondition[], changes: Record<string, string | null>): StoredCondition[] {
+  const out = rows.filter((r) => !Object.hasOwn(changes, r.condition_id));
+  for (const [condition_id, level] of Object.entries(changes)) if (level !== null) out.push({ condition_id, level });
+  return out;
+}
+
 // Gespeicherte Zeilen zu lesbaren Zuständen, in der Reihenfolge der Liste oben; Unbekanntes fällt weg.
 export function activeConditions(rows: StoredCondition[]): ActiveCondition[] {
   return DICE_CONDITIONS.flatMap((c) => {

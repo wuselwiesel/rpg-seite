@@ -1,30 +1,51 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, X } from "lucide-react";
 import { CharacterAvatar } from "@/components/character-avatar";
 import type { NatureState } from "@/lib/nature-stages";
-import { activeConditions, CONDITION_GROUPS, CONDITION_LEVELS, CONDITIONS_EVENT, DICE_CONDITIONS, effectLines, type ActiveCondition, type StoredCondition } from "@/lib/dice-conditions";
-import { removeCharacterCondition, setCharacterCondition } from "../condition-actions";
+import { activeConditions, applyConditionChanges, isCondition, CONDITION_GROUPS, CONDITION_LEVELS, CONDITIONS_EVENT, DICE_CONDITIONS, effectLines, type ActiveCondition, type StoredCondition } from "@/lib/dice-conditions";
+import { createClient } from "@/lib/supabase/client";
 
 export type ConditionCharacter = { id: string; name: string; avatarUrl: string | null; own: boolean; conditions: StoredCondition[]; nature: NatureState | null };
 
 const selectClass = "rounded-md border border-line bg-app px-3 py-2 text-fg outline-none focus:border-accent";
 
 // Über dem Schreibfeld: wer in der Szene gerade welche Zustände hat. Bei eigenen Charakteren kann man sie setzen, ändern und entfernen.
+// Direkt aus dem Browser speichern (wer was darf, regelt die Datenbank): so baut sich nicht erst die ganze Szene neu auf
+async function saveCondition(characterId: string, conditionId: string, level: string | null): Promise<string | null> {
+  const denied = "Den Zustand kannst du bei diesem Charakter nicht ändern.";
+  const table = createClient().from("character_conditions");
+  try {
+    if (level === null) {
+      const { error, count } = await table.delete({ count: "exact" }).eq("character_id", characterId).eq("condition_id", conditionId);
+      if (error) return "Zustand konnte nicht entfernt werden.";
+      return count ? null : denied;
+    }
+    if (!isCondition(conditionId, level)) return "Unbekannter Zustand.";
+    const { error } = await table.upsert({ character_id: characterId, condition_id: conditionId, level }, { onConflict: "character_id,condition_id" });
+    if (!error) return null;
+    return error.code === "42501" ? denied : "Zustand konnte nicht gespeichert werden.";
+  } catch {
+    return "Zustand konnte nicht gespeichert werden.";
+  }
+}
+
 export function ConditionStrip({
-  storyPostId,
-  characters,
+  characters: loaded,
   activeId,
   diceEnabled,
 }: {
-  storyPostId: string;
   characters: ConditionCharacter[];
   activeId: string | null;
   diceEnabled: boolean;
 }) {
   const router = useRouter();
+  // Eigene Änderungen erscheinen sofort; gespeichert wird im Hintergrund, nacheinander in der Reihenfolge der Klicks
+  const [changes, setChanges] = useState<Record<string, Record<string, string | null>>>({});
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const characters = loaded.map((c) => (changes[c.id] ? { ...c, conditions: applyConditionChanges(c.conditions, changes[c.id]) } : c));
   const own = characters.filter((c) => c.own);
   const affected = characters.map((c) => ({ ...c, active: activeConditions(c.conditions) })).filter((c) => c.active.length > 0);
   const [open, setOpen] = useState(false);
@@ -32,20 +53,33 @@ export function ConditionStrip({
   const [conditionId, setConditionId] = useState("");
   const [level, setLevel] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
 
   const fallback = own.find((c) => c.id === activeId) ?? own[0];
   const chosen = own.find((c) => c.id === characterId) ?? fallback;
   const condition = DICE_CONDITIONS.find((c) => c.id === conditionId);
   const current = chosen?.conditions.find((c) => c.condition_id === conditionId);
 
-  function run(action: () => Promise<string | null>, done?: () => void) {
-    startTransition(async () => {
-      const err = await action();
-      setError(err);
-      if (err) return;
-      done?.();
+  function change(targetId: string, id: string, next: string | null) {
+    const before = changes[targetId]?.[id];
+    const put = (value: string | null | undefined) =>
+      setChanges((all) => {
+        const mine = { ...all[targetId] };
+        if (value === undefined) delete mine[id];
+        else mine[id] = value;
+        return { ...all, [targetId]: mine };
+      });
+    put(next);
+    setError(null);
+    setOpen(false);
+    queue.current = queue.current.then(async () => {
+      const err = await saveCondition(targetId, id, next);
+      if (err) {
+        put(before);
+        setError(err);
+        return;
+      }
       window.dispatchEvent(new Event(CONDITIONS_EVENT));
+      // Im Hintergrund auffrischen, damit „Zurück“ nicht den alten Stand zeigt
       router.refresh();
     });
   }
@@ -84,11 +118,10 @@ export function ConditionStrip({
                 </button>
                 <button
                   type="button"
-                  disabled={pending}
-                  onClick={() => run(() => removeCharacterCondition(storyPostId, c.id, a.id))}
+                  onClick={() => change(c.id, a.id, null)}
                   aria-label={`${a.label} bei ${c.name} entfernen`}
                   title="Entfernen"
-                  className="mr-0.5 rounded-full p-1 text-muted transition hover:bg-surface-3 hover:text-fg disabled:opacity-50"
+                  className="mr-0.5 rounded-full p-1 text-muted transition hover:bg-surface-3 hover:text-fg"
                 >
                   <X className="h-3 w-3" strokeWidth={2.5} />
                 </button>
@@ -190,8 +223,8 @@ export function ConditionStrip({
           <div className="flex gap-2">
             <button
               type="button"
-              disabled={pending || !condition || !level}
-              onClick={() => run(() => setCharacterCondition(storyPostId, chosen.id, conditionId, level), () => setOpen(false))}
+              disabled={!condition || !level}
+              onClick={() => change(chosen.id, conditionId, level)}
               className="rounded-md bg-accent-strong px-3 py-1.5 text-sm font-medium text-on-accent-strong transition hover:opacity-90 disabled:opacity-50"
             >
               {current ? "Ändern" : "Hinzufügen"}

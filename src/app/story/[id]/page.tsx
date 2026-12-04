@@ -714,7 +714,6 @@ export default async function StoryPostDetailPage({
       ) : (
         <div data-tour="story-composer">
           <SceneConditions
-            storyPostId={storyPost.id}
             characterIds={[...participantIds, ...cast.map((c) => c.id)]}
             ownIds={ownCharacters.map((c) => c.id)}
             activeId={activeCharacter?.id ?? null}
