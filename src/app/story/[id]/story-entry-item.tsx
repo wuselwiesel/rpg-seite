@@ -28,6 +28,8 @@ import { plainWithNames, splitSegments } from "@/lib/segments";
 import { BundleBuilder, type BundleSegment } from "./bundle-builder";
 import { useDraft } from "@/lib/use-draft";
 import type { Character, StoryEntry } from "@/lib/types";
+import { MaskAvatar, useSceneMasks } from "./scene-masks";
+import { confirmReveal } from "./mask-control";
 
 // Flagge, Stift und Papierkorb: mit Maus erst beim Darüberfahren, am Handy erst nach einmal Antippen der Nachricht
 const REVEAL =
@@ -82,6 +84,11 @@ export function StoryEntryItem({
   const segments = isNarrator ? null : splitSegments(displayHtml ?? entry.content);
   const editSegments = isNarrator ? null : splitSegments(entry.content);
   const headerName = entry.characters?.name ?? "";
+  // Verborgene Profile: Bezeichnung und Farbe statt Bild, Name und Link
+  const { masks, own: ownMasks } = useSceneMasks();
+  const maskFor = (id: string | null | undefined) => (id ? (masks.find((m) => m.id === id) ?? (entry.mask?.id === id ? entry.mask : undefined)) : undefined);
+  // Beim Bearbeiten wählt man den eigenen Charakter; gespeichert wird wieder sein Profil
+  const builderId = (id: string) => ownMasks.find((m) => m.id === id)?.characterId ?? id;
   const [editing, setEditing] = useState(false);
   // Entwurf der Bearbeitung (im Browser gesichert): nach dem Neuladen öffnet sich das Bearbeiten wieder mit dem Stand von vorher
   const editDraft = useDraft(canManage ? `draft:edit:${entry.id}` : "draft:edit:none", { content: "", segments: "" });
@@ -300,6 +307,11 @@ export function StoryEntryItem({
   const firstId = first?.id ?? entry.character_id;
   const firstName = first ? (firstChar?.name ?? first.name) : headerName;
   const firstAvatar = first ? firstChar?.avatar_url : entry.characters?.avatar_url;
+  const headMask = isNarrator ? undefined : maskFor(first ? first.id : entry.mask_id);
+  const shownName = headMask?.label ?? firstName;
+  // Meine verborgenen Profile in dieser Nachricht: nur ich sehe, wer dahintersteckt, und kann enttarnen
+  const myHidden = ownMasks.filter((m) => m.id === entry.mask_id || segments?.some((sg) => sg.id === m.id));
+  const characterNameOf = (id: string) => ownCharacters.find((c) => c.id === id)?.name ?? mentionCharacters.find((c) => c.id === id)?.name ?? "dein Charakter";
 
   return (
     <div className="flex flex-col">
@@ -332,9 +344,13 @@ export function StoryEntryItem({
         <NarratorAvatar size={32} />
       ) : (
         <div className="flex shrink-0 flex-col items-center">
-          <Link href={`/characters/${firstId}/chabo`} aria-label={`ChaBo von ${firstName || "Charakter"}`} className="h-fit shrink-0">
-            <CharacterAvatar name={firstName || "?"} avatarUrl={firstAvatar} size={32} />
-          </Link>
+          {headMask ? (
+            <MaskAvatar color={headMask.color} />
+          ) : (
+            <Link href={`/characters/${firstId}/chabo`} aria-label={`ChaBo von ${firstName || "Charakter"}`} className="h-fit shrink-0">
+              <CharacterAvatar name={firstName || "?"} avatarUrl={firstAvatar} size={32} />
+            </Link>
+          )}
           {bundled && bundled.length > 1 && <span className="mt-1 w-px flex-1 bg-line" />}
         </div>
       )}
@@ -342,7 +358,7 @@ export function StoryEntryItem({
         id={`beitrag-${entry.id}`}
         ref={cardRef}
         data-tapped={tapped ? "" : undefined}
-        data-author={isNarrator ? "Erzähler:in" : firstName}
+        data-author={isNarrator ? "Erzähler:in" : shownName}
         onClick={(e) => {
           // Läuft gerade eine Auswahl, wählt ein Klick auf die Nachricht (Links und Knöpfe darin bleiben unberührt)
           if (clipSelection?.picking && !(e.target as HTMLElement).closest("a, button, input, textarea, select, form, [contenteditable]")) {
@@ -359,6 +375,10 @@ export function StoryEntryItem({
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
             {isNarrator ? (
               <p className="whitespace-nowrap text-sm font-medium text-fg">Erzähler:in</p>
+            ) : headMask ? (
+              <p className="shrink-0 whitespace-nowrap text-sm font-semibold" style={{ color: headMask.color }}>
+                {headMask.label}
+              </p>
             ) : (
               <Link href={`/characters/${firstId}/chabo`} className="shrink-0 whitespace-nowrap text-sm font-medium text-fg transition hover:text-accent">
                 {firstName}
@@ -368,6 +388,23 @@ export function StoryEntryItem({
               {formatDateTime(entry.created_at)}
               {entry.updated_at && " · bearbeitet"}
             </p>
+            {myHidden.map((m) => (
+              <span key={m.id} className="inline-flex items-center gap-1.5 text-xs text-muted">
+                nur du siehst: {characterNameOf(m.characterId)}
+                <button
+                  type="button"
+                  onClick={() =>
+                    void confirmReveal(storyPostId, m, characterNameOf(m.characterId)).then((err) => {
+                      if (err) void alertDialog(err);
+                      else router.refresh();
+                    })
+                  }
+                  className="rounded-full border border-line px-2 py-0.5 font-medium text-fg-soft transition hover:bg-surface-3 hover:text-fg"
+                >
+                  Enttarnen
+                </button>
+              </span>
+            ))}
           </div>
           {!editing && (
             <div className="ml-auto flex shrink-0 items-center gap-1">
@@ -525,10 +562,10 @@ export function StoryEntryItem({
                 ownCharacters={ownCharacters}
                 recentCharacterIds={recentCharacterIds}
                 mentionCharacters={mentionCharacters}
-                initial={draftSegments ?? editSegments.map((sg) => ({ characterId: sg.id, html: sg.html }))}
+                initial={draftSegments ?? editSegments.map((sg) => ({ characterId: builderId(sg.id), html: sg.html }))}
                 showToolbar={showToolbar}
                 onChange={(segs) => {
-                  const same = segs.length === editSegments.length && segs.every((sg, i) => sg.characterId === editSegments[i].id && sg.html === editSegments[i].html);
+                  const same = segs.length === editSegments.length && segs.every((sg, i) => sg.characterId === builderId(editSegments[i].id) && sg.html === editSegments[i].html);
                   editDraft.update({ content: "", segments: same ? "" : JSON.stringify(segs) });
                 }}
               />
@@ -656,20 +693,31 @@ export function StoryEntryItem({
     {bundled?.slice(1).map((seg, i, rest) => {
       const isLast = i === rest.length - 1;
       const c = mentionCharacters.find((x) => x.id === seg.id);
-      const name = c?.name ?? seg.name;
+      const mask = maskFor(seg.id);
+      const name = mask?.label ?? c?.name ?? seg.name;
       return (
         <div key={i} className="flex gap-3">
           <div className="flex shrink-0 flex-col items-center">
-            <Link href={`/characters/${seg.id}/chabo`} aria-label={`ChaBo von ${name}`} className="h-fit shrink-0">
-              <CharacterAvatar name={name} avatarUrl={c?.avatar_url} size={32} />
-            </Link>
+            {mask ? (
+              <MaskAvatar color={mask.color} />
+            ) : (
+              <Link href={`/characters/${seg.id}/chabo`} aria-label={`ChaBo von ${name}`} className="h-fit shrink-0">
+                <CharacterAvatar name={name} avatarUrl={c?.avatar_url} size={32} />
+              </Link>
+            )}
             {!isLast && <span className="mt-1 w-px flex-1 bg-line" />}
           </div>
           <div className={`min-w-0 flex-1 border border-t-0 border-line bg-surface px-4 py-2 ${isLast ? "rounded-b-lg" : ""}`}>
             <div className="mb-1 flex min-w-0 flex-wrap items-baseline gap-x-2">
-              <Link href={`/characters/${seg.id}/chabo`} className="shrink-0 whitespace-nowrap text-sm font-medium text-fg transition hover:text-accent">
-                {name}
-              </Link>
+              {mask ? (
+                <p className="shrink-0 whitespace-nowrap text-sm font-semibold" style={{ color: mask.color }}>
+                  {name}
+                </p>
+              ) : (
+                <Link href={`/characters/${seg.id}/chabo`} className="shrink-0 whitespace-nowrap text-sm font-medium text-fg transition hover:text-accent">
+                  {name}
+                </Link>
+              )}
               <p className="shrink-0 whitespace-nowrap text-xs text-muted">{formatDateTime(entry.created_at)}</p>
             </div>
             <SpoilerGate spoiler={spoiler}>

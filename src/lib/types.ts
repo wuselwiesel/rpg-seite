@@ -188,6 +188,7 @@ export type StoryPost = {
   event_end_month?: number | null;
   event_end_day?: number | null;
   turn_character_id: string | null;
+  turn_mask_id?: string | null;
   turn_set_at: string | null;
   narrator?: boolean;
   ai_summary?: string | null;
@@ -242,6 +243,12 @@ export type StoryEntry = {
   roll_condition?: string | null;
   // „yesno“: Ja/Nein-Wurf ohne Zahlen (roll_success = Ja); roll_secret: nur für die Besitzerin der würfelnden Figur sichtbar
   roll_kind?: "yesno" | null;
+  // Verborgen geschrieben: statt eines Charakters das anonyme Schreibprofil (lib/scene-mask.ts)
+  mask_id?: string | null;
+  mask?: { id: string; label: string; color: string } | null;
+  // Wurf auf ein verborgenes Profil
+  roll_target_mask_id?: string | null;
+  roll_target_mask?: { label: string } | null;
   roll_secret?: boolean;
   kind?: "entry" | "narrator" | "chapter";
   chapter_title?: string | null;

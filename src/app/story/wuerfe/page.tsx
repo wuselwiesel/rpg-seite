@@ -1,3 +1,6 @@
+import { authorName } from "@/lib/scene-mask";
+import { getMyMaskIds } from "@/lib/scene-mask-server";
+import { MaskAvatar } from "../[id]/scene-masks";
 import { isCradleLabel, yesNoAnswer } from "@/lib/cradle";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -15,6 +18,8 @@ const PAGE_SIZE = 40;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
 type RollRow = {
+  mask: { id: string; label: string; color: string } | null;
+  roll_target_mask: { label: string } | null;
   id: string;
   story_post_id: string;
   created_at: string;
@@ -69,7 +74,7 @@ export default async function RollHistoryPage({ searchParams }: PageProps<"/stor
 
   // Spaltenliste als einfacher String, sonst wird die Typ-Auswertung der Verknüpfungen zu tief
   const columns: string =
-    "id, story_post_id, created_at, roll_label, roll_stat_name, roll_value, roll_bonus, roll_die, roll_result, roll_success, roll_luck_remaining, roll_condition, roll_kind, roll_secret, characters!story_entries_character_id_fkey(id, name, avatar_url, owner_id), roll_target_character:roll_target_character_id(name), story_posts!inner(title, world_id)";
+    "id, story_post_id, created_at, roll_label, roll_stat_name, roll_value, roll_bonus, roll_die, roll_result, roll_success, roll_luck_remaining, roll_condition, roll_kind, roll_secret, characters!story_entries_character_id_fkey(id, name, avatar_url, owner_id), roll_target_character:roll_target_character_id(name), mask:scene_masks!story_entries_mask_id_fkey(id, label, color), roll_target_mask:scene_masks!story_entries_roll_target_mask_id_fkey(label), story_posts!inner(title, world_id)";
   const base = supabase
     .from("story_entries")
     .select(columns, { count: "exact" })
@@ -84,7 +89,8 @@ export default async function RollHistoryPage({ searchParams }: PageProps<"/stor
     query,
     supabase.from("characters").select("id, name").eq("world_id", world.id).order("name"),
   ]);
-  const rolls = data ?? [];
+  const { maskIds: myMaskIds } = await getMyMaskIds(supabase, user.id);
+  const rolls = (data ?? []).map((r) => ({ ...r, roll_target_character: r.roll_target_mask ? { name: r.roll_target_mask.label } : r.roll_target_character }));
   const totalPages = Math.max(1, Math.ceil((count ?? 0) / PAGE_SIZE));
   const field = "rounded-lg border border-line bg-surface px-3 py-2 text-sm text-fg outline-none focus:border-accent";
 
@@ -122,11 +128,11 @@ export default async function RollHistoryPage({ searchParams }: PageProps<"/stor
       ) : (
         <ul className="flex flex-col gap-2">
           {rolls.map((r) => (
-            <RollRow key={r.id} entryId={r.id} storyPostId={r.story_post_id} mine={r.characters?.owner_id === user.id}>
-                <CharacterAvatar name={r.characters?.name ?? "?"} avatarUrl={r.characters?.avatar_url} size={40} />
+            <RollRow key={r.id} entryId={r.id} storyPostId={r.story_post_id} mine={r.characters?.owner_id === user.id || (!!r.mask && myMaskIds.includes(r.mask.id))}>
+                {r.mask ? <MaskAvatar color={r.mask.color} size={40} /> : <CharacterAvatar name={r.characters?.name ?? "?"} avatarUrl={r.characters?.avatar_url} size={40} />}
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                    <span className="font-medium text-fg">{r.characters?.name ?? "Unbekannt"}</span>
+                    <span className="font-medium text-fg" style={r.mask ? { color: r.mask.color } : undefined}>{authorName(r)}</span>
                     <span className="text-fg-soft">
                       würfelt{r.roll_secret ? " geheim" : ""} auf <span className="font-medium text-fg">„{r.roll_label}“</span>
                       {r.roll_stat_name && <span className="text-muted"> ({r.roll_stat_name})</span>}

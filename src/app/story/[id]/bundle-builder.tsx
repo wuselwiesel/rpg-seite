@@ -7,6 +7,7 @@ import { RichTextEditor } from "@/components/rich-text-editor";
 import { hasContent } from "@/lib/has-content";
 import type { Character } from "@/lib/types";
 import { suggestBundleCharacter } from "@/lib/bundle-suggest";
+import { useSceneMasks } from "./scene-masks";
 
 export type BundleSegment = { characterId: string; html: string };
 type Row = BundleSegment & { key: number };
@@ -25,6 +26,7 @@ export function BundleBuilder({
   showToolbar,
   onTyping,
   onChange,
+  showHidden = false,
 }: {
   ownCharacters: Character[];
   mentionCharacters: Character[];
@@ -34,7 +36,10 @@ export function BundleBuilder({
   showToolbar: boolean;
   onTyping?: () => void;
   onChange?: (segments: BundleSegment[]) => void;
+  // Beim Neuschreiben: bei verborgenen Charakteren anzeigen, unter welcher Bezeichnung der Abschnitt erscheint
+  showHidden?: boolean;
 }) {
+  const { own: ownMasks } = useSceneMasks();
   const counter = useRef(initial.length);
   const [rows, setRows] = useState<Row[]>(() => initial.map((s, i) => ({ ...s, key: i })));
   // Aktueller Stand für schnelle Eingaben nacheinander (state-Updates kämen sonst veraltet an)
@@ -60,6 +65,7 @@ export function BundleBuilder({
       <input type="hidden" name="segments" value={JSON.stringify(rows.map((r) => ({ character_id: r.characterId, html: r.html })))} />
       {rows.map((row) => {
         const character = ownCharacters.find((c) => c.id === row.characterId) ?? ownCharacters[0];
+        const hidden = showHidden ? ownMasks.find((m) => m.characterId === character.id) : undefined;
         return (
           <div
             key={row.key}
@@ -92,6 +98,11 @@ export function BundleBuilder({
                 </button>
               )}
             </div>
+            {hidden && (
+              <p className="-mt-1 mb-2 text-xs text-muted">
+                erscheint als <span className="font-semibold" style={{ color: hidden.color }}>{hidden.label}</span>
+              </p>
+            )}
             <RichTextEditor
               name={`bundle-${row.key}`}
               initialContent={row.html}

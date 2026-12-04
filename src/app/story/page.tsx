@@ -1,3 +1,5 @@
+import { authorName } from "@/lib/scene-mask";
+import { getMyMaskIds } from "@/lib/scene-mask-server";
 import Link from "next/link";
 import { BookOpen, ChevronLeft, ChevronRight, FolderTree, LayoutList, MapPin, Rows3, Skull, SlidersHorizontal } from "lucide-react";
 import { redirect } from "next/navigation";
@@ -81,15 +83,15 @@ export default async function StoryPage({ searchParams }: PageProps<"/story">) {
       // Szenen, in deren Nachrichten der Text vorkommt (neueste Treffer zuerst, begrenzt, damit die Anfrage kurz bleibt)
       const { data: hits } = await supabase
         .from("story_entries")
-        .select("id, story_post_id, content, kind, created_at, characters!story_entries_character_id_fkey(name), story_posts!inner(world_id)")
+        .select("id, story_post_id, content, kind, created_at, characters!story_entries_character_id_fkey(name), mask:scene_masks!story_entries_mask_id_fkey(label), story_posts!inner(world_id)")
         .eq("story_posts.world_id", activeWorld.id)
         .ilike("content", `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`)
         .order("created_at", { ascending: false })
         .limit(300)
-        .returns<{ id: string; story_post_id: string; content: string; kind: string | null; created_at: string; characters: { name: string } | null }[]>();
+        .returns<{ id: string; story_post_id: string; content: string; kind: string | null; created_at: string; characters: { name: string } | null; mask: { label: string } | null }[]>();
       for (const h of hits ?? []) {
         // Gebündelte Nachrichten: der Treffer gehört der Figur, in deren Abschnitt der Text steht
-        const parts = segmentsToPlain(h.content, h.kind === "narrator" ? "Erzähler:in" : (h.characters?.name ?? "?"));
+        const parts = segmentsToPlain(h.content, h.kind === "narrator" ? "Erzähler:in" : authorName(h, "?"));
         const part = parts.find((p) => p.text.toLowerCase().includes(q.toLowerCase()));
         if (!part) continue; // Treffer nur im Markup
         const list = messageHits.get(h.story_post_id) ?? { hits: [], total: 0 };
@@ -142,8 +144,12 @@ export default async function StoryPage({ searchParams }: PageProps<"/story">) {
     .eq("owner_id", user.id)
     .eq("world_id", activeWorld.id);
   const myCharIds = (myChars ?? []).map((c) => c.id);
+  const { maskIds: myMaskIds } = await getMyMaskIds(supabase, user.id);
+  const NONE = "00000000-0000-0000-0000-000000000000";
+  const myTurnFilter = `turn_character_id.in.(${(myCharIds.length ? myCharIds : [NONE]).join(",")}),turn_mask_id.in.(${(myMaskIds.length ? myMaskIds : [NONE]).join(",")})`;
+  const isMyTurn = (post: StoryPost) => (!!post.turn_character_id && myCharIds.includes(post.turn_character_id)) || (!!post.turn_mask_id && myMaskIds.includes(post.turn_mask_id));
   if (onlyMyTurn) {
-    storyQuery = storyQuery.in("turn_character_id", myCharIds.length ? myCharIds : ["00000000-0000-0000-0000-000000000000"]);
+    storyQuery = storyQuery.or(myTurnFilter);
   }
 
   // „Nach Ordnung“: Ordner in Baumreihenfolge, darin die von Hand geordneten Szenen, dann der Rest (neueste zuerst), „Ohne Ordner“ zuletzt.
@@ -187,7 +193,7 @@ export default async function StoryPage({ searchParams }: PageProps<"/story">) {
       .select("id", { count: "exact", head: true })
       .eq("world_id", activeWorld.id)
       .eq("archived", false)
-      .in("turn_character_id", myCharIds.length ? myCharIds : ["00000000-0000-0000-0000-000000000000"]),
+      .or(myTurnFilter),
   ]);
   const locations = Array.from(new Set((locationRows ?? []).map((r) => r.location as string))).sort();
   // Orte mit Wiki-Seite führen beim Klick dorthin (nur nötig, wenn die Karten einen Ort zeigen)
@@ -445,7 +451,7 @@ export default async function StoryPage({ searchParams }: PageProps<"/story">) {
               location={post.location}
               folderName={folderNameOf(post)}
               pinned={post.pinned}
-              yourTurn={!!post.turn_character_id && myCharIds.includes(post.turn_character_id)}
+              yourTurn={isMyTurn(post)}
               narrator={!!post.narrator}
             />
             {recapOf(post) && <RecapToggle html={recapOf(post)} className="px-1 pb-3" />}
@@ -476,7 +482,7 @@ export default async function StoryPage({ searchParams }: PageProps<"/story">) {
               locationWikiId={findLocationPageId(wikiTerms, post.location)}
               inWorldTime={post.in_world_time}
               locationHrefBase="/story"
-              yourTurn={!!post.turn_character_id && myCharIds.includes(post.turn_character_id)}
+              yourTurn={isMyTurn(post)}
               narrator={!!post.narrator}
             />
             {messageHits.get(post.id) && <MessageHits storyPostId={post.id} term={q} {...messageHits.get(post.id)!} />}

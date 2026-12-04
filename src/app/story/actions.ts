@@ -1,5 +1,7 @@
 "use server";
 
+import { isMaskKey, maskIdFromKey, maskKey, type OwnMask } from "@/lib/scene-mask";
+import { getOwnMasks, getWriterMask } from "@/lib/scene-mask-server";
 import { cradleLabel, rollCradle, yesNoAnswer } from "@/lib/cradle";
 import { syncCharacterBadges } from "@/lib/badges-server";
 import { after } from "next/server";
@@ -12,7 +14,7 @@ import { ACTIVE_CHARACTER_COOKIE } from "@/lib/types";
 import { getActiveWorld } from "@/lib/worlds";
 import { sanitizePostHtml } from "@/lib/sanitize";
 import { stripHtml } from "@/lib/strip-html";
-import { buildSegments } from "@/lib/segments";
+import { buildSegments, segmentCharacterIds } from "@/lib/segments";
 import { getOwnCharacters } from "@/lib/active-character";
 import { isEmptyRecap, recapToHtml } from "@/lib/recap-html";
 import { extractHashtags } from "@/lib/hashtags";
@@ -274,14 +276,15 @@ async function assignNextTurn(
   } else {
     const [{ data: post }, { data: entries }] = await Promise.all([
       supabase.from("story_posts").select("character_id, created_at, narrator").eq("id", storyPostId).maybeSingle(),
-      supabase.from("story_entries").select("character_id, created_at, kind").eq("story_post_id", storyPostId),
+      supabase.from("story_entries").select("character_id, mask_id, created_at, kind").eq("story_post_id", storyPostId),
     ]);
     const lastActive = new Map<string, number>();
     if (post && !post.narrator) lastActive.set(post.character_id, new Date(post.created_at).getTime());
     for (const e of entries ?? []) {
       if (e.kind === "narrator" || e.kind === "chapter") continue;
       const t = new Date(e.created_at).getTime();
-      if (t > (lastActive.get(e.character_id) ?? 0)) lastActive.set(e.character_id, t);
+      const key = (e.character_id as string | null) ?? maskKey(e.mask_id as string);
+      if (t > (lastActive.get(key) ?? 0)) lastActive.set(key, t);
     }
     lastActive.delete(writerCharacterId);
     for (const id of alsoOwnIds) lastActive.delete(id);
@@ -293,8 +296,15 @@ async function assignNextTurn(
       }
     }
   }
-  await supabase.rpc("set_story_turn", { p_story_post_id: storyPostId, p_character_id: nextId });
+  await setTurn(supabase, storyPostId, nextId);
   return nextId;
+}
+
+// Zug auf einen Charakter oder ein verborgenes Profil („mask:…“) setzen
+async function setTurn(supabase: SupabaseClient, storyPostId: string, id: string | null) {
+  return id && isMaskKey(id)
+    ? supabase.rpc("set_story_turn_mask", { p_story_post_id: storyPostId, p_mask: maskIdFromKey(id) })
+    : supabase.rpc("set_story_turn", { p_story_post_id: storyPostId, p_character_id: id });
 }
 
 // Name, unter dem die Szene in Benachrichtigungen steht: der Titel der Szene (Kapitel innerhalb der Szene ändern daran nichts).
@@ -311,17 +321,24 @@ async function notifyTurn(
   writerCharacterId: string,
   turnCharacterId: string,
   neutralActor = false,
+  // Schreibende Person ist verborgen: nur der Name des Profils, kein Bild
+  hiddenName: string | null = null,
 ) {
-  const [{ data: target }, { data: writer }] = await Promise.all([
-    supabase.from("characters").select("owner_id, name").eq("id", turnCharacterId).maybeSingle(),
-    supabase.from("characters").select("name, avatar_url").eq("id", writerCharacterId).maybeSingle(),
-  ]);
+  const { data: writer } = await supabase.from("characters").select("name, avatar_url").eq("id", writerCharacterId).maybeSingle();
+  const actorName = neutralActor ? "Erzähler:in" : (hiddenName ?? writer?.name ?? "Jemand");
+  const actorAvatarUrl = neutralActor || hiddenName ? null : (writer?.avatar_url ?? null);
+  // Ein verborgenes Profil ist dran: die Datenbank stellt die Meldung zu, ohne zu verraten, wem
+  if (isMaskKey(turnCharacterId)) {
+    await supabase.rpc("notify_scene_mask", { p_mask: maskIdFromKey(turnCharacterId), p_type: "turn", p_actor_name: actorName, p_actor_avatar_url: actorAvatarUrl, p_message: `wartet in „${title}“ auf dich` });
+    return;
+  }
+  const { data: target } = await supabase.from("characters").select("owner_id, name").eq("id", turnCharacterId).maybeSingle();
   if (!target || target.owner_id === writerUserId) return;
   await createNotification(supabase, {
     userId: target.owner_id,
     type: "turn",
-    actorName: neutralActor ? "Erzähler:in" : (writer?.name ?? "Jemand"),
-    actorAvatarUrl: neutralActor ? null : (writer?.avatar_url ?? null),
+    actorName,
+    actorAvatarUrl,
     link: `/story/${storyPostId}?as=${turnCharacterId}&ziel=ende`,
     message: `wartet in „${title}“ auf dich`,
     recipientName: target.name,
@@ -330,11 +347,17 @@ async function notifyTurn(
 
 // Gebündelte Nachricht (mehrere eigene Figuren): Abschnitte aus dem Formular prüfen und zu einem Text zusammensetzen.
 // Nur eigene Figuren dieser Welt, jeder Abschnitt braucht Text; bei nur einem Abschnitt entsteht eine normale Nachricht.
+// Verborgene Charaktere stehen nur mit Kennung und Bezeichnung ihres Profils im Text, nie mit dem echten Namen.
 async function bundleFromForm(
   formData: FormData,
   userId: string,
   worldId: string,
-): Promise<{ error: string } | { content: string; firstId: string; ids: string[] } | null> {
+  masks: OwnMask[],
+  // Beim Bearbeiten: Charaktere, die in dieser Nachricht schon offen stehen (bleiben offen)
+  openIds: ReadonlySet<string> = new Set(),
+  // Beim Bearbeiten: Profil, dem die ganze Nachricht gehört (null: offene Nachricht)
+  editing: { maskId: string | null } | null = null,
+): Promise<{ error: string } | { content: string; firstId: string; ids: string[]; maskIds: string[] } | null> {
   const raw = formData.get("segments");
   if (typeof raw !== "string" || !raw) return null;
   let parsed: { character_id?: unknown; html?: unknown }[];
@@ -345,17 +368,26 @@ async function bundleFromForm(
   }
   if (!Array.isArray(parsed) || parsed.length === 0 || parsed.length > 8) return { error: "Eine gebündelte Nachricht hat 1 bis 8 Abschnitte." };
   const own = await getOwnCharacters(userId, worldId);
-  const parts: { id: string; name: string; html: string }[] = [];
+  const parts: { id: string; name: string; html: string; characterId: string; maskId: string | null }[] = [];
   for (const p of parsed) {
-    const character = own.find((c) => c.id === p.character_id);
+    const chosen = masks.find((m) => m.id === p.character_id);
+    const character = own.find((c) => c.id === (chosen?.characterId ?? p.character_id));
     if (!character) return { error: "Du kannst nur mit deinen eigenen Charakteren schreiben." };
+    const mask = chosen ?? (openIds.has(character.id) ? undefined : masks.find((m) => m.characterId === character.id));
     const html = sanitizePostHtml(String(p.html ?? "").trim());
     if (!stripHtml(html) && !html.includes("<img")) continue;
-    parts.push({ id: character.id, name: character.name, html });
+    parts.push({ id: mask?.id ?? character.id, name: mask?.label ?? character.name, html, characterId: character.id, maskId: mask?.id ?? null });
   }
   if (parts.length === 0) return { error: "Text darf nicht leer sein." };
-  const content = parts.length === 1 ? parts[0].html : sanitizePostHtml(buildSegments(parts));
-  return { content, firstId: parts[0].id, ids: Array.from(new Set(parts.map((p) => p.id))) };
+  // Neu geschrieben macht die Datenbank eine einzelne Nachricht selbst anonym; beim Bearbeiten muss die Bezeichnung im Text bleiben
+  const plainSingle = parts.length === 1 && (!editing || !parts[0].maskId || parts[0].maskId === editing.maskId);
+  const content = plainSingle ? parts[0].html : sanitizePostHtml(buildSegments(parts.map(({ id, name, html }) => ({ id, name, html }))));
+  return {
+    content,
+    firstId: parts[0].characterId,
+    ids: Array.from(new Set(parts.map((p) => p.characterId))),
+    maskIds: Array.from(new Set(parts.flatMap((p) => (p.maskId ? [p.maskId] : [])))),
+  };
 }
 
 export async function createStoryEntry(
@@ -382,17 +414,22 @@ export async function createStoryEntry(
 
   // Gebündelt: mehrere eigene Figuren in einer Nachricht; sie gehört der ersten Figur
   let bundledIds: string[] = [];
+  let bundledMaskIds: string[] = [];
+  const ownMasks = await getOwnMasks(supabase, storyPostId);
   if (isBundle && !narrator) {
-    const bundle = await bundleFromForm(formData, user.id, worldId);
+    const bundle = await bundleFromForm(formData, user.id, worldId, ownMasks);
     if (bundle && "error" in bundle) return bundle.error;
     if (bundle) {
       content = bundle.content;
       characterId = bundle.firstId;
       bundledIds = bundle.ids;
+      bundledMaskIds = bundle.maskIds;
     }
   }
 
-  if (await isRateLimited(supabase, "story_entries", "character_id", characterId, 10, 15)) {
+  const mask = ownMasks.find((m) => m.characterId === characterId) ?? null;
+
+  if (await isRateLimited(supabase, "story_entries", mask ? "mask_id" : "character_id", mask?.id ?? characterId, 10, 15)) {
     return "Zu viele Beiträge in kurzer Zeit. Kurz warten und nochmal versuchen.";
   }
 
@@ -409,13 +446,14 @@ export async function createStoryEntry(
     `/story/${storyPostId}`,
     "hat dich in der Story erwähnt",
     narrator,
+    mask?.label ?? null,
   );
 
-  await afterWriting(supabase, storyPostId, user.id, characterId, nextChoice, true, narrator, bundledIds);
+  await afterWriting(supabase, storyPostId, user.id, characterId, nextChoice, true, narrator, [...bundledIds, ...bundledMaskIds.map(maskKey)]);
 
   after(() => {
-    void syncCharacterBadges(characterId);
-    for (const id of bundledIds) if (id !== characterId) void syncCharacterBadges(id);
+    // Verborgene Beiträge zählen erst nach dem Enttarnen (sonst verriete ein neues Badge den Charakter)
+    for (const id of new Set([characterId, ...bundledIds])) if (!ownMasks.some((m) => m.characterId === id)) void syncCharacterBadges(id);
   });
   revalidatePath(`/story/${storyPostId}`);
   revalidatePath("/story");
@@ -435,12 +473,16 @@ async function afterWriting(
 ) {
   const { data: before } = await supabase
     .from("story_posts")
-    .select("title, turn_character_id")
+    .select("title, turn_character_id, turn_mask_id")
     .eq("id", storyPostId)
     .maybeSingle();
-  const next = await assignNextTurn(supabase, storyPostId, characterId, nextChoice, alsoOwnIds);
-  if (notify && next && next !== before?.turn_character_id && before) {
-    await notifyTurn(supabase, storyPostId, await sceneNotificationTitle(supabase, storyPostId, before.title), userId, characterId, next, neutralActor);
+  const own = await getOwnMasks(supabase, storyPostId);
+  const mask = own.find((m) => m.characterId === characterId) ?? null;
+  const chosen = own.find((m) => m.characterId === nextChoice);
+  const next = await assignNextTurn(supabase, storyPostId, characterId, chosen ? maskKey(chosen.id) : nextChoice, mask ? [...alsoOwnIds, maskKey(mask.id)] : alsoOwnIds);
+  const previous = before?.turn_mask_id ? maskKey(before.turn_mask_id as string) : before?.turn_character_id;
+  if (notify && next && next !== previous && before) {
+    await notifyTurn(supabase, storyPostId, await sceneNotificationTitle(supabase, storyPostId, before.title), userId, characterId, next, neutralActor, mask?.label ?? null);
   }
 }
 
@@ -469,6 +511,8 @@ export async function startNextScene(previousId: string, formData: FormData): Pr
 
   const characterId = await resolveWriter(user.id, prev.world_id, String(formData.get("character_id") ?? "").trim());
   if (!characterId) return { error: "Du brauchst zuerst einen Charakter in dieser Welt." };
+
+  if (await getWriterMask(supabase, previousId, characterId)) return { error: "Dieser Charakter ist hier verborgen. Enttarne ihn zuerst oder beginne die neue Szene mit einem anderen." };
 
   const location = String(formData.get("location") ?? "").trim().slice(0, 80) || null;
   const inWorldTime = String(formData.get("in_world_time") ?? "").trim().slice(0, 80) || null;
@@ -637,6 +681,14 @@ export async function chapterToScene(entryId: string, storyPostId: string): Prom
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { error: "Nicht angemeldet." };
+  const { data: mark } = await supabase.from("story_entries").select("created_at").eq("id", entryId).maybeSingle();
+  const { count: hidden } = await supabase
+    .from("story_entries")
+    .select("id", { count: "exact", head: true })
+    .eq("story_post_id", storyPostId)
+    .gte("created_at", mark?.created_at ?? "1970-01-01")
+    .or("mask_id.not.is.null,roll_target_mask_id.not.is.null");
+  if (hidden) return { error: "Ab diesem Kapitel gibt es verborgene Nachrichten. Sie lassen sich erst nach dem Enttarnen in eine eigene Szene verschieben." };
   const { data, error } = await supabase.rpc("chapter_to_scene", { p_entry: entryId });
   if (error || !data) return { error: error?.message === "Keine Berechtigung" ? "Das dürfen nur die Autor:in der Szene, die Schreibende des Kapitels und die Welt-Besitzer:in." : (error?.message ?? "Umwandeln hat nicht geklappt.") };
   revalidatePath("/story");
@@ -688,10 +740,7 @@ export async function setSceneRecap(storyPostId: string, text: string): Promise<
 // Zug manuell setzen ("Als Nächstes: …") oder freigeben (null).
 export async function setStoryTurn(storyPostId: string, characterId: string | null): Promise<string | null> {
   const supabase = await createClient();
-  const { error } = await supabase.rpc("set_story_turn", {
-    p_story_post_id: storyPostId,
-    p_character_id: characterId,
-  });
+  const { error } = await setTurn(supabase, storyPostId, characterId);
   if (error) return error.message;
   revalidatePath(`/story/${storyPostId}`);
   revalidatePath("/story");
@@ -708,9 +757,26 @@ export async function sendTurnReminder(storyPostId: string): Promise<{ ok: boole
 
   const { data: post } = await supabase
     .from("story_posts")
-    .select("title, world_id, turn_character_id")
+    .select("title, world_id, turn_character_id, turn_mask_id")
     .eq("id", storyPostId)
     .maybeSingle();
+  if (post?.turn_mask_id) {
+    const own = await getOwnMasks(supabase, storyPostId);
+    if (own.some((m) => m.id === post.turn_mask_id)) return { ok: false, message: "Du bist selbst dran." };
+    const { data: allowed } = await supabase.rpc("touch_turn_reminder", { p_story_post_id: storyPostId });
+    if (!allowed) return { ok: false, message: "Du hast vor Kurzem schon erinnert. Warte ein bisschen." };
+    const actorId = await getActiveCharacterInWorld(user.id, post.world_id);
+    const { data: writer } = actorId ? await supabase.from("characters").select("name, avatar_url").eq("id", actorId).maybeSingle() : { data: null };
+    const hidden = actorId ? own.find((m) => m.characterId === actorId) : undefined;
+    await supabase.rpc("notify_scene_mask", {
+      p_mask: post.turn_mask_id,
+      p_type: "turn",
+      p_actor_name: hidden?.label ?? writer?.name ?? "Jemand",
+      p_actor_avatar_url: hidden ? null : (writer?.avatar_url ?? null),
+      p_message: `wartet in „${post.title}“ auf dich`,
+    });
+    return { ok: true, message: "Erinnerung gesendet." };
+  }
   if (!post?.turn_character_id) return { ok: false, message: "Gerade ist niemand dran." };
 
   const { data: target } = await supabase
@@ -729,11 +795,12 @@ export async function sendTurnReminder(storyPostId: string): Promise<{ ok: boole
     ? await supabase.from("characters").select("name, avatar_url").eq("id", actor).maybeSingle()
     : { data: null };
 
+  const hidden = actor ? await getWriterMask(supabase, storyPostId, actor) : null;
   await createNotification(supabase, {
     userId: target.owner_id,
     type: "turn",
-    actorName: writer?.name ?? "Jemand",
-    actorAvatarUrl: writer?.avatar_url ?? null,
+    actorName: hidden?.label ?? writer?.name ?? "Jemand",
+    actorAvatarUrl: hidden ? null : (writer?.avatar_url ?? null),
     link: `/story/${storyPostId}?as=${post.turn_character_id}&ziel=ende`,
     message: `wartet in „${await sceneNotificationTitle(supabase, storyPostId, post.title)}“ auf dich`,
     recipientName: target.name,
@@ -761,15 +828,20 @@ export async function sendSceneNotice(
   const actorId = await getActiveCharacterInWorld(user.id, post.world_id);
   if (!actorId) return { ok: false, message: "Du brauchst einen Charakter in dieser Welt." };
 
-  const byOwner = await sceneRecipients(supabase, storyPostId, post.character_id, user.id, input.characterIds);
-  if (byOwner.size === 0) return { ok: false, message: "Es gibt niemanden, der benachrichtigt werden kann." };
+  const picked = input.characterIds ?? [];
+  const maskIds = picked.filter(isMaskKey).map(maskIdFromKey);
+  const characterIds = picked.filter((id) => !isMaskKey(id));
+  const byOwner = picked.length && !characterIds.length ? new Map<string, { id: string; name: string }[]>() : await sceneRecipients(supabase, storyPostId, post.character_id, user.id, characterIds);
+  if (byOwner.size === 0 && maskIds.length === 0) return { ok: false, message: "Es gibt niemanden, der benachrichtigt werden kann." };
 
   // Drosselung; solange die Migration noch nicht eingespielt ist (Funktion fehlt), geht es ohne Drosselung durch
   const { data: allowed, error: limitError } = await supabase.rpc("touch_scene_notice", { p_story_post_id: storyPostId });
   if (!limitError && !allowed) return { ok: false, message: "Gerade eben wurde schon ein Hinweis gesendet. Kurz warten." };
   if (limitError && limitError.code !== "PGRST202") return { ok: false, message: limitError.message };
 
-  const { data: actor } = await supabase.from("characters").select("name, avatar_url").eq("id", actorId).maybeSingle();
+  const { data: actorRow } = await supabase.from("characters").select("name, avatar_url").eq("id", actorId).maybeSingle();
+  const hidden = await getWriterMask(supabase, storyPostId, actorId);
+  const actor = hidden ? { name: hidden.label, avatar_url: null } : actorRow;
   const title = await sceneNotificationTitle(supabase, storyPostId, post.title);
   const message = sceneNoticeMessage(title, text);
 
@@ -786,7 +858,13 @@ export async function sendSceneNotice(
       }),
     ),
   );
-  return { ok: true, message: byOwner.size === 1 ? "Hinweis gesendet." : `Hinweis an ${byOwner.size} Personen gesendet.` };
+  await Promise.all(
+    maskIds.map((maskId) =>
+      supabase.rpc("notify_scene_mask", { p_mask: maskId, p_type: "scene_notice", p_actor_name: actor?.name ?? "Jemand", p_actor_avatar_url: actor?.avatar_url ?? null, p_message: message }),
+    ),
+  );
+  const count = byOwner.size + maskIds.length;
+  return { ok: true, message: count === 1 ? "Hinweis gesendet." : `Hinweis an ${count} Empfänger gesendet.` };
 }
 
 // Hintergrundbild einer Szene (wie Ort/Zeit: alle Mitspielenden der Welt, RPC set_scene_ambience). Musik steht in scene_tracks.
@@ -956,9 +1034,14 @@ export async function updateStoryEntry(
 
   // Gebündelte Nachricht bearbeiten: Abschnitte neu zusammensetzen
   if (isBundle) {
-    const { data: entryRow } = await supabase.from("story_entries").select("story_posts(world_id)").eq("id", entryId).maybeSingle<{ story_posts: { world_id: string } | null }>();
+    const { data: entryRow } = await supabase
+      .from("story_entries")
+      .select("content, character_id, mask_id, story_posts(world_id)")
+      .eq("id", entryId)
+      .maybeSingle<{ content: string; character_id: string | null; mask_id: string | null; story_posts: { world_id: string } | null }>();
     if (!entryRow?.story_posts?.world_id) return "Nachricht nicht gefunden.";
-    const bundle = await bundleFromForm(formData, user.id, entryRow.story_posts.world_id);
+    const openIds = new Set([...segmentCharacterIds(entryRow.content), ...(entryRow.character_id ? [entryRow.character_id] : [])]);
+    const bundle = await bundleFromForm(formData, user.id, entryRow.story_posts.world_id, await getOwnMasks(supabase, storyPostId), openIds, { maskId: entryRow.mask_id });
     if (!bundle) return "Text darf nicht leer sein.";
     if ("error" in bundle) return bundle.error;
     content = bundle.content;
@@ -1069,17 +1152,59 @@ async function getLuckRemaining(
   characterId: string,
   luckMax: number,
 ): Promise<number> {
+  const mask = await getWriterMask(supabase, storyPostId, characterId);
   const { data } = await supabase
     .from("story_entries")
     .select("roll_luck_remaining")
     .eq("story_post_id", storyPostId)
-    .eq("character_id", characterId)
+    .eq(mask ? "mask_id" : "character_id", mask ? mask.id : characterId)
     .not("roll_luck_remaining", "is", null)
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
   // Ältere Einträge können aus früherer Berechnung mehr Punkte enthalten als jetzt erlaubt.
   return Math.min(data?.roll_luck_remaining ?? luckMax, luckMax);
+}
+
+// Ziel eines Wurfs: ein verborgenes Profil („mask:…“ oder ein eigener verborgener Charakter) oder ein Charakter der Welt
+async function resolveRollTarget(
+  supabase: SupabaseClient,
+  storyPostId: string,
+  worldId: string,
+  raw: string,
+): Promise<{ characterId: string | null; maskId: string | null; name: string; ownerId: string | null } | null> {
+  const own = (await getOwnMasks(supabase, storyPostId)).find((m) => m.characterId === raw || maskKey(m.id) === raw);
+  if (own) return { characterId: null, maskId: own.id, name: own.label, ownerId: null };
+  if (isMaskKey(raw)) {
+    const { data } = await supabase.from("scene_masks").select("id, label").eq("id", maskIdFromKey(raw)).eq("story_post_id", storyPostId).maybeSingle();
+    return data ? { characterId: null, maskId: data.id, name: data.label, ownerId: null } : null;
+  }
+  const { data } = await supabase.from("characters").select("world_id, owner_id, name").eq("id", raw).maybeSingle<{ world_id: string; owner_id: string; name: string }>();
+  return data && data.world_id === worldId ? { characterId: raw, maskId: null, name: data.name, ownerId: data.owner_id } : null;
+}
+
+// Meldung an die Person, auf deren Charakter oder Profil gewürfelt wurde
+async function notifyRollTarget(
+  supabase: SupabaseClient,
+  storyPostId: string,
+  target: { maskId: string | null; name: string; ownerId: string | null },
+  actor: { name: string; avatar_url: string | null } | null,
+  message: string,
+) {
+  if (target.maskId) {
+    await supabase.rpc("notify_scene_mask", { p_mask: target.maskId, p_type: "roll", p_actor_name: actor?.name ?? "Jemand", p_actor_avatar_url: actor?.avatar_url ?? null, p_message: message });
+    return;
+  }
+  if (!target.ownerId) return;
+  await createNotification(supabase, {
+    userId: target.ownerId,
+    type: "roll",
+    actorName: actor?.name ?? "Jemand",
+    actorAvatarUrl: actor?.avatar_url ?? null,
+    link: `/story/${storyPostId}`,
+    recipientName: target.name,
+    message,
+  });
 }
 
 // Würfelt, legt den story_entries-Eintrag an und benachrichtigt ein etwaiges Ziel - genutzt sowohl
@@ -1093,8 +1218,9 @@ async function performDiceRoll(
   spentLuck: boolean,
 ): Promise<DiceRollState> {
   const { characterId, label, statName, value, die, targetCharacterId } = params;
+  const mask = await getWriterMask(supabase, storyPostId, characterId);
 
-  if (await isRateLimited(supabase, "story_entries", "character_id", characterId, 10, 15)) {
+  if (await isRateLimited(supabase, "story_entries", mask ? "mask_id" : "character_id", mask?.id ?? characterId, 10, 15)) {
     return { error: "Zu viele Würfe in kurzer Zeit. Kurz warten und nochmal versuchen.", luckRemaining: null };
   }
 
@@ -1117,6 +1243,10 @@ async function performDiceRoll(
       ? `${verb} ${what}: ${result} (W${die})`
       : `${verb} ${what}: ${result}/${effectiveValue}${bonus !== 0 ? ` (${value}${bonus > 0 ? "+" : ""}${bonus})` : ""} (W${die}) – ${success ? "Erfolg" : "Misserfolg"}`;
 
+  const { data: scene } = await supabase.from("story_posts").select("world_id").eq("id", storyPostId).maybeSingle();
+  const target = targetCharacterId && scene ? await resolveRollTarget(supabase, storyPostId, scene.world_id, targetCharacterId) : null;
+  if (targetCharacterId && !target) return { error: "Ungültiges Ziel.", luckRemaining: null };
+
   const { error } = await supabase.from("story_entries").insert({
     story_post_id: storyPostId,
     character_id: characterId,
@@ -1128,7 +1258,8 @@ async function performDiceRoll(
     roll_die: die,
     roll_result: result,
     roll_success: success,
-    roll_target_character_id: targetCharacterId,
+    roll_target_character_id: target?.characterId ?? null,
+    ...(target?.maskId ? { roll_target_mask_id: target.maskId } : {}),
     roll_luck_remaining: luckRemaining,
     roll_condition: condition,
   });
@@ -1136,37 +1267,19 @@ async function performDiceRoll(
   if (error) return { error: error.message, luckRemaining: null };
 
   // Bei einem Wurf auf jemanden gibt es schon die Wurf-Benachrichtigung.
-  await afterWriting(supabase, storyPostId, userId, characterId, targetCharacterId ?? "", !targetCharacterId);
+  const targetKey = target?.maskId ? maskKey(target.maskId) : (target?.characterId ?? "");
+  await afterWriting(supabase, storyPostId, userId, characterId, targetKey, !target);
 
-  if (targetCharacterId && targetCharacterId !== characterId) {
-    const { data: target } = await supabase
-      .from("characters")
-      .select("owner_id, name")
-      .eq("id", targetCharacterId)
-      .maybeSingle();
-
-    if (target?.owner_id) {
-      const { data: actor } = await supabase
-        .from("characters")
-        .select("name, avatar_url")
-        .eq("id", characterId)
-        .maybeSingle();
-
-      await createNotification(supabase, {
-        userId: target.owner_id,
-        type: "roll",
-        actorName: actor?.name ?? "Jemand",
-        actorAvatarUrl: actor?.avatar_url ?? null,
-        link: `/story/${storyPostId}`,
-        recipientName: target.name,
-        message:
-          success === null
-            ? `hat auf „${label}“ gegen dich gewürfelt`
-            : success
-              ? `hat erfolgreich auf „${label}“ gegen dich gewürfelt`
-              : `hat auf „${label}“ gegen dich gewürfelt – ohne Erfolg`,
-      });
-    }
+  if (target && target.characterId !== characterId) {
+    const { data: actorRow } = await supabase.from("characters").select("name, avatar_url").eq("id", characterId).maybeSingle();
+    const actor = mask ? { name: mask.label, avatar_url: null } : actorRow;
+    const message =
+      success === null
+        ? `hat auf „${label}“ gegen dich gewürfelt`
+        : success
+          ? `hat erfolgreich auf „${label}“ gegen dich gewürfelt`
+          : `hat auf „${label}“ gegen dich gewürfelt – ohne Erfolg`;
+    await notifyRollTarget(supabase, storyPostId, target, actor, message);
   }
 
   revalidatePath(`/story/${storyPostId}`);
@@ -1210,15 +1323,6 @@ export async function createDiceRoll(
 
   const characterId = await resolveWriter(user.id, worldId, String(formData.get("character_id") ?? "").trim());
   if (!characterId) return { error: "Du brauchst zuerst einen Charakter in dieser Welt.", luckRemaining: null };
-
-  if (targetCharacterId) {
-    const { data: target } = await supabase
-      .from("characters")
-      .select("world_id")
-      .eq("id", targetCharacterId)
-      .maybeSingle();
-    if (!target || target.world_id !== worldId) return { error: "Ungültiges Ziel.", luckRemaining: null };
-  }
 
   let rollValue = value;
   if (statName) {
@@ -1292,16 +1396,13 @@ async function postYesNoRoll(
   const characterId = await resolveWriter(user.id, worldId, String(formData.get("character_id") ?? "").trim());
   if (!characterId) return { error: "Du brauchst zuerst einen Charakter in dieser Welt." };
 
-  if (await isRateLimited(supabase, "story_entries", "character_id", characterId, 10, 15)) {
+  const mask = await getWriterMask(supabase, storyPostId, characterId);
+  if (await isRateLimited(supabase, "story_entries", mask ? "mask_id" : "character_id", mask?.id ?? characterId, 10, 15)) {
     return { error: "Zu viele Würfe in kurzer Zeit. Kurz warten und nochmal versuchen." };
   }
 
-  let target: { world_id: string; owner_id: string; name: string } | null = null;
-  if (targetId) {
-    const { data } = await supabase.from("characters").select("world_id, owner_id, name").eq("id", targetId).maybeSingle<{ world_id: string; owner_id: string; name: string }>();
-    if (!data || data.world_id !== worldId) return { error: "Ungültiger Charakter." };
-    target = data;
-  }
+  const target = targetId ? await resolveRollTarget(supabase, storyPostId, worldId, targetId) : null;
+  if (targetId && !target) return { error: "Ungültiger Charakter." };
 
   const content = `würfelt${secret ? " geheim" : ""} auf „${label}“${target ? ` für ${target.name}` : ""}: ${yesNoAnswer(label, answer)}`;
   const { error } = await supabase.from("story_entries").insert({
@@ -1314,24 +1415,18 @@ async function postYesNoRoll(
     roll_die: 2,
     roll_result: answer ? 1 : 2,
     roll_success: answer,
-    roll_target_character_id: targetId,
+    roll_target_character_id: target?.characterId ?? null,
+    ...(target?.maskId ? { roll_target_mask_id: target.maskId } : {}),
   });
   if (error) return { error: error.message };
 
   if (!secret) await afterWriting(supabase, storyPostId, user.id, characterId, "", true);
 
   // Gehört der Charakter jemand anderem, bekommt die Person Bescheid (nicht bei geheimen Würfen, die sieht sie nicht)
-  if (!secret && target && target.owner_id !== user.id) {
-    const { data: actor } = await supabase.from("characters").select("name, avatar_url").eq("id", characterId).maybeSingle();
-    await createNotification(supabase, {
-      userId: target.owner_id,
-      type: "roll",
-      actorName: actor?.name ?? "Jemand",
-      actorAvatarUrl: actor?.avatar_url ?? null,
-      link: `/story/${storyPostId}`,
-      recipientName: target.name,
-      message: `hat die Schicksalswiege für dich befragt: ${yesNoAnswer(label, answer)}`,
-    });
+  if (!secret && target && target.ownerId !== user.id) {
+    const { data: actorRow } = await supabase.from("characters").select("name, avatar_url").eq("id", characterId).maybeSingle();
+    const actor = mask ? { name: mask.label, avatar_url: null } : actorRow;
+    await notifyRollTarget(supabase, storyPostId, target, actor, `hat die Schicksalswiege für dich befragt: ${yesNoAnswer(label, answer)}`);
   }
 
   revalidatePath(`/story/${storyPostId}`);
@@ -1509,6 +1604,26 @@ export async function setSceneArcs(storyPostId: string, arcIds: string[], newArc
   // Alle Mitspielenden der Welt dürfen die Handlungsstränge setzen, auch bei fremden und abgeschlossenen Szenen (RPC set_scene_arcs)
   const { error } = await supabase.rpc("set_scene_arcs", { p_story_post_id: storyPostId, p_arc_ids: next });
   if (error) return error.message === "Keine Berechtigung" ? "Das dürfen nur Mitspielende dieser Welt (bei geheimen Szenen nur, wer sie sehen darf)." : error.message;
+  revalidatePath(`/story/${storyPostId}`);
+  revalidatePath("/story");
+  return null;
+}
+
+// Anonymes Schreibprofil für einen eigenen Charakter in dieser Szene anlegen oder ändern
+export async function saveSceneMask(storyPostId: string, characterId: string, label: string, color: string): Promise<{ error: string } | { id: string }> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("save_scene_mask", { p_story_post_id: storyPostId, p_character_id: characterId, p_label: label, p_color: color });
+  if (error || typeof data !== "string") return { error: error?.message ?? "Speichern hat nicht geklappt." };
+  revalidatePath(`/story/${storyPostId}`);
+  return { id: data };
+}
+
+// Enttarnen: alle Beiträge des Profils gehören sichtbar zum Charakter
+export async function revealSceneMask(storyPostId: string, maskId: string): Promise<string | null> {
+  const supabase = await createClient();
+  const { data: characterId, error } = await supabase.rpc("reveal_scene_mask", { p_mask: maskId });
+  if (error) return error.message;
+  if (typeof characterId === "string") after(() => syncCharacterBadges(characterId));
   revalidatePath(`/story/${storyPostId}`);
   revalidatePath("/story");
   return null;

@@ -25,6 +25,9 @@ import { SceneArc } from "./scene-arc";
 import { StoryComposer } from "./story-composer";
 import { StoryEntryItem } from "./story-entry-item";
 import { EntryList } from "./entry-list";
+import { SceneMaskProvider } from "./scene-masks";
+import { ENTRIES_SELECT, maskCharacter, maskKey, realCharacterIds, withMask, type SceneMask } from "@/lib/scene-mask";
+import { getOwnMasks } from "@/lib/scene-mask-server";
 import { TurnTitle } from "@/components/turn-title";
 import { ClipSelectionProvider } from "./clip-selection";
 import { SelectionToWiki } from "./selection-to-wiki";
@@ -115,8 +118,6 @@ export default async function StoryPostDetailPage({
   }
 
   // Lange Szenen: zuerst nur die neuesten Beiträge (plus alle Kapitel); frühere lädt die Liste auf Wunsch nach.
-  const ENTRIES_SELECT =
-    "*, characters!story_entries_character_id_fkey(*), roll_target_character:roll_target_character_id(name)";
   const NOT_CHAPTER = "kind.is.null,kind.neq.chapter";
   const [{ data: recentRows }, { data: chapterRows }, { count: totalCount }, { count: writingTotal }, { data: writerRows }] =
     await Promise.all([
@@ -144,8 +145,17 @@ export default async function StoryPostDetailPage({
         .is("roll_label", null),
       supabase.from("story_entries").select("character_id").eq("story_post_id", id).limit(2000),
     ]);
-  const recent = (recentRows ?? []).slice().reverse();
-  const entries = [...recent, ...(chapterRows ?? [])].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+  // Verborgene Charaktere: alle Profile der Szene und die eigenen (die Zuordnung liefert die Datenbank nur an die Besitzer:in)
+  const [{ data: maskRows }, ownMasks] = await Promise.all([
+    supabase.from("scene_masks").select("id, label, color").eq("story_post_id", id).order("created_at").returns<SceneMask[]>(),
+    getOwnMasks(supabase, id),
+  ]);
+  const sceneMasks = maskRows ?? [];
+  const ownMaskIds = new Set(ownMasks.map((m) => m.id));
+  const foreignMasks = sceneMasks.filter((m) => !ownMaskIds.has(m.id));
+  const shown = (row: StoryEntry) => withMask(row, ownMaskIds, user.id);
+  const recent = (recentRows ?? []).slice().reverse().map(shown);
+  const entries = [...recent, ...(chapterRows ?? []).map(shown)].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
   // Beiträge, die noch nicht geladen sind (ohne Kapitel), und der Zeitpunkt des ältesten geladenen
   const olderCount = Math.max(0, (totalCount ?? recent.length) - recent.length);
   const olderBefore = olderCount > 0 && recent.length > 0 ? recent[0].created_at : null;
@@ -166,6 +176,8 @@ export default async function StoryPostDetailPage({
     .select("id")
     .eq("owner_id", user.id);
   const myCharacterIds = new Set((myCharacters ?? []).map((c) => c.id));
+  // Beiträge, die ich bearbeiten darf: meine Charaktere und meine verborgenen Profile
+  const manageIds = new Set([...myCharacterIds, ...ownMasks.map((m) => maskKey(m.id))]);
 
   const [wikiTerms, calendar] = await Promise.all([getWikiTerms(storyPost.world_id), getWikiCalendar(storyPost.world_id)]);
   const link = (html: string) => autolinkHtml(html, { wiki: wikiTerms, tagHref: "/story" });
@@ -249,12 +261,15 @@ export default async function StoryPostDetailPage({
   const writing = continuations.filter((e) => !e.roll_label);
   const lastWriter = (entries ?? []).length ? entries![entries!.length - 1].characters : storyPost.characters;
   const participantIds = Array.from(
-    new Set([storyPost.character_id, ...(writerRows ?? []).map((e) => e.character_id as string), ...(entries ?? []).map((e) => e.character_id)]),
+    new Set(realCharacterIds([storyPost.character_id, ...(writerRows ?? []).map((e) => e.character_id as string | null), ...(entries ?? []).map((e) => e.character_id)])),
   );
-  const turnCharacter = storyPost.turn_character_id
-    ? mentionableCharacters.find((c) => c.id === storyPost.turn_character_id) ?? null
-    : null;
-  const turnIsMine = !!turnCharacter && myCharacterIds.has(turnCharacter.id);
+  const turnMask = sceneMasks.find((m) => m.id === storyPost.turn_mask_id);
+  const turnCharacter = turnMask
+    ? maskCharacter(turnMask)
+    : storyPost.turn_character_id
+      ? mentionableCharacters.find((c) => c.id === storyPost.turn_character_id) ?? null
+      : null;
+  const turnIsMine = !!turnCharacter && (turnMask ? ownMaskIds.has(turnMask.id) : myCharacterIds.has(turnCharacter.id));
   // „Zuletzt geschah“: gebündelte Nachrichten erscheinen je Figur einzeln statt als ein langer Text der ersten Figur
   const recapItems = writing.flatMap((e) =>
     segmentsToPlain(e.content, e.kind === "narrator" ? "Erzähler:in" : (e.characters?.name ?? "?")).map((part, i) => ({
@@ -323,9 +338,12 @@ export default async function StoryPostDetailPage({
   const writtenIds = new Set(participantIds);
   // Empfänger:innen für „Hinweis senden“: Charaktere anderer, die in der Szene schreiben oder „mit dabei“ sind
   const castIdSet = new Set(cast.map((c) => c.id));
-  const noticeTargets = mentionableCharacters
-    .filter((c) => !myCharacterIds.has(c.id) && (c.id === storyPost.character_id || writtenIds.has(c.id) || castIdSet.has(c.id)))
-    .map((c) => ({ id: c.id, name: c.name }));
+  const noticeTargets = [
+    ...mentionableCharacters
+      .filter((c) => !myCharacterIds.has(c.id) && (c.id === storyPost.character_id || writtenIds.has(c.id) || castIdSet.has(c.id)))
+      .map((c) => ({ id: c.id, name: c.name })),
+    ...foreignMasks.map((m) => ({ id: maskKey(m.id), name: m.label })),
+  ];
   // Beendete Sessions mit Bewertungen; fehlen die Tabellen noch (Migration nicht eingespielt), bleibt der Bereich einfach weg
   const { data: sessionRows, error: sessionsError } = await supabase
     .from("scene_sessions")
@@ -377,19 +395,22 @@ export default async function StoryPostDetailPage({
     for (const p of ratingProfiles ?? []) sceneRatingNames.set(p.id as string, (p.nickname as string | null) || (p.username as string));
   }
   const sceneRatings: SessionRating[] = (sceneRatingRows ?? []).map((r) => ({ userId: r.user_id, accountName: sceneRatingNames.get(r.user_id) ?? null, stars: r.stars, liked: r.liked, disliked: r.disliked }));
-  const isParticipant = [storyPost.character_id, ...participantIds, ...cast.map((c) => c.id)].some((cid) => myCharacterIds.has(cid));
+  const isParticipant = ownMasks.length > 0 || [storyPost.character_id, ...participantIds, ...cast.map((c) => c.id)].some((cid) => myCharacterIds.has(cid));
   // Von Hand gewählter Anfang der nächsten Session; gilt nur, solange er nach dem Ende der letzten Session liegt
   const lastSessionEnd = sceneSessions[0]?.endedAt ?? null;
   const { data: startRow } = sessionsError
     ? { data: null }
     : await supabase.from("scene_session_starts").select("entry_id, start_at").eq("story_post_id", id).maybeSingle<{ entry_id: string | null; start_at: string }>();
   const pendingStart = startRow && (!lastSessionEnd || startRow.start_at > lastSessionEnd) ? { entryId: startRow.entry_id, at: startRow.start_at } : null;
-  const filterCharacters = mentionableCharacters
-    .filter((c) => myCharacterIds.has(c.id) || involvedIds.has(c.id))
-    .map((c) => ({ id: c.id, name: c.name, own: myCharacterIds.has(c.id), wrote: writtenIds.has(c.id) }))
-    .sort((a, b) => Number(b.own) - Number(a.own));
+  const filterCharacters = [
+    ...mentionableCharacters
+      .filter((c) => myCharacterIds.has(c.id) || involvedIds.has(c.id))
+      .map((c) => ({ id: c.id, name: c.name, own: myCharacterIds.has(c.id), wrote: writtenIds.has(c.id) })),
+    ...sceneMasks.map((m) => ({ id: maskKey(m.id), name: m.label, own: ownMaskIds.has(m.id), wrote: true, color: m.color })),
+  ].sort((a, b) => Number(b.own) - Number(a.own));
 
   return (
+    <SceneMaskProvider storyPostId={storyPost.id} masks={sceneMasks} own={ownMasks}>
     <div className="relative isolate">
     {storyPost.ambience_image_url && (
       <div
@@ -618,12 +639,12 @@ export default async function StoryPostDetailPage({
               <StoryEntryItem
                 entry={entry}
                 storyPostId={storyPost.id}
-                canManage={myCharacterIds.has(entry.character_id)}
+                canManage={manageIds.has(entry.character_id)}
                 mentionCharacters={mentionableCharacters}
                 chapterNumber={entry.kind === "chapter" ? chapterNumber(chapterCounter++) : undefined}
                 displayHtml={entry.kind === "chapter" || entry.roll_label ? undefined : link(entry.content)}
                 calendar={calendar}
-                canEditChapter={entry.kind === "chapter" && (myCharacterIds.has(entry.character_id) || isAuthor || isWorldOwner)}
+                canEditChapter={entry.kind === "chapter" && (manageIds.has(entry.character_id) || isAuthor || isWorldOwner)}
                 canMark={entry.kind !== "chapter" && (myCharacterIds.size > 0 || isWorldOwner)}
                 markedEvent={markedByEntry.get(entry.id) ?? null}
                 eventType={eventType}
@@ -642,7 +663,7 @@ export default async function StoryPostDetailPage({
         olderCount={olderCount}
         olderBefore={olderBefore}
         sessionStart={sessionsError ? null : { canSet: isParticipant, lastEnd: lastSessionEnd, pendingEntryId: pendingStart?.entryId ?? null }}
-        myCharacterIds={Array.from(myCharacterIds)}
+        myCharacterIds={Array.from(manageIds)}
         mentionCharacters={mentionableCharacters}
         ownCharacters={ownCharacters}
         recentCharacterIds={recentIds}
@@ -722,5 +743,6 @@ export default async function StoryPostDetailPage({
       </ClipSelectionProvider>
     </div>
     </div>
+    </SceneMaskProvider>
   );
 }

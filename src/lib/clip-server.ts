@@ -1,3 +1,4 @@
+import { authorName } from "./scene-mask";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sanitizePostHtml } from "@/lib/sanitize";
 import { escapeHtml } from "@/lib/character-links";
@@ -15,13 +16,14 @@ type EntryRow = {
   roll_label: string | null;
   created_at: string;
   characters: { name: string } | null;
+  mask: { label: string } | null;
 };
 
 // Wortlaut der gewählten Nachrichten einer Szene (so, wie die Person sie lesen darf), älteste zuerst, als bereinigte Kopie
 export async function loadEntryItems(supabase: SupabaseClient, storyPostId: string, entryIds: string[]): Promise<ClipItem[]> {
   const { data } = await supabase
     .from("story_entries")
-    .select("id, content, kind, roll_label, created_at, characters!story_entries_character_id_fkey(name)")
+    .select("id, content, kind, roll_label, created_at, characters!story_entries_character_id_fkey(name), mask:scene_masks!story_entries_mask_id_fkey(label)")
     .eq("story_post_id", storyPostId)
     .in("id", entryIds.slice(0, MAX_CLIP_ENTRIES))
     .or("kind.is.null,kind.neq.chapter")
@@ -29,7 +31,7 @@ export async function loadEntryItems(supabase: SupabaseClient, storyPostId: stri
     .returns<EntryRow[]>();
   return (data ?? []).map((e) => ({
     id: e.id,
-    author: e.kind === "narrator" ? "Erzähler:in" : (e.characters?.name ?? "Unbekannt"),
+    author: e.kind === "narrator" ? "Erzähler:in" : authorName(e),
     html: sanitizePostHtml(e.content?.trim() ? e.content : `<p>${escapeHtml(e.roll_label ?? "Wurf")}</p>`),
     at: e.created_at,
   }));

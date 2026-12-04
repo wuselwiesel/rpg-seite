@@ -17,7 +17,7 @@ export async function sceneRecipients(
     supabase.from("story_entries").select("character_id").eq("story_post_id", storyPostId),
     supabase.from("story_post_cast").select("character_id").eq("story_post_id", storyPostId),
   ]);
-  const involved = new Set<string>([authorCharacterId, ...(writers ?? []).map((w) => w.character_id as string), ...(castRows ?? []).map((c) => c.character_id as string)]);
+  const involved = new Set<string>([authorCharacterId, ...(writers ?? []).flatMap((w) => (w.character_id ? [w.character_id as string] : [])), ...(castRows ?? []).map((c) => c.character_id as string)]);
   const wanted = characterIds?.length ? characterIds.filter((id) => involved.has(id)) : [...involved];
   const byOwner = new Map<string, { id: string; name: string }[]>();
   if (wanted.length === 0) return byOwner;

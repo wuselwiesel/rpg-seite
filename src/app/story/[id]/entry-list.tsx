@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AtSign, ChevronDown } from "lucide-react";
+import { AtSign, ChevronDown, VenetianMask } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { parseMentionedCharacterIdsFromHtml } from "@/lib/mentions";
 import type { Character, StoryEntry } from "@/lib/types";
@@ -11,6 +11,8 @@ import { EarlierEntries } from "./earlier-entries";
 import { ChapterForm } from "./chapter-form";
 import type { WikiCalendar } from "@/lib/wiki-calendar";
 import { StoryEntryItem } from "./story-entry-item";
+import { useSceneMasks } from "./scene-masks";
+import { isMaskKey, maskCharacter, maskKey } from "@/lib/scene-mask";
 import { captureScrollAnchor } from "@/lib/keep-scroll";
 import { loadEarlierEntries, type LoadedEntry } from "../entries-actions";
 import { insertChapter } from "../actions";
@@ -24,7 +26,8 @@ export type EntryListItem = {
   mentionedIds: string[];
   node: React.ReactNode;
 };
-export type FilterCharacter = { id: string; name: string; own: boolean; wrote: boolean };
+// color: verborgenes Profil (voller Name, Masken-Symbol in seiner Farbe)
+export type FilterCharacter = { id: string; name: string; own: boolean; wrote: boolean; color?: string };
 
 type Mode = "mentions" | "author" | "both";
 const MODES: { id: Mode; label: string }[] = [
@@ -66,6 +69,12 @@ export function EntryList({
   ownCharacters?: Character[];
   recentCharacterIds?: string[];
 }) {
+  const { own: ownMasks, lookup: lookupMask } = useSceneMasks();
+  // Für den Realtime-Kanal, der nur einmal aufgebaut wird
+  const mine = useRef({ ids: myCharacterIds, characters: mentionCharacters, ownMaskIds: new Set<string>() });
+  useEffect(() => {
+    mine.current = { ids: myCharacterIds, characters: mentionCharacters, ownMaskIds: new Set(ownMasks.map((m) => m.id)) };
+  }, [myCharacterIds, mentionCharacters, ownMasks]);
   const [filterId, setFilterId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("mentions");
   const [moreOpen, setMoreOpen] = useState(false);
@@ -142,16 +151,24 @@ export function EntryList({
             router.refresh();
             return;
           }
-          const author = mentionCharacters.find((c) => c.id === row.character_id) ?? null;
-          const rollTarget = row.roll_target_character_id
-            ? (mentionCharacters.find((c) => c.id === row.roll_target_character_id) ?? null)
-            : null;
-          setLive((prev) => [
-            ...prev,
-            { ...row, characters: author, roll_target_character: rollTarget ? { name: rollTarget.name } : null },
-          ]);
-          // Beiträge anderer leuchten kurz auf (ohne zu scrollen), damit man sieht, was neu ist; eigene nicht
-          if (!myCharacterIds.includes(row.character_id)) flashEntries([row.id]);
+          void (async () => {
+            const { characters: known, ownMaskIds, ids } = mine.current;
+            const mask = row.mask_id ? await lookupMask(row.mask_id) : null;
+            const targetName = row.roll_target_mask_id
+              ? (await lookupMask(row.roll_target_mask_id))?.label
+              : known.find((c) => c.id === row.roll_target_character_id)?.name;
+            const authorId = mask ? maskKey(mask.id) : row.character_id;
+            const entry: StoryEntry = {
+              ...row,
+              character_id: authorId,
+              mask,
+              characters: mask ? maskCharacter(mask) : (known.find((c) => c.id === row.character_id) ?? null),
+              roll_target_character: targetName ? { name: targetName } : null,
+            };
+            setLive((prev) => [...prev, entry]);
+            // Beiträge anderer leuchten kurz auf (ohne zu scrollen), damit man sieht, was neu ist; eigene nicht
+            if (!ids.includes(authorId) && !(mask && ownMaskIds.has(mask.id))) flashEntries([row.id]);
+          })();
         },
       )
       // DELETE-Ereignisse lassen sich nicht nach Szene filtern; die ID reicht, fremde IDs sind hier wirkungslos.
@@ -166,7 +183,15 @@ export function EntryList({
         const row = payload.new as StoryEntry;
         if (!row?.id || !seenIds.current.has(row.id)) return;
         // Beitrag in der live-Liste aktualisieren (falls er dort liegt, ansonsten reicht router.refresh)
-        setLive((prev) => prev.map((e) => e.id === row.id ? { ...e, content: row.content, updated_at: row.updated_at } : e));
+        const apply = (e: StoryEntry): StoryEntry => {
+          if (e.id !== row.id) return e;
+          const next = { ...e, content: row.content, updated_at: row.updated_at };
+          // Enttarnt: ab jetzt steht der Charakter an der Nachricht
+          if (!e.mask_id || row.mask_id) return next;
+          return { ...next, mask_id: null, mask: null, character_id: row.character_id, characters: mine.current.characters.find((c) => c.id === row.character_id) ?? null };
+        };
+        setLive((prev) => prev.map(apply));
+        setOlder((prev) => prev.map((o) => (o.entry.id === row.id ? { entry: apply(o.entry), displayHtml: null } : o)));
         // Hervorhebung (für alle, die die Szene offen haben) und Inhalt aktualisieren
         window.setTimeout(() => highlightEntries([row.id]), 50);
         router.refresh();
@@ -276,6 +301,8 @@ export function EntryList({
     if (item.kind === "chapter") return false;
     const mentioned = item.mentionedIds.includes(id);
     const written = item.authorId === id && item.kind !== "narrator";
+    // Verborgene Charaktere kann man nicht erwähnen: bei ihnen zählt immer, was sie geschrieben haben
+    if (isMaskKey(id)) return written;
     return m === "mentions" ? mentioned : m === "author" ? written : mentioned || written;
   }
 
@@ -425,8 +452,8 @@ export function EntryList({
                     active ? "bg-accent-strong text-on-accent-strong" : "bg-surface-2 text-fg-soft hover:text-fg"
                   }`}
                 >
-                  <AtSign className="h-3 w-3" strokeWidth={2.5} />
-                  {c.name.split(" ")[0]}
+                  {c.color ? <VenetianMask className="h-3 w-3" strokeWidth={2.5} style={{ color: active ? undefined : c.color }} /> : <AtSign className="h-3 w-3" strokeWidth={2.5} />}
+                  {c.color ? c.name : c.name.split(" ")[0]}
                   {c.own && !active && <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-label="dein Charakter" />}
                   <span className={active ? "opacity-80" : "text-muted"}>{count}</span>
                 </button>
@@ -489,7 +516,7 @@ export function EntryList({
           </div>
           {filter && (
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-              <div className="flex rounded-full border border-line bg-surface p-0.5" role="group" aria-label="Filterart">
+              <div className={`rounded-full border border-line bg-surface p-0.5 ${isMaskKey(filter.id) ? "hidden" : "flex"}`} role="group" aria-label="Filterart">
                 {MODES.map((m) => (
                   <button
                     key={m.id}
@@ -505,7 +532,7 @@ export function EntryList({
                 ))}
               </div>
               <span>
-                {shown.length} {shown.length === 1 ? "Beitrag" : "Beiträge"} für {filter.name.split(" ")[0]}
+                {shown.length} {shown.length === 1 ? "Beitrag" : "Beiträge"} für {isMaskKey(filter.id) ? filter.name : filter.name.split(" ")[0]}
               </span>
             </div>
           )}
@@ -535,7 +562,7 @@ export function EntryList({
         {filter && shown.length === 0 && (
           <p className="rounded-xl bg-surface-2 px-4 py-3 text-sm text-muted">
             Keine Beiträge{" "}
-            {mode === "mentions" ? "mit einer Erwähnung von" : mode === "author" ? "von" : "zu"} {filter.name.split(" ")[0]}.
+            {isMaskKey(filter.id) ? `von ${filter.name}` : `${mode === "mentions" ? "mit einer Erwähnung von" : mode === "author" ? "von" : "zu"} ${filter.name.split(" ")[0]}`}.
           </p>
         )}
         {remaining > 0 && !filter && (

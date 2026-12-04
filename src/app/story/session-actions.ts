@@ -1,5 +1,6 @@
 "use server";
 
+import { getOwnMasks, getWriterMask } from "@/lib/scene-mask-server";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createNotification } from "@/lib/notifications";
@@ -29,7 +30,9 @@ export async function endSceneSession(storyPostId: string): Promise<{ ok: true; 
 
   // Benachrichtigen: Fehler dabei dürfen das Beenden nicht zunichtemachen
   try {
-    const me = await getActiveCharacter(user.id, post.world_id);
+    const active = await getActiveCharacter(user.id, post.world_id);
+    const hidden = active ? await getWriterMask(supabase, storyPostId, active.id) : null;
+    const me = hidden ? { name: hidden.label, avatar_url: null } : active;
     const byOwner = await sceneRecipients(supabase, storyPostId, post.character_id, user.id);
     const message = sessionNoticeMessage(post.title);
     await Promise.all(
@@ -44,6 +47,11 @@ export async function endSceneSession(storyPostId: string): Promise<{ ok: true; 
           recipientName: chars.map((c) => c.name).join(", "),
         }),
       ),
+    );
+    // Verborgene Profile anderer: die Datenbank stellt zu, ohne zu verraten, wem
+    const { data: masks } = await supabase.from("scene_masks").select("id").eq("story_post_id", storyPostId);
+    await Promise.all(
+      (masks ?? []).map((m) => supabase.rpc("notify_scene_mask", { p_mask: m.id, p_type: "session_end", p_actor_name: me?.name ?? "Jemand", p_actor_avatar_url: me?.avatar_url ?? null, p_message: message })),
     );
   } catch {
     /* Beenden war erfolgreich, nur die Meldung blieb aus */
@@ -121,7 +129,8 @@ export async function saveSceneRating(
     supabase.from("story_entries").select("id").eq("story_post_id", storyPostId).in("character_id", ownIds).limit(1),
     supabase.from("story_post_cast").select("character_id").eq("story_post_id", storyPostId).in("character_id", ownIds).limit(1),
   ]);
-  if (!ownIds.includes(post.character_id) && !wrote?.length && !cast?.length) return "Nur Mitspielende können die Szene bewerten.";
+  const hiddenHere = (await getOwnMasks(supabase, storyPostId)).length > 0;
+  if (!hiddenHere && !ownIds.includes(post.character_id) && !wrote?.length && !cast?.length) return "Nur Mitspielende können die Szene bewerten.";
 
   const { data: existing } = await supabase.from("scene_ratings").select("user_id").eq("story_post_id", storyPostId).eq("user_id", user.id).maybeSingle();
   if (existing) return "Du hast diese Szene bereits bewertet.";

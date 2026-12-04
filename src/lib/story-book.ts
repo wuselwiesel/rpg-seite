@@ -1,3 +1,4 @@
+import { authorName } from "./scene-mask";
 import "server-only";
 import { isCradleLabel, yesNoAnswer } from "./cradle";
 import sanitizeHtml from "sanitize-html";
@@ -54,8 +55,11 @@ type EntryRow = {
   roll_result: number | null;
   roll_value: number | null;
   roll_die: number | null;
+  roll_bonus: number | null;
   roll_success: boolean | null;
   created_at: string;
+  mask: { label: string } | null;
+  roll_target_mask: { label: string } | null;
   characters: { name: string } | null;
 };
 
@@ -121,7 +125,7 @@ export async function loadBook(scope: { sceneId: string } | { arcId: string } | 
       ...(await allRows<EntryRow>((from, to) =>
         supabase
           .from("story_entries")
-          .select("story_post_id, content, kind, chapter_title, chapter_summary, roll_label, roll_kind, roll_result, roll_value, roll_die, roll_success, created_at, characters!story_entries_character_id_fkey(name), roll_target_character:characters!story_entries_roll_target_character_id_fkey(name)")
+          .select("story_post_id, content, kind, chapter_title, chapter_summary, roll_label, roll_kind, roll_result, roll_value, roll_die, roll_bonus, roll_success, created_at, characters!story_entries_character_id_fkey(name), roll_target_character:characters!story_entries_roll_target_character_id_fkey(name), mask:scene_masks!story_entries_mask_id_fkey(label), roll_target_mask:scene_masks!story_entries_roll_target_mask_id_fkey(label)")
           .in("story_post_id", ids)
           .eq("roll_secret", false)
           .order("created_at", { ascending: true })
@@ -143,17 +147,24 @@ export async function loadBook(scope: { sceneId: string } | { arcId: string } | 
     entries: entryRows
       .filter((e) => e.story_post_id === r.id)
       .map((e): BookEntry => {
+        const author = authorName(e, "");
+        const targetName = e.roll_target_mask?.label ?? e.roll_target_character?.name;
         if (e.kind === "chapter") {
-          return { kind: "chapter", author: e.characters?.name ?? "", html: "", chapterTitle: e.chapter_title ?? stripHtml(e.content), chapterSummary: e.chapter_summary ?? undefined };
+          return { kind: "chapter", author, html: "", chapterTitle: e.chapter_title ?? stripHtml(e.content), chapterSummary: e.chapter_summary ?? undefined };
         }
         if (e.roll_label) {
-          const text =
+          // Wie in der Szene: Ziel mit „für“ (Wiege) oder „gegen“; Würfe ohne Wert haben weder Zielzahl noch Erfolg
+          const target = targetName ? ` ${isCradleLabel(e.roll_label) ? "für" : "gegen"} ${targetName}` : "";
+          const outcome =
             e.roll_kind === "yesno"
-              ? `würfelt auf „${e.roll_label}“${isCradleLabel(e.roll_label) && e.roll_target_character?.name ? ` für ${e.roll_target_character.name}` : ""}: ${yesNoAnswer(e.roll_label, e.roll_success)}`
-              : `würfelt auf „${e.roll_label}“: ${e.roll_result}/${e.roll_value} (W${e.roll_die}) – ${e.roll_success ? "Erfolg" : "Misserfolg"}`;
-          return { kind: "roll", author: e.characters?.name ?? "", html: `<p>${escapeXml(text)}</p>` };
+              ? yesNoAnswer(e.roll_label, e.roll_success)
+              : e.roll_value != null
+                ? `${e.roll_result}/${e.roll_value + (e.roll_bonus ?? 0)} (W${e.roll_die}) – ${e.roll_success ? "Erfolg" : "Misserfolg"}`
+                : `${e.roll_result} (W${e.roll_die})`;
+          const text = `würfelt auf „${e.roll_label}“${target}: ${outcome}`;
+          return { kind: "roll", author, html: `<p>${escapeXml(text)}</p>` };
         }
-        return { kind: e.kind === "narrator" ? "narrator" : "entry", author: e.characters?.name ?? "", html: e.content };
+        return { kind: e.kind === "narrator" ? "narrator" : "entry", author, html: e.content };
       }),
   }));
 

@@ -18,6 +18,7 @@ export function StoryEntryForm({
   characterName,
   characters,
   participantIds,
+  foreignMasks = [],
   narrator,
   showToolbar,
   writerId,
@@ -30,6 +31,8 @@ export function StoryEntryForm({
   characterName: string;
   characters: Character[];
   participantIds: string[];
+  // Verborgene Profile anderer in dieser Szene (nur für „Danach dran“)
+  foreignMasks?: Character[];
   narrator: boolean;
   showToolbar: boolean;
   writerId: string;
@@ -288,6 +291,7 @@ export function StoryEntryForm({
           ownCharacters={ownCharacters}
           recentCharacterIds={recentCharacterIds}
           mentionCharacters={characters}
+          showHidden
           initial={
             bundleRestore ?? [
               { characterId: writerId, html: carryOver },
@@ -331,7 +335,7 @@ export function StoryEntryForm({
         >
           {pending ? "Sende..." : narrator ? "Als Erzähler:in senden" : "Weiterschreiben"}
         </button>
-        {selectable.length > 0 && (
+        {selectable.length + foreignMasks.length > 0 && (
           <label className="flex items-center gap-1.5 text-xs text-muted">
             Danach dran:
             <SearchSelect
@@ -342,6 +346,7 @@ export function StoryEntryForm({
               className="rounded-md border border-line bg-surface px-2 py-1 text-xs text-fg-soft outline-none focus:border-accent"
               options={[
                 ...involved.map((c) => ({ value: c.id, label: c.name, group: others.length > 0 ? "In der Szene" : undefined })),
+                ...foreignMasks.map((c) => ({ value: c.id, label: c.name, group: "Verborgen" })),
                 ...others.map((c) => ({ value: c.id, label: c.name, group: "Weitere" })),
                 { value: "__none__", label: "niemand bestimmtes" },
               ]}

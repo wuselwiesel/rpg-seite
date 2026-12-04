@@ -5,6 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import { getActiveWorld } from "@/lib/worlds";
 import { CharacterAvatar } from "@/components/character-avatar";
 import { timeAgoShort } from "@/lib/format";
+import { getMyMaskIds } from "@/lib/scene-mask-server";
+import { MaskAvatar } from "../[id]/scene-masks";
 
 export const metadata = { title: "Wer ist dran" };
 
@@ -12,7 +14,8 @@ type Row = {
   id: string;
   title: string;
   turn_set_at: string | null;
-  turn_character_id: string;
+  turn_character_id: string | null;
+  turn_mask: { id: string; label: string; color: string } | null;
   is_private: boolean;
   turn: { id: string; name: string; avatar_url: string | null; owner_id: string } | null;
 };
@@ -29,21 +32,26 @@ export default async function WhoseTurnPage() {
 
   const { data } = await supabase
     .from("story_posts")
-    .select("id, title, turn_set_at, turn_character_id, is_private, turn:characters!story_posts_turn_character_id_fkey(id, name, avatar_url, owner_id)")
+    .select("id, title, turn_set_at, turn_character_id, is_private, turn:characters!story_posts_turn_character_id_fkey(id, name, avatar_url, owner_id), turn_mask:scene_masks!story_posts_turn_mask_id_fkey(id, label, color)")
     .eq("world_id", world.id)
     .eq("archived", false)
     .eq("locked", false)
-    .not("turn_character_id", "is", null)
+    .or("turn_character_id.not.is.null,turn_mask_id.not.is.null")
     .order("turn_set_at", { ascending: true, nullsFirst: true })
     .limit(500)
     .returns<Row[]>();
 
-  const groups = new Map<string, { character: NonNullable<Row["turn"]>; scenes: Row[] }>();
+  // Verborgene Profile bilden eigene Gruppen; „du“ sieht nur, wem das Profil gehört
+  const { maskIds: myMaskIds } = await getMyMaskIds(supabase, user.id);
+  const groups = new Map<string, { character: NonNullable<Row["turn"]> & { color?: string }; scenes: Row[] }>();
   for (const row of data ?? []) {
-    if (!row.turn) continue;
-    const g = groups.get(row.turn.id) ?? { character: row.turn, scenes: [] };
+    const who: (NonNullable<Row["turn"]> & { color?: string }) | null = row.turn_mask
+      ? { id: row.turn_mask.id, name: row.turn_mask.label, avatar_url: null, owner_id: myMaskIds.includes(row.turn_mask.id) ? user.id : "", color: row.turn_mask.color }
+      : row.turn;
+    if (!who) continue;
+    const g = groups.get(who.id) ?? { character: who, scenes: [] };
     g.scenes.push(row);
-    groups.set(row.turn.id, g);
+    groups.set(who.id, g);
   }
   // Eigene Figuren zuerst, sonst wer am längsten wartet
   const list = Array.from(groups.values()).sort((a, b) => {
@@ -66,10 +74,21 @@ export default async function WhoseTurnPage() {
           {list.map(({ character, scenes }) => (
             <li key={character.id} className="rounded-xl border border-line bg-surface p-4">
               <div className="mb-2 flex items-center gap-3">
-                <CharacterAvatar name={character.name} avatarUrl={character.avatar_url} size={36} />
-                <Link href={`/characters/${character.id}`} className="font-medium text-fg transition hover:text-accent">
-                  {character.name}
-                </Link>
+                {character.color ? (
+                  <>
+                    <MaskAvatar color={character.color} size={36} />
+                    <span className="font-semibold" style={{ color: character.color }}>
+                      {character.name}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <CharacterAvatar name={character.name} avatarUrl={character.avatar_url} size={36} />
+                    <Link href={`/characters/${character.id}`} className="font-medium text-fg transition hover:text-accent">
+                      {character.name}
+                    </Link>
+                  </>
+                )}
                 {character.owner_id === user.id && <span className="rounded-full bg-accent-strong/15 px-2 py-0.5 text-xs text-accent">du</span>}
                 <span className="ml-auto text-xs text-muted">{scenes.length}</span>
               </div>

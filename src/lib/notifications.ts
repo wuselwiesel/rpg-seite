@@ -100,6 +100,8 @@ export async function notifyMentionedCharacterIds(
   message: string,
   // Erzähler:in-Beitrag: ohne Namen und Bild des schreibenden Charakters.
   neutralActor = false,
+  // Verborgener Charakter: unter diesem Namen, ohne Bild.
+  hiddenName: string | null = null,
 ) {
   if (mentionedCharacterIds.length === 0) return;
 
@@ -120,8 +122,8 @@ export async function notifyMentionedCharacterIds(
       createNotification(supabase, {
         userId: targetUserId,
         type: "mention",
-        actorName: neutralActor ? "Erzähler:in" : (actor?.name ?? "Jemand"),
-        actorAvatarUrl: neutralActor ? null : (actor?.avatar_url ?? null),
+        actorName: neutralActor ? "Erzähler:in" : (hiddenName ?? actor?.name ?? "Jemand"),
+        actorAvatarUrl: neutralActor || hiddenName ? null : (actor?.avatar_url ?? null),
         link,
         message,
         recipientName: (owners ?? [])

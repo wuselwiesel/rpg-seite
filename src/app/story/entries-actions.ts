@@ -6,12 +6,12 @@ import { getWikiTerms } from "@/lib/wiki-terms";
 import { stripHtml } from "@/lib/strip-html";
 import { snippetAround } from "@/lib/snippet";
 import type { StoryEntry } from "@/lib/types";
+import { authorName, ENTRIES_SELECT, withMask } from "@/lib/scene-mask";
+import { getOwnMasks } from "@/lib/scene-mask-server";
 
 // Frühere Beiträge einer langen Szene nachladen (die Seite lädt zuerst nur die neuesten) und in der Szene suchen.
 // Wer eine Szene sehen darf, regelt die Datenbank (RLS); Kapitel liefert die Seite immer vollständig mit.
 
-const ENTRIES_SELECT =
-  "*, characters!story_entries_character_id_fkey(*), roll_target_character:roll_target_character_id(name)";
 const PAGE = 50;
 const UNTIL_MAX = 500;
 const NOT_CHAPTER = "kind.is.null,kind.neq.chapter";
@@ -54,7 +54,8 @@ export async function loadEarlierEntries(storyPostId: string, before: string, un
 
   const { data, error } = await query.returns<StoryEntry[]>();
   if (error) return { error: error.message };
-  const rows = (data ?? []).slice().reverse();
+  const ownMaskIds = new Set((await getOwnMasks(supabase, storyPostId)).map((m) => m.id));
+  const rows = (data ?? []).slice().reverse().map((row) => withMask(row, ownMaskIds, user.id));
 
   const { count: older } = await supabase
     .from("story_entries")
@@ -86,12 +87,12 @@ export async function searchSceneEntries(storyPostId: string, term: string): Pro
   const pattern = `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
   const { data, error } = await supabase
     .from("story_entries")
-    .select("id, content, kind, created_at, characters!story_entries_character_id_fkey(name)")
+    .select("id, content, kind, created_at, characters!story_entries_character_id_fkey(name), mask:scene_masks!story_entries_mask_id_fkey(label)")
     .eq("story_post_id", storyPostId)
     .ilike("content", pattern)
     .order("created_at", { ascending: false })
     .limit(40)
-    .returns<{ id: string; content: string; kind: string | null; created_at: string; characters: { name: string } | null }[]>();
+    .returns<{ id: string; content: string; kind: string | null; created_at: string; characters: { name: string } | null; mask: { label: string } | null }[]>();
   if (error) return { error: error.message };
 
   const hits: SceneHit[] = [];
@@ -100,7 +101,7 @@ export async function searchSceneEntries(storyPostId: string, term: string): Pro
     if (!text.toLowerCase().includes(q.toLowerCase())) continue; // Treffer nur in Markup
     hits.push({
       id: row.id,
-      name: row.kind === "narrator" ? "Erzähler:in" : (row.characters?.name ?? "?"),
+      name: row.kind === "narrator" ? "Erzähler:in" : authorName(row, "?"),
       snippet: snippetAround(text, q),
       at: row.created_at,
     });

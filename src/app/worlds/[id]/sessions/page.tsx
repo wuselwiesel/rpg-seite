@@ -1,3 +1,4 @@
+import { getMyMaskIds } from "@/lib/scene-mask-server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
@@ -52,6 +53,7 @@ export default async function WorldSessionsPage({ params }: PageProps<"/worlds/[
   const myIds = (mine ?? []).map((c) => c.id as string);
   const participantScenes = new Set<string>();
   for (const r of data ?? []) if (r.story_posts && myIds.includes(r.story_posts.character_id)) participantScenes.add(r.story_posts.id);
+  for (const sceneId of (await getMyMaskIds(supabase, user.id)).storyIds) if (sceneIds.includes(sceneId)) participantScenes.add(sceneId);
   if (sceneIds.length > 0 && myIds.length > 0) {
     const [{ data: written }, { data: cast }] = await Promise.all([
       supabase.from("story_entries").select("story_post_id").in("story_post_id", sceneIds).in("character_id", myIds),

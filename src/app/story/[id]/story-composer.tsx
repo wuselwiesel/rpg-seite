@@ -18,6 +18,9 @@ import { useOnline } from "@/components/online-status";
 import { ChaboDrawer } from "@/components/chabo/chabo-drawer";
 import type { Character } from "@/lib/types";
 import type { WikiCalendar } from "@/lib/wiki-calendar";
+import { useSceneMasks } from "./scene-masks";
+import { MaskControl } from "./mask-control";
+import { maskCharacter, maskKey } from "@/lib/scene-mask";
 
 export function StoryComposer({
   storyPostId,
@@ -86,7 +89,14 @@ export function StoryComposer({
     }
   }
   const writer = ownCharacters.find((c) => c.id === writerId) ?? ownCharacters[0] ?? null;
-  const others = characters.filter((c) => c.id !== writerId);
+  const { masks, own: ownMasks } = useSceneMasks();
+  const writerMask = ownMasks.find((m) => m.characterId === writer?.id) ?? null;
+  // Verborgene Profile der anderen: als „Danach dran“ und Wurf-Ziel wählbar
+  const foreignMasks = masks.filter((m) => !ownMasks.some((o) => o.id === m.id)).map((m) => maskCharacter(m));
+  const others = [...characters.filter((c) => c.id !== writerId), ...foreignMasks];
+  // Unter diesem Namen sehen andere, wer gerade schreibt
+  const typingId = writerMask ? maskKey(writerMask.id) : writerId;
+  const writerName = writerMask?.label ?? writer?.name ?? "Jemand";
   const [mode, setMode] = useState<"write" | "roll" | "chat">(startInChat ? "chat" : "write");
   // Chat dieser Szene: erst bekannt, wenn man dabei ist; ungelesene Nachrichten als Punkt am Reiter
   const [sceneChatId, setSceneChatId] = useState<string | null>(null);
@@ -194,8 +204,9 @@ export function StoryComposer({
   }, [typing]);
 
   function announceTyping(kind: "write" | "roll") {
-    // kontoweit (Seitenleiste): „schreibt gerade“
-    setWriting(true);
+    // kontoweit (Seitenleiste): „schreibt gerade“. Nicht bei verborgenem Charakter, sonst ließen sich Konto und
+    // Bezeichnung über den gleichen Zeitpunkt einander zuordnen
+    if (!writerMask) setWriting(true);
     if (kind === "write" && narrator) {
       setNarratorTyping(true);
       if (narratorTimer.current) clearTimeout(narratorTimer.current);
@@ -208,15 +219,14 @@ export function StoryComposer({
       type: "broadcast",
       event: "typing",
       payload: {
-        characterId: writerId,
-        name: kind === "write" && narrator ? accountName : (writer?.name ?? "Jemand"),
+        characterId: typingId,
+        name: kind === "write" && narrator ? (writerMask ? "Erzähler:in" : accountName) : writerName,
         kind,
       },
     });
   }
 
   // Sobald der Reiter „Würfeln“ offen ist, sehen die anderen „… würfelt“ (statt „schreibt“) – nicht erst nach einer Eingabe.
-  const writerName = writer?.name ?? "Jemand";
   useEffect(() => {
     if (mode !== "roll") return;
     const send = () => {
@@ -224,13 +234,13 @@ export function StoryComposer({
       channelRef.current?.send({
         type: "broadcast",
         event: "typing",
-        payload: { characterId: writerId, name: writerName, kind: "roll" },
+        payload: { characterId: typingId, name: writerName, kind: "roll" },
       });
     };
     send();
     const timer = setInterval(send, 3000);
     return () => clearInterval(timer);
-  }, [mode, writerId, writerName]);
+  }, [mode, typingId, writerName]);
 
   return (
     <div className="flex flex-col gap-3">
@@ -321,7 +331,10 @@ export function StoryComposer({
       {mode === "chat" && <SceneChatPanel storyPostId={storyPostId} userId={userId} onOpened={setSceneChatId} quoteDraft={quoteDraft} onQuoteChange={setQuoteDraft} />}
 
       {mode !== "chat" && (mode === "roll" || !narrator) && (
-        <WriterSelect shortcuts characters={ownCharacters} value={writerId} onChange={changeWriter} />
+        <>
+          <WriterSelect shortcuts characters={ownCharacters} value={writerId} onChange={changeWriter} />
+          {writer && <MaskControl key={writer.id} storyPostId={storyPostId} characterId={writer.id} characterName={writer.name} mask={writerMask} />}
+        </>
       )}
       {mode === "write" && narrator && narratorTyping && (
         <p className="text-xs text-muted" role="status">
@@ -384,6 +397,7 @@ export function StoryComposer({
           characterName={writer?.name ?? "deinem Charakter"}
           characters={characters}
           participantIds={participantIds}
+          foreignMasks={foreignMasks}
           narrator={narrator}
           showToolbar={showToolbar}
           writerId={writerId}

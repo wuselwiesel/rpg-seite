@@ -1,5 +1,6 @@
 "use server";
 
+import { authorName } from "@/lib/scene-mask";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { stripHtml } from "@/lib/strip-html";
@@ -110,10 +111,10 @@ export async function summarizeScene(storyPostId: string): Promise<SummaryResult
 
   const { data: entries } = await supabase
     .from("story_entries")
-    .select("kind, content, roll_label, characters!story_entries_character_id_fkey(name)")
+    .select("kind, content, roll_label, characters!story_entries_character_id_fkey(name), mask:scene_masks!story_entries_mask_id_fkey(label)")
     .eq("story_post_id", storyPostId)
     .order("created_at", { ascending: true })
-    .returns<Pick<StoryEntry, "kind" | "content" | "roll_label" | "characters">[]>();
+    .returns<Pick<StoryEntry, "kind" | "content" | "roll_label" | "characters" | "mask">[]>();
 
   const writing = (entries ?? []).filter((e) => e.kind !== "chapter" && !e.roll_label);
   const count = writing.length;
@@ -125,7 +126,7 @@ export async function summarizeScene(storyPostId: string): Promise<SummaryResult
 
   const lines = [
     `${post.narrator ? "Erzähler:in" : (post.characters?.name ?? "?")}: ${stripHtml(post.title)}. ${stripHtml(post.content)}`,
-    ...writing.map((e) => `${e.kind === "narrator" ? "Erzähler:in" : (e.characters?.name ?? "?")}: ${stripHtml(e.content)}`),
+    ...writing.map((e) => `${e.kind === "narrator" ? "Erzähler:in" : authorName(e, "?")}: ${stripHtml(e.content)}`),
   ];
   let story = lines.join("\n\n");
   if (story.length > MAX_INPUT_CHARS) {
