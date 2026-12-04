@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { authorName, isMaskKey, maskKey, realCharacterIds, withMask } from "./scene-mask";
+import { authorName, isMaskKey, maskKey, maskedRollValues, realCharacterIds, withMask } from "./scene-mask";
 import type { StoryEntry } from "./types";
 
 const mask = { id: "m1", label: "Schattenwesen", color: "#a855f7" };
@@ -33,5 +33,12 @@ describe("verborgene Charaktere", () => {
     expect(isMaskKey("c1")).toBe(false);
     expect(authorName({ characters: null, mask: { label: "Schattenwesen" } })).toBe("Schattenwesen");
     expect(authorName({ characters: null })).toBe("Unbekannt");
+  });
+
+  it("versteckt den Anteil der Zustände im Grundwert einer Probe", () => {
+    // Wert 60, Zustand -20, eigener Bonus +5: gewürfelt wird gegen 45
+    expect(maskedRollValues(45, 5)).toEqual({ value: 40, bonus: 5 });
+    expect(maskedRollValues(40, 0)).toEqual({ value: 40, bonus: 0 });
+    expect(maskedRollValues(15, 30)).toEqual({ value: 15, bonus: 0 });
   });
 });

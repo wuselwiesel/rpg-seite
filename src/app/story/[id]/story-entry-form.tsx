@@ -25,6 +25,7 @@ export function StoryEntryForm({
   ownCharacters = [],
   recentCharacterIds = [],
   onTyping,
+  actions,
 }: {
   storyPostId: string;
   worldId: string;
@@ -42,6 +43,8 @@ export function StoryEntryForm({
   recentCharacterIds?: string[];
   // Meldet anderen, die die Szene offen haben, dass hier gerade geschrieben wird.
   onTyping?: () => void;
+  // Zusätzliche Knöpfe rechts neben dem Absenden
+  actions?: React.ReactNode;
 }) {
   const selectable = characters.filter((c) => c.id !== writerId);
   const involved = selectable.filter((c) => participantIds.includes(c.id));
@@ -353,6 +356,7 @@ export function StoryEntryForm({
             />
           </label>
         )}
+        {actions}
       </div>
     </form>
   );

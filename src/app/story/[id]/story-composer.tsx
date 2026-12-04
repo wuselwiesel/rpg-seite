@@ -242,6 +242,9 @@ export function StoryComposer({
     return () => clearInterval(timer);
   }, [mode, typingId, writerName]);
 
+  // Steht unten beim Absenden bzw. unter dem Würfeln
+  const maskControl = writer && <MaskControl key={writer.id} storyPostId={storyPostId} characterId={writer.id} characterName={writer.name} mask={writerMask} />;
+
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-1 sm:gap-2">
@@ -330,12 +333,7 @@ export function StoryComposer({
 
       {mode === "chat" && <SceneChatPanel storyPostId={storyPostId} userId={userId} onOpened={setSceneChatId} quoteDraft={quoteDraft} onQuoteChange={setQuoteDraft} />}
 
-      {mode !== "chat" && (mode === "roll" || !narrator) && (
-        <>
-          <WriterSelect shortcuts characters={ownCharacters} value={writerId} onChange={changeWriter} />
-          {writer && <MaskControl key={writer.id} storyPostId={storyPostId} characterId={writer.id} characterName={writer.name} mask={writerMask} />}
-        </>
-      )}
+      {mode !== "chat" && (mode === "roll" || !narrator) && <WriterSelect shortcuts characters={ownCharacters} value={writerId} onChange={changeWriter} />}
       {mode === "write" && narrator && narratorTyping && (
         <p className="text-xs text-muted" role="status">
           <span className="text-sm font-medium text-fg-soft">{accountName}</span> schreibt
@@ -404,18 +402,22 @@ export function StoryComposer({
           ownCharacters={ownCharacters}
           recentCharacterIds={recentCharacterIds}
           onTyping={() => announceTyping("write")}
+          actions={!narrator && maskControl}
         />
       ) : (
-        <DiceTab
-          key={writerId}
-          storyPostId={storyPostId}
-          worldId={worldId}
-          sheetUrl={writer?.sheet_url}
-          targets={others}
-          ownCharacters={ownCharacters}
-          writerId={writerId}
-          onTyping={() => announceTyping("roll")}
-        />
+        <>
+          <DiceTab
+            key={writerId}
+            storyPostId={storyPostId}
+            worldId={worldId}
+            sheetUrl={writer?.sheet_url}
+            targets={others}
+            ownCharacters={ownCharacters}
+            writerId={writerId}
+            onTyping={() => announceTyping("roll")}
+          />
+          <div className="flex flex-wrap items-center gap-3">{maskControl}</div>
+        </>
       )}
     </div>
   );

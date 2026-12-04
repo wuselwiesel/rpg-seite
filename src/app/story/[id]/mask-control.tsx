@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useCallback, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { VenetianMask } from "lucide-react";
 import { confirmDialog } from "@/components/confirm-dialog";
@@ -22,15 +22,21 @@ export function MaskControl({ storyPostId, characterId, characterName, mask }: {
   const router = useRouter();
   const { rememberOwn } = useSceneMasks();
   const [open, setOpen] = useState(false);
+  // Aufgeklappt bei verborgenem Charakter: erst die Wahl (Ändern/Enttarnen), nach „Ändern“ das Formular
+  const [editing, setEditing] = useState(false);
   const [label, setLabel] = useState("");
   const [color, setColor] = useState<string>(MASK_COLORS[0]);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
+  // Der Knopf steht ganz unten: Aufgeklapptes ins Bild holen (am Handy läge es sonst unter der Leiste)
+  const bringIntoView = useCallback((el: HTMLDivElement | null) => el?.scrollIntoView({ block: "nearest", behavior: "smooth" }), []);
+
   function edit() {
     setLabel(mask?.label ?? "");
     setColor(mask?.color ?? MASK_COLORS[0]);
     setError(null);
+    setEditing(true);
     setOpen(true);
   }
 
@@ -46,43 +52,63 @@ export function MaskControl({ storyPostId, characterId, characterName, mask }: {
     });
   }
 
-  function reveal() {
+  // Nicht in startTransition: Die Rückfrage würde sonst erst nach dem Ende der Aktion erscheinen, auf das sie selbst wartet
+  async function reveal() {
     if (!mask) return;
-    startTransition(async () => {
-      const err = await confirmReveal(storyPostId, mask, characterName);
-      setError(err);
-      if (!err) router.refresh();
-    });
+    const err = await confirmReveal(storyPostId, mask, characterName);
+    setError(err);
+    if (!err) {
+      setOpen(false);
+      router.refresh();
+    }
   }
 
   const link = "rounded-full border border-line px-3 py-1 text-xs font-medium text-fg-soft transition hover:bg-surface-3 hover:text-fg disabled:opacity-50";
+  const title = mask ? `Verborgen als ${mask.label}` : `${characterName} verbergen`;
+
+  function toggle() {
+    if (open) return setOpen(false);
+    setError(null);
+    if (mask) {
+      setEditing(false);
+      setOpen(true);
+    } else edit();
+  }
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
+    <>
+      {/* Nur das Zeichen; was es tut, steht beim Darüberfahren daneben und nach dem Antippen darunter */}
+      <button type="button" onClick={toggle} aria-expanded={open} aria-label={title} className="group/mask ml-auto flex h-8 min-w-8 items-center justify-center rounded-full px-2 text-muted transition hover:bg-surface-2 hover:text-fg">
         {mask ? (
-          <>
-            <span className="inline-flex items-center gap-1.5 text-xs text-muted">
-              <VenetianMask className="h-3.5 w-3.5" strokeWidth={2} style={{ color: mask.color }} />
-              Verborgen als <span className="font-semibold" style={{ color: mask.color }}>{mask.label}</span>
-            </span>
-            <button type="button" onClick={edit} disabled={pending} className={link}>
-              Ändern
-            </button>
-            <button type="button" onClick={reveal} disabled={pending} className={link}>
-              Enttarnen
-            </button>
-          </>
+          // Ist der Charakter verborgen, bleibt die Bezeichnung immer sichtbar, damit man nicht aus Versehen falsch schreibt
+          <span className="mr-1.5 max-w-40 truncate text-xs font-semibold" style={{ color: mask.color }}>
+            {mask.label}
+          </span>
         ) : (
-          <button type="button" onClick={open ? () => setOpen(false) : edit} aria-expanded={open} className={`inline-flex items-center gap-1.5 ${link}`}>
-            <VenetianMask className="h-3.5 w-3.5" strokeWidth={2} />
-            {characterName} verbergen
-          </button>
+          <span aria-hidden className="max-w-0 overflow-hidden whitespace-nowrap text-xs opacity-0 transition-all duration-200 group-hover/mask:mr-1.5 group-hover/mask:max-w-60 group-hover/mask:opacity-100 group-focus-visible/mask:mr-1.5 group-focus-visible/mask:max-w-60 group-focus-visible/mask:opacity-100">
+            {title}
+          </span>
         )}
-      </div>
+        <VenetianMask className="h-4 w-4 shrink-0" strokeWidth={2} style={mask ? { color: mask.color } : undefined} />
+      </button>
 
-      {open && (
-        <div className="flex flex-col gap-2 rounded-xl bg-surface-2 p-3">
+      {open && mask && !editing && (
+        <div ref={bringIntoView} className="flex basis-full scroll-mb-28 flex-wrap items-center gap-2 rounded-xl bg-surface-2 p-3">
+          <span className="mr-auto text-xs text-muted">
+            {characterName} erscheint als <span className="font-semibold" style={{ color: mask.color }}>{mask.label}</span>
+          </span>
+          <button type="button" onClick={edit} disabled={pending} className={link}>
+            Ändern
+          </button>
+          <button type="button" onClick={reveal} disabled={pending} className={link}>
+            Enttarnen
+          </button>
+        </div>
+      )}
+
+      {open && editing && (
+        <div ref={bringIntoView} className="flex basis-full scroll-mb-28 flex-col gap-2 rounded-xl bg-surface-2 p-3">
+          <p className="text-sm font-medium text-fg">{mask ? "Verborgenes Profil ändern" : `${characterName} verbergen`}</p>
           <label className="flex flex-col gap-1 text-sm text-fg-soft">
             Bezeichnung, die alle sehen
             <input
@@ -128,7 +154,7 @@ export function MaskControl({ storyPostId, characterId, characterName, mask }: {
           </div>
         </div>
       )}
-      {error && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{error}</p>}
-    </div>
+      {error && <p role="alert" className="basis-full text-xs text-red-600 dark:text-red-400">{error}</p>}
+    </>
   );
 }

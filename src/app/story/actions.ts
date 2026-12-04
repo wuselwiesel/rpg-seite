@@ -1,6 +1,6 @@
 "use server";
 
-import { isMaskKey, maskIdFromKey, maskKey, type OwnMask } from "@/lib/scene-mask";
+import { isMaskKey, maskIdFromKey, maskKey, type OwnMask, maskedRollValues } from "@/lib/scene-mask";
 import { getOwnMasks, getWriterMask } from "@/lib/scene-mask-server";
 import { cradleLabel, rollCradle, yesNoAnswer } from "@/lib/cradle";
 import { syncCharacterBadges } from "@/lib/badges-server";
@@ -1227,21 +1227,23 @@ async function performDiceRoll(
   // Zustände des Charakters (z. B. betrunken und verletzt): der Server rechnet sie bei jeder Probe selbst ein,
   // damit niemand sie weglassen oder ändern kann
   const effect = value === null ? { text: null, modifier: 0 } : await conditionEffect(supabase, characterId, statName);
-  const condition = effect.text;
-  const bonus = params.bonus + effect.modifier;
+  const total = params.bonus + effect.modifier;
 
   const result = 1 + Math.floor(Math.random() * die);
   // Bonus/Malus (Erschwernis/Erleichterung) wirkt auf den Zielwert, nicht auf den Wurf selbst -
   // positiver Bonus erleichtert die Probe (höherer Wert = leichter zu unterwürfeln).
-  const effectiveValue = value === null ? null : Math.max(1, value + bonus);
+  const effectiveValue = value === null ? null : Math.max(1, value + total);
   const success = effectiveValue === null ? null : result <= effectiveValue;
+  // Verborgener Charakter: weder die Zustände noch ihr Anteil am Wert erscheinen im Eintrag
+  const condition = mask ? null : effect.text;
+  const shown = mask && effectiveValue !== null ? maskedRollValues(effectiveValue, params.bonus) : { value, bonus: total };
 
   const verb = spentLuck ? "setzt einen Glückspunkt ein und würfelt erneut auf" : "würfelt auf";
   const what = `„${label}“${condition ? ` (${condition})` : ""}`;
   const content =
     value === null
       ? `${verb} ${what}: ${result} (W${die})`
-      : `${verb} ${what}: ${result}/${effectiveValue}${bonus !== 0 ? ` (${value}${bonus > 0 ? "+" : ""}${bonus})` : ""} (W${die}) – ${success ? "Erfolg" : "Misserfolg"}`;
+      : `${verb} ${what}: ${result}/${effectiveValue}${shown.bonus !== 0 ? ` (${shown.value}${shown.bonus > 0 ? "+" : ""}${shown.bonus})` : ""} (W${die}) – ${success ? "Erfolg" : "Misserfolg"}`;
 
   const { data: scene } = await supabase.from("story_posts").select("world_id").eq("id", storyPostId).maybeSingle();
   const target = targetCharacterId && scene ? await resolveRollTarget(supabase, storyPostId, scene.world_id, targetCharacterId) : null;
@@ -1253,8 +1255,8 @@ async function performDiceRoll(
     content,
     roll_label: label,
     roll_stat_name: statName,
-    roll_value: value,
-    roll_bonus: bonus !== 0 ? bonus : null,
+    roll_value: shown.value,
+    roll_bonus: shown.bonus !== 0 ? shown.bonus : null,
     roll_die: die,
     roll_result: result,
     roll_success: success,

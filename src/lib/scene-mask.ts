@@ -34,3 +34,11 @@ export function withMask<T extends StoryEntry>(entry: T, ownMaskIds: ReadonlySet
   if (!entry.mask) return target ? { ...entry, ...target } : entry;
   return { ...entry, ...target, character_id: maskKey(entry.mask.id), characters: maskCharacter(entry.mask, ownMaskIds.has(entry.mask.id) ? userId : "") };
 }
+
+// Probe eines verborgenen Charakters: Zustände rechnen mit, dürfen aber nirgends zu sehen sein (sie würden verraten,
+// wer es ist). Ihr Anteil steckt deshalb im gezeigten Grundwert; als Bonus erscheint nur der selbst eingetragene.
+export function maskedRollValues(effectiveValue: number, ownBonus: number): { value: number; bonus: number } {
+  const value = effectiveValue - ownBonus;
+  // Sehr großer eigener Bonus bei starkem Malus: lieber nur das Ergebnis zeigen als einen Grundwert unter 1
+  return value < 1 ? { value: effectiveValue, bonus: 0 } : { value, bonus: ownBonus };
+}
