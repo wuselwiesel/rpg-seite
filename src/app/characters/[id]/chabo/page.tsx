@@ -60,7 +60,7 @@ export default async function ChaboPage({ params }: PageProps<"/characters/[id]/
           <ChevronLeft className="h-4 w-4" strokeWidth={2} />
           Zum Profil
         </Link>
-        <div className="flex items-center gap-2">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
           {isOwn && <FaceclaimButton characterId={id} initial={await getFaceclaim(supabase, id, user.id)} />}
           <PdfButton />
           {character.is_npc && <NpcBadge />}
