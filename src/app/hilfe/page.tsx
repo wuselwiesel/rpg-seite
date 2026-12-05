@@ -709,7 +709,7 @@ export default async function HelpPage() {
             <strong>Uhr stellen:</strong> Zeit anhalten oder laufen lassen, Tempo wählen (langsam: 1 Spieltag dauert eine Woche; normal: wie im echten Leben; schnell: 1 Spieltag dauert eine Stunde) und mit „Zeit stellen“ Uhrzeit und Datum setzen.
           </li>
           <li>
-            <strong>Kalender</strong> (Welt, „Kalender“): ein Monat mit Wochentagen, unter den Tagen Neumond, Halbmond und Vollmond. Gefüllter Kreis: heute (der Tag, auf dem die Spieluhr der Welt steht); getönter Kreis: an dem Tag ist etwas. Daneben stehen alle Szenen, Kapitel und Ereignisse des Monats; ein Tipp auf einen Tag zeigt nur diesen, mit Mond und „Uhr auf diesen Tag stellen“. Das Plus trägt ein Ereignis ein, ein Tipp auf den Monatsnamen wählt Monat und Jahr. Oben rechts liegt die Spieluhr der Welt.
+            <strong>Kalender</strong> (Welt, „Kalender“): ein Monat mit Wochentagen, unter den Tagen Neumond, Halbmond und Vollmond. Gefüllter Kreis: heute (der Tag, auf dem die Spieluhr der Welt steht); getönter Kreis: an dem Tag ist etwas. Daneben stehen alle Szenen, Kapitel und Ereignisse des Monats; ein Tipp auf einen Tag zeigt nur diesen, mit Mond und „Uhr auf diesen Tag stellen“. Das Plus trägt ein Ereignis ein, ein Tipp auf den Monatsnamen wählt Monat und Jahr. Oben rechts liegt die Spieluhr der Welt. Unter dem Monat steht die Liste aller Einträge des Jahres mit Datum.
           </li>
           <li>
             <strong>Mond:</strong> astronomisch berechnet. Bei Welten mit eigenem Kalender gibt es keinen Mond.

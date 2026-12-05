@@ -122,6 +122,17 @@ export default async function WikiCalendarPage({ searchParams }: PageProps<"/wik
   const moonName = moon ? `${moon.name}${moon.direction ? `, ${moon.direction}` : ""}` : null;
   const listTitle = day ? `${standard ? `${WEEKDAYS_LONG[weekdayIndex(year, month, day)]}, ` : ""}${day}. ${name}` : `Im ${name}`;
 
+  // Unten: alles aus dem gezeigten Jahr auf einen Blick, und wohin es sonst noch Einträge gibt
+  const yearEntries = dated.filter((e) => e.dates.start!.year === year).sort((a, b) => sortKey(a.dates.start!) - sortKey(b.dates.start!) || a.title.localeCompare(b.title, "de"));
+  const otherYears = [...new Set(dated.map((e) => e.dates.start!.year))].filter((y) => y !== year).sort((a, b) => a - b);
+  const firstMonthOf = (y: number) => Math.min(n, Math.max(1, Math.min(...dated.filter((e) => e.dates.start!.year === y).map((e) => e.dates.start!.month ?? 1))));
+  const shortDate = (e: Dated<Entry>) => {
+    const start = e.dates.start!;
+    if (e.dates.end) return formatLabeled(calendar, e.dates, {});
+    if (start.month === null) return "ohne Monat";
+    return `${start.day === null ? "" : `${start.day}. `}${monthName(calendar, start.month)}`;
+  };
+
   // „+“: ?neu=<Tag> öffnet das Formular mit diesem Tag (0 = nur Monat)
   const neu = readInt(first(sp.neu));
   const adding = rights.wikiCreate && neu != null && neu >= 0 && neu <= days;
@@ -291,6 +302,40 @@ export default async function WikiCalendarPage({ searchParams }: PageProps<"/wik
           )}
         </section>
       </div>
+
+      <section aria-label={`Alle Einträge ${year}`} className={`${bodoni.className} flex flex-col gap-2.5 text-fg-soft`}>
+        <h2 className={`text-xl font-bold ${HEADING}`}>
+          Alle Einträge {year}
+          {era}
+        </h2>
+        {yearEntries.length === 0 ? (
+          <p className="text-[15px]">In diesem Jahr ist noch nichts eingetragen.</p>
+        ) : (
+          <ul className={`${SHEET} ${SHEET_SHADOW} divide-y divide-line overflow-hidden rounded-[24px] print:shadow-none`}>
+            {yearEntries.map((e) => (
+              <li key={`${e.kind}-${e.id}`} className="break-inside-avoid">
+                <Link href={hrefOf(e)} className={`flex items-baseline gap-3 px-4 py-2.5 transition hover:bg-surface-2/60 ${FOCUS}`}>
+                  <span className="w-24 shrink-0 text-sm font-bold text-accent">{shortDate(e)}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className={`block text-base font-bold leading-snug ${HEADING}`}>{e.title}</span>
+                    <span className="block text-[13px]">{e.labels.start || KIND[e.kind]}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+        {otherYears.length > 0 && (
+          <p className="flex flex-wrap items-center gap-x-1 text-sm print:hidden">
+            Weitere Jahre:
+            {otherYears.map((y) => (
+              <Link key={y} href={href({ jahr: y, monat: firstMonthOf(y) })} className={`${QUIET_LINK} ${FOCUS} flex items-center`}>
+                {y}
+              </Link>
+            ))}
+          </p>
+        )}
+      </section>
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 print:hidden">
         <PdfButton />
