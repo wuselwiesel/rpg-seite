@@ -26,7 +26,7 @@ import { attrsForStat, conditionText, rollModifier, type StoredCondition } from 
 import { getStatOptions } from "@/lib/charakterbogen-stats";
 import { normalizeSheet } from "@/lib/sheet-rules";
 import { DEFAULT_TALENTS, parseTalentConfig } from "@/lib/talents";
-import { columnsFromDates, parsePageDates, type WikiCalendar } from "@/lib/wiki-calendar";
+import { columnsFromDates, parsePageDates } from "@/lib/wiki-calendar";
 import { readSceneTime, type SceneTimeInput } from "@/lib/scene-clock";
 import { saveNewSceneTime } from "@/lib/scene-clock-data";
 import { getWikiTypes } from "@/lib/wiki-data";
@@ -51,13 +51,13 @@ async function readSceneDates(formData: FormData, worldId: string) {
 }
 
 // „Zeit und Wetter“ beim Erstellen einer Szene, dazu das gewünschte Ereignis im Kalender (nur mit Tag)
-async function readNewSceneTime(formData: FormData, worldId: string, title: string): Promise<{ error: string } | { calendar: WikiCalendar; time: SceneTimeInput; eventTitle: string | null }> {
+async function readNewSceneTime(formData: FormData, worldId: string, title: string): Promise<{ error: string } | { time: SceneTimeInput; eventTitle: string | null }> {
   const calendar = await loadWikiCalendar(worldId);
   const time = readSceneTime(calendar, (name) => String(formData.get(name) ?? ""));
   if ("error" in time) return time;
   const eventTitle = formData.has("event_title") ? String(formData.get("event_title") ?? "").trim().slice(0, 120) || title : null;
   if (eventTitle && !time.date) return { error: "Für ein Ereignis im Kalender braucht die Szene einen Tag." };
-  return { calendar, time, eventTitle };
+  return { time, eventTitle };
 }
 
 // Das Ereignis ist eine Wiki-Seite mit dem Tag der Szene, die auf die Szene verweist
@@ -234,7 +234,7 @@ export async function createStoryPost(_prevState: string | null, formData: FormD
 
   if (error || !data) return error ? permissionError(error) : "Szene konnte nicht erstellt werden.";
 
-  await saveNewSceneTime(supabase, activeWorld.id, sceneTime.calendar, data.id, sceneTime.time);
+  await saveNewSceneTime(supabase, data.id, sceneTime.time);
   if (sceneTime.eventTitle && sceneTime.time.date) await createSceneEvent(activeWorld.id, data.id, sceneTime.eventTitle, sceneTime.time.date);
 
   if (arcIds.length > 0) await supabase.rpc("set_scene_arcs", { p_story_post_id: data.id, p_arc_ids: arcIds });
@@ -579,7 +579,7 @@ export async function startNextScene(previousId: string, formData: FormData): Pr
     return { error: finishError.message === "Keine Berechtigung" ? "Nur wer in dieser Szene mitgespielt hat, kann ein neues Kapitel beginnen." : finishError.message };
   }
 
-  await saveNewSceneTime(supabase, prev.world_id, sceneTime.calendar, created.id, sceneTime.time);
+  await saveNewSceneTime(supabase, created.id, sceneTime.time);
   if (sceneTime.eventTitle && sceneTime.time.date) await createSceneEvent(prev.world_id, created.id, sceneTime.eventTitle, sceneTime.time.date);
 
   // Die Folgeszene gehört zu denselben Handlungssträngen

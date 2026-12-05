@@ -989,8 +989,9 @@ Der Schalter für Hell/Dunkel (`ThemeToggle`, Prop `size`) sitzt jetzt in der ob
 
 Wunsch der Nutzerin nach Vorschlägen im Design-Entwurf. **Gilt vor** den älteren Absätzen zu „Datum im Kalender der Welt“ beim Anlegen und zum Kalender mit getrennten Ansichten.
 
-- **Szene:** Oben `components/world-clock/scene-widget.tsx` (Uhr, Kalenderblatt, Mond, Wetter; ersetzt den Himmelsstreifen). Schrift Libre Bodoni, Farben in `style.ts`.
+- **Szene:** Oben `components/world-clock/scene-widget.tsx` (Uhr, Kalenderblatt, Mond, Wetter; ersetzt den Himmelsstreifen). Schrift Libre Bodoni, Farben in `style.ts`: nur Paletten-Variablen (keine festen Farben, außer der schwarz-weißen Wanduhr und dem Himmel).
 - **DB:** Tabelle `scene_clocks` (`supabase/migration_scene_clock.sql`, per MCP ausgeführt, in `schema.sql`). Ohne `minute` läuft die Szene mit `world_clocks`. Ändern: Admins oder (bei `open_to_all`) alle Mitglieder; Anlegen zusätzlich die Autor:in in der ersten Stunde.
+- **Ein Datum je Szene (Wunsch der Nutzerin, 5. Dezember):** Der Tag steht nur an `story_posts.event_*` (Widget, „Ändern“, Kalender, Zeitleiste). `scene_clocks.year/month/day` werden nicht mehr benutzt; die Szenenuhr zählt nur die Uhrzeit, der Tag wechselt nicht von selbst. „Zeit stellen“ an der Szenenuhr schreibt das Datum über `set_scene_meta`. Ohne Datum zeigt das Widget den Tag der Welt („in der Welt“).
 - **Anlegen:** „Zeit und Wetter“ (`scene-time-fields.tsx`) bei neuer Szene und Folgeszene; ersetzt das Freitextfeld „Zeitpunkt in der Welt“ (alte Werte bleiben und sind unter „Ändern“ weiter bearbeitbar) und den Datumskasten (Zeiträume gibt es nur noch beim nachträglichen Ändern). „+ Ereignis im Kalender“ legt eine Wiki-Seite „Ereignis“ mit Verweis auf die Szene an.
 - **Mond:** `lib/moon.ts` (Meeus, nach deutscher Zeit), nur beim gewöhnlichen Kalender.
 - **Kalender** (`/wiki/kalender`, Parameter `jahr`, `monat`, `tag`, `neu`): eine Ansicht für Ereignisse, Szenen und Kapitel; „Heute“ ist der Tag der Spieluhr. Die Jahresliste am Ende und die Trennung Weltereignisse/Szenen sind entfallen (Zeitleiste bleibt wie bisher).

@@ -7,9 +7,9 @@ import { WEATHER } from "@/lib/weather";
 import { isStandardCalendar, type WikiCalendar } from "@/lib/wiki-calendar";
 import { formatClock } from "@/lib/world-clock";
 import { WeatherIcon } from "./pictures";
-import { bodoni, FOCUS, HEADING, ICON_BUTTON, QUIET, ROSE, SHEET, SHEET_SHADOW } from "./style";
+import { bodoni, FOCUS, HEADING, ICON_BUTTON, QUIET, TINT, SHEET, SHEET_SHADOW } from "./style";
 
-const FIELD = `min-h-11 w-full min-w-0 rounded-2xl border border-[#CDB9BC] bg-white px-3 py-2 text-base text-[#4A2F33] dark:border-white/20 dark:bg-white/5 dark:text-[#F6ECEE] dark:[color-scheme:dark] ${FOCUS}`;
+const FIELD = `min-h-11 w-full min-w-0 rounded-2xl border border-line bg-app px-3 py-2 text-base text-fg dark:[color-scheme:dark] ${FOCUS}`;
 const LABEL = "flex min-w-0 flex-col gap-1.5 text-sm";
 const ADD = `flex min-h-10 items-center gap-2 self-start px-1 text-[15px] ${QUIET} ${FOCUS}`;
 
@@ -80,7 +80,7 @@ export function SceneTimeFields({ calendar, start, canCreateEvent, eventTitle = 
                   type="button"
                   aria-pressed={on}
                   onClick={() => setWeather(on ? null : w.id)}
-                  className={`flex flex-col items-center gap-1 rounded-2xl px-0.5 py-2 text-xs leading-tight ${on ? `${ROSE} font-bold` : QUIET} ${FOCUS}`}
+                  className={`flex flex-col items-center gap-1 rounded-2xl px-0.5 py-2 text-xs leading-tight ${on ? `${TINT} font-bold` : QUIET} ${FOCUS}`}
                 >
                   <WeatherIcon id={w.id} minute={start.minute} size={32} />
                   {w.name}

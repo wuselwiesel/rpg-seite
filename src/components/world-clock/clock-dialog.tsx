@@ -44,6 +44,8 @@ export function ClockDialog({
   calendar,
   actions,
   onClose,
+  editDate,
+  dateLabel = "Datum",
 }: {
   title: string;
   time: ClockTime;
@@ -53,6 +55,9 @@ export function ClockDialog({
   calendar: WikiCalendar;
   actions: ClockActions;
   onClose: () => void;
+  // Womit die Datumsfelder beim Stellen gefüllt sind (sonst mit dem gezeigten Datum); null: leer
+  editDate?: ClockDate | null;
+  dateLabel?: string;
 }) {
   const [face, setFace] = useState<Face>(storedFace);
   const [setting, setSetting] = useState(false);
@@ -61,6 +66,7 @@ export function ClockDialog({
   const body = useRef<HTMLDivElement>(null);
 
   const speed = clockSpeed(speedId);
+  const preset = editDate === undefined ? time.date : editDate;
   const clock = formatClock(time.minute);
   const detail = [dayPhase(time.minute), time.date ? formatDate(calendar, time.date) : null].filter(Boolean).join(", ");
   const label = `${title}: ${clock} Uhr, ${detail}${running ? "" : ", angehalten"}`;
@@ -144,16 +150,16 @@ export function ClockDialog({
                   <input type="time" name="time" required defaultValue={clock} className={FIELD} />
                 </label>
                 <fieldset className="grid grid-cols-[4rem_minmax(0,1fr)_5.5rem] gap-1.5">
-                  <legend className="mb-1 text-sm">Datum</legend>
-                  <input type="number" name="day" min={1} max={999} aria-label="Tag" placeholder="Tag" defaultValue={time.date?.day ?? ""} className={FIELD} />
-                  <select name="month" aria-label="Monat" defaultValue={time.date?.month ?? 1} className={FIELD}>
+                  <legend className="mb-1 text-sm">{dateLabel}</legend>
+                  <input type="number" name="day" min={1} max={999} aria-label="Tag" placeholder="Tag" defaultValue={preset?.day ?? ""} className={FIELD} />
+                  <select name="month" aria-label="Monat" defaultValue={(preset ?? time.date)?.month ?? 1} className={FIELD}>
                     {calendar.months.map((m, i) => (
                       <option key={`${i}-${m.name}`} value={i + 1}>
                         {m.name}
                       </option>
                     ))}
                   </select>
-                  <input type="number" name="year" aria-label="Jahr" placeholder="Jahr" defaultValue={time.date?.year ?? ""} className={FIELD} />
+                  <input type="number" name="year" aria-label="Jahr" placeholder="Jahr" defaultValue={preset?.year ?? ""} className={FIELD} />
                 </fieldset>
                 <div className="flex gap-1.5">
                   <button type="submit" disabled={pending} className="min-h-10 flex-1 rounded-lg bg-accent-strong text-sm font-medium text-on-accent-strong disabled:opacity-60">

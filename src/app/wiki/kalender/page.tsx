@@ -14,7 +14,7 @@ import { clockAt, CLOCK_COLUMNS, type ClockRow } from "@/lib/world-clock";
 import { chapterAnchor } from "@/lib/chapters";
 import { PdfButton } from "@/components/pdf-button";
 import { WorldClockButton } from "@/components/world-clock/world-clock-button";
-import { bodoni, FOCUS, HEADING, ICON_BUTTON, QUIET, QUIET_LINK, ROSE, SHEET, SHEET_SHADOW, SOLID } from "@/components/world-clock/style";
+import { bodoni, FOCUS, HEADING, ICON_BUTTON, QUIET, QUIET_LINK, TINT, SHEET, SHEET_SHADOW, SOLID } from "@/components/world-clock/style";
 import { WikiCrumbs } from "../wiki-crumbs";
 import { CalendarEventAdd } from "./event-add";
 import { MoonButton, SetClockDay } from "./day-actions";
@@ -156,7 +156,7 @@ export default async function WikiCalendarPage({ searchParams }: PageProps<"/wik
         </div>
       )}
 
-      <div className={`${bodoni.className} flex flex-wrap items-start gap-5 text-[#6E474C] dark:text-[#EAD7D9]`}>
+      <div className={`${bodoni.className} flex flex-wrap items-start gap-5 text-fg-soft`}>
         <section aria-label="Monatsblatt" className={`${SHEET} ${SHEET_SHADOW} min-w-0 flex-[1_1_20rem] rounded-[30px] px-2.5 pb-4 pt-3 print:shadow-none`}>
           <div className="flex items-center gap-1 px-1.5 pb-2">
             <details className="min-w-0 flex-1">
@@ -196,7 +196,7 @@ export default async function WikiCalendarPage({ searchParams }: PageProps<"/wik
           <ol className="grid grid-cols-7 justify-items-center gap-y-1" aria-label={`Tage im ${name}`}>
             {standard &&
               WEEKDAYS_SHORT.map((w) => (
-                <li key={w} aria-hidden className="text-sm">
+                <li key={w} aria-hidden className="text-sm text-muted">
                   {w}
                 </li>
               ))}
@@ -213,13 +213,13 @@ export default async function WikiCalendarPage({ searchParams }: PageProps<"/wik
                 <li key={d} className="w-full max-w-12">
                   <Link href={href({ jahr: year, monat: month, tag: selected ? null : d })} scroll={false} aria-label={label} aria-current={selected ? "true" : undefined} className={`flex flex-col items-center gap-[3px] rounded-2xl ${FOCUS}`}>
                     <span
-                      className={`flex h-10 w-10 items-center justify-center rounded-full border-[2.5px] text-[17px] font-bold ${selected ? "border-[#4A2F33] dark:border-white" : "border-transparent"} ${isToday ? SOLID : busy ? ROSE : ""}`}
+                      className={`flex h-10 w-10 items-center justify-center rounded-full border-[2.5px] text-[17px] font-bold ${selected ? "border-fg" : "border-transparent"} ${isToday ? SOLID : busy ? TINT : ""}`}
                     >
                       {d}
                     </span>
                     <span className="flex h-[15px] items-center">
                       {phase !== undefined && (
-                        <svg width="14" height="14" viewBox="-11 -11 22 22" aria-hidden>
+                        <svg width="14" height="14" viewBox="-11 -11 22 22" aria-hidden className="text-accent">
                           <circle r="10" fill="none" stroke="currentColor" strokeWidth="2" />
                           <path d={moonPath(phase / 4, 10)} fill="currentColor" />
                         </svg>
@@ -240,7 +240,7 @@ export default async function WikiCalendarPage({ searchParams }: PageProps<"/wik
               {moonName && <p className="text-sm">{moonName}</p>}
             </div>
             {rights.wikiCreate && (
-              <Link href={addHref} scroll={false} aria-label="Ereignis eintragen" title="Ereignis eintragen" className={`${ICON_BUTTON} ${FOCUS} border-[1.5px] border-[#D9C8CB] dark:border-white/25 print:hidden`}>
+              <Link href={addHref} scroll={false} aria-label="Ereignis eintragen" title="Ereignis eintragen" className={`${ICON_BUTTON} ${FOCUS} border-[1.5px] border-line print:hidden`}>
                 <Plus className="h-4 w-4" strokeWidth={2} />
               </Link>
             )}
@@ -251,7 +251,7 @@ export default async function WikiCalendarPage({ searchParams }: PageProps<"/wik
             {list.map((e) => (
               <li key={`${e.kind}-${e.id}`} className="break-inside-avoid">
                 <Link href={hrefOf(e)} className={`${SHEET} flex items-center gap-3 rounded-[20px] py-2.5 pl-2.5 pr-3.5 transition hover:opacity-80 ${FOCUS}`}>
-                  <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[17px] font-bold ${ROSE}`}>{day ?? e.dates.start!.day}</span>
+                  <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[17px] font-bold ${TINT}`}>{day ?? e.dates.start!.day}</span>
                   <span className="min-w-0 flex-1">
                     <span className={`block text-base font-bold leading-snug ${HEADING}`}>{e.title}</span>
                     <span className="block text-[13px]">{meta(e)}</span>

@@ -1,7 +1,7 @@
 import { moonPath } from "@/lib/moon";
 import { weatherPath } from "@/lib/weather";
 
-// Kleine Zeichnungen für Uhr, Mond und Wetter (ohne eigene Farben außer beim Mond: sie folgen der Schrift)
+// Kleine Zeichnungen für Uhr, Mond und Wetter: Uhr und Wetter folgen der Schriftfarbe, der Mond mischt sich aus der Palette
 
 export function MiniClock({ minute, className }: { minute: number; className?: string }) {
   const point = (turn: number, radius: number) => ({ x: (100 + radius * Math.sin(turn * 2 * Math.PI)).toFixed(1), y: (100 - radius * Math.cos(turn * 2 * Math.PI)).toFixed(1) });
@@ -34,8 +34,8 @@ export function MiniClock({ minute, className }: { minute: number; className?: s
 export function MoonDisc({ fraction, size, className }: { fraction: number; size: number; className?: string }) {
   return (
     <svg width={size} height={size} viewBox="-22 -22 44 44" aria-hidden className={className}>
-      <circle r="21" className="fill-[#6E5A66] dark:fill-[#4B4057]" />
-      <path d={moonPath(fraction, 19)} fill="#F4E6CF" />
+      <circle r="21" className="fill-[color-mix(in_srgb,var(--accent)_45%,#1d1a24)]" />
+      <path d={moonPath(fraction, 19)} className="fill-[color-mix(in_srgb,var(--chip)_30%,#fff)]" />
     </svg>
   );
 }

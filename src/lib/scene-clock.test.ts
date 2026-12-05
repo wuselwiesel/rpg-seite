@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { effectiveClock, readSceneTime, type SceneClockRow } from "./scene-clock";
+import { effectiveClock, fullDay, moveSceneDay, readSceneTime, type SceneClockRow } from "./scene-clock";
 import { DEFAULT_CALENDAR } from "./wiki-calendar";
 import type { ClockRow } from "./world-clock";
 
@@ -8,14 +8,30 @@ const read = (fields: Record<string, string>, calendar = DEFAULT_CALENDAR) => re
 
 describe("effectiveClock", () => {
   const world: ClockRow = { open_to_all: true, speed: "schnell", running: true, year: 2026, month: 12, day: 5, minute: 100, anchor_at: "2026-12-05T10:00:00Z" };
-  const scene: SceneClockRow = { speed: "normal", running: false, year: 2026, month: 1, day: 2, minute: 500, anchor_at: "2026-12-05T11:00:00Z", weather: "regen", temperature: 4 };
+  const scene: SceneClockRow = { speed: "normal", running: false, minute: 500, anchor_at: "2026-12-05T11:00:00Z", weather: "regen", temperature: 4 };
 
-  it("nimmt die eigene Zeit der Szene", () => {
-    expect(effectiveClock(scene, world)).toMatchObject({ minute: 500, running: false, open_to_all: true });
+  it("nimmt die eigene Uhrzeit der Szene, ohne eigenes Datum", () => {
+    expect(effectiveClock(scene, world)).toMatchObject({ minute: 500, running: false, open_to_all: true, year: null, day: null });
   });
   it("läuft ohne eigene Zeit mit der Welt", () => {
     expect(effectiveClock(null, world)).toBe(world);
     expect(effectiveClock({ ...scene, minute: null, anchor_at: null }, world)).toBe(world);
+  });
+});
+
+describe("Tag der Szene", () => {
+  const day = (year: number, month: number | null, d: number | null) => ({ year, month, day: d });
+
+  it("braucht Monat und Tag für Wochentag und Mond", () => {
+    expect(fullDay(day(2026, 12, 9))).toEqual(day(2026, 12, 9));
+    expect(fullDay(day(2026, 12, null))).toBeNull();
+    expect(fullDay(null)).toBeNull();
+  });
+  it("behält beim Verlegen ein späteres Ende und verwirft ein überholtes", () => {
+    const dates = { start: day(2026, 12, 1), end: day(2026, 12, 10) };
+    expect(moveSceneDay(dates, { year: 2026, month: 12, day: 5 }).end).toEqual(day(2026, 12, 10));
+    expect(moveSceneDay(dates, { year: 2026, month: 12, day: 10 }).end).toBeNull();
+    expect(moveSceneDay(dates, { year: 2027, month: 1, day: 1 }).end).toBeNull();
   });
 });
 

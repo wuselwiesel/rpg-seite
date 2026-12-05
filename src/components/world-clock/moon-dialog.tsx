@@ -8,7 +8,7 @@ import { DEFAULT_CALENDAR, type WikiCalendar } from "@/lib/wiki-calendar";
 import type { ClockDate } from "@/lib/world-clock";
 import { Modal } from "./modal";
 import { MoonDisc } from "./pictures";
-import { bodoni, FOCUS, HEADING, ICON_BUTTON, ROSE, SHEET, SOLID } from "./style";
+import { bodoni, FOCUS, HEADING, ICON_BUTTON, TINT, SHEET, SOLID } from "./style";
 
 const phaseLabel = (name: string, direction: string | null) => (direction ? `${name}, ${direction}` : name);
 
@@ -76,7 +76,7 @@ export function MoonDialog({ date, onClose }: { date: ClockDate; onClose: () => 
                 aria-pressed={on}
                 aria-label={`${day}. ${name}: ${phaseLabel(m.name, m.direction)}`}
                 onClick={() => setPicked({ year, month, day })}
-                className={`flex w-full max-w-11 flex-col items-center gap-0.5 rounded-2xl py-1 ${on ? ROSE : ""} ${FOCUS}`}
+                className={`flex w-full max-w-11 flex-col items-center gap-0.5 rounded-2xl py-1 ${on ? TINT : ""} ${FOCUS}`}
               >
                 <span className={`flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[13px] font-bold ${today ? SOLID : ""}`}>{day}</span>
                 <MoonDisc fraction={m.fraction} size={26} />

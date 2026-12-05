@@ -6,17 +6,17 @@ import { setSceneClockRunning, setSceneClockSpeed, setSceneClockTime, setSceneWe
 import { createClient } from "@/lib/supabase/client";
 import { WEEKDAYS_SHORT, weekdayIndex } from "@/lib/calendar-grid";
 import { moonOn } from "@/lib/moon";
-import { effectiveClock, SCENE_CLOCK_COLUMNS, type SceneClockRow } from "@/lib/scene-clock";
+import { effectiveClock, fullDay, SCENE_CLOCK_COLUMNS, SCENE_DAY_COLUMNS, type SceneClockRow } from "@/lib/scene-clock";
 import { formatTemperature, parseTemperature, WEATHER, weatherById } from "@/lib/weather";
-import { formatDate, isStandardCalendar, monthName, type WikiCalendar } from "@/lib/wiki-calendar";
+import { datesFromRow, formatDate, isStandardCalendar, monthName, type EventColumns, type EventDate, type WikiCalendar } from "@/lib/wiki-calendar";
 import { clockAt, CLOCK_COLUMNS, dayPhase, formatClock, type ClockRow } from "@/lib/world-clock";
 import { ClockDialog, type ClockActions } from "./clock-dialog";
 import { MoonDialog } from "./moon-dialog";
 import { MiniClock, MoonDisc, WeatherIcon } from "./pictures";
-import { bodoni, FOCUS, QUIET_LINK, SHEET, SHEET_SHADOW } from "./style";
+import { bodoni, FOCUS, HEADING, QUIET, QUIET_LINK, SHEET, SHEET_SHADOW, TINT } from "./style";
 
 const COLUMN = `flex min-w-0 flex-col items-center gap-1 rounded-[20px] px-0.5 py-1.5 text-center ${FOCUS}`;
-const PICTURE = "flex h-[66px] items-center justify-center";
+const PICTURE = "flex h-[66px] items-center justify-center text-accent";
 const LINE = "max-w-full text-[15px] font-bold leading-tight sm:text-base";
 const SUB = "max-w-full text-xs leading-tight sm:text-[13px]";
 
@@ -26,6 +26,7 @@ export function SceneWidget({
   worldId,
   initial,
   initialWorld,
+  initialDay,
   calendar,
   isAdmin,
   serverNow,
@@ -34,12 +35,21 @@ export function SceneWidget({
   worldId: string;
   initial: SceneClockRow | null;
   initialWorld: ClockRow | null;
+  // Der Tag, der an der Szene steht (auch für Kalender und Zeitleiste)
+  initialDay: EventDate | null;
   calendar: WikiCalendar;
   isAdmin: boolean;
   serverNow: number;
 }) {
   const [row, setRow] = useState(initial);
   const [world, setWorld] = useState(initialWorld);
+  const [sceneDay, setSceneDay] = useState(initialDay);
+  const [seenDay, setSeenDay] = useState(JSON.stringify(initialDay));
+  // Neuer Stand vom Server (z. B. nach „Ändern“)
+  if (JSON.stringify(initialDay) !== seenDay) {
+    setSeenDay(JSON.stringify(initialDay));
+    setSceneDay(initialDay);
+  }
   // Beim ersten Zeichnen die Zeit des Servers (sonst passen Server und Browser nicht zusammen), danach die eigene
   const [now, setNow] = useState(serverNow);
   const [open, setOpen] = useState<"clock" | "moon" | "weather" | null>(null);
@@ -50,10 +60,12 @@ export function SceneWidget({
   // Was andere ändern, nachladen
   const reload = useCallback(async () => {
     const supabase = createClient();
-    const [own, base] = await Promise.all([
+    const [own, base, post] = await Promise.all([
       supabase.from("scene_clocks").select(SCENE_CLOCK_COLUMNS).eq("story_post_id", storyPostId).maybeSingle<SceneClockRow>(),
       supabase.from("world_clocks").select(CLOCK_COLUMNS).eq("world_id", worldId).maybeSingle<ClockRow>(),
+      supabase.from("story_posts").select(SCENE_DAY_COLUMNS).eq("id", storyPostId).maybeSingle<EventColumns>(),
     ]);
+    if (!post.error && post.data) setSceneDay(datesFromRow(post.data).start);
     if (!own.error) setRow(own.data);
     if (!base.error) setWorld(base.data);
   }, [storyPostId, worldId]);
@@ -71,17 +83,21 @@ export function SceneWidget({
   }, [reload]);
 
   const clockRow = effectiveClock(row, world);
-  const time = clockAt(clockRow, calendar, now);
+  // Hat die Szene keinen Tag, zeigt das Widget den der Welt
+  const shown: EventDate | null = sceneDay ?? clockAt(world, calendar, now).date;
+  const date = fullDay(shown);
+  const time = { minute: clockAt(clockRow, calendar, now).minute, date };
   const running = clockRow?.running ?? true;
   const canSet = isAdmin || !!world?.open_to_all;
   const standard = isStandardCalendar(calendar);
-  const date = time.date;
   const moon = standard && date ? moonOn(date.year, date.month, date.day) : null;
   const weather = weatherById(row?.weather);
   const temperature = row?.temperature ?? null;
   const clock = formatClock(time.minute);
   const phase = dayPhase(time.minute).replace(/^(Morgen|Abend)dämmerung$/, "Dämmerung");
-  const dateText = date ? formatDate(calendar, date) : "Kein Datum";
+  const dateText = shown ? `${formatDate(calendar, shown)}${sceneDay ? "" : " (heute in der Welt)"}` : "Kein Datum";
+  const month = shown?.month ?? null;
+  const yearText = shown ? `${shown.year}${calendar.era ? ` ${calendar.era}` : ""}` : "";
   const weatherText = [weather?.name, temperature === null ? null : formatTemperature(temperature)].filter(Boolean).join(", ") || "noch nicht gewählt";
 
   async function apply(action: Promise<SceneClockResult>): Promise<string | null> {
@@ -132,25 +148,25 @@ export function SceneWidget({
           <span className={PICTURE}>
             <MiniClock minute={time.minute} className="h-[62px] w-[62px]" />
           </span>
-          <span className={`${LINE} tabular-nums`}>{clock}</span>
+          <span className={`${LINE} ${HEADING} tabular-nums`}>{clock}</span>
           <span className={SUB}>{running ? phase : "angehalten"}</span>
         </button>
 
         <Link
-          href={date ? `/wiki/kalender?jahr=${date.year}&monat=${date.month}&tag=${date.day}` : "/wiki/kalender"}
+          href={shown && month ? `/wiki/kalender?jahr=${shown.year}&monat=${month}${date ? `&tag=${date.day}` : ""}` : "/wiki/kalender"}
           aria-label={`${dateText}. Kalender öffnen`}
           className={COLUMN}
         >
           <span className={PICTURE}>
-            <span className="flex h-[62px] w-[58px] flex-col overflow-hidden rounded-2xl border-2 border-current">
-              <span className="truncate bg-[#6E474C] px-1 pb-0.5 pt-1 text-xs font-bold leading-none text-white dark:bg-[#EAD7D9] dark:text-[#272030]">
-                {date ? (standard ? WEEKDAYS_SHORT[weekdayIndex(date.year, date.month, date.day)] : monthName(calendar, date.month).slice(0, 3)) : "–"}
+            <span className="flex h-[62px] w-[58px] flex-col overflow-hidden rounded-2xl border-2 border-accent">
+              <span className="truncate bg-accent px-1 pb-0.5 pt-1 text-xs font-bold leading-none text-surface">
+                {date && standard ? WEEKDAYS_SHORT[weekdayIndex(date.year, date.month, date.day)] : month ? monthName(calendar, month).slice(0, 3) : "–"}
               </span>
-              <span className="flex flex-1 items-center justify-center text-[26px] font-bold leading-none">{date?.day ?? "?"}</span>
+              <span className="flex flex-1 items-center justify-center text-[26px] font-bold leading-none text-fg">{shown?.day ?? "?"}</span>
             </span>
           </span>
-          <span className={`${LINE} truncate`}>{date ? monthName(calendar, date.month) : "Kalender"}</span>
-          <span className={SUB}>{date ? `${date.year}${calendar.era ? ` ${calendar.era}` : ""}` : "ansehen"}</span>
+          <span className={`${LINE} ${HEADING} truncate`}>{month ? monthName(calendar, month) : shown ? yearText : "Kalender"}</span>
+          <span className={SUB}>{!shown ? "ansehen" : !sceneDay ? "in der Welt" : month ? yearText : " "}</span>
         </Link>
 
         {moon && (
@@ -158,7 +174,7 @@ export function SceneWidget({
             <span className={PICTURE}>
               <MoonDisc fraction={moon.fraction} size={58} />
             </span>
-            <span className={LINE}>{moon.name}</span>
+            <span className={`${LINE} ${HEADING}`}>{moon.name}</span>
             <span className={SUB}>{moon.direction ?? " "}</span>
           </button>
         )}
@@ -174,7 +190,7 @@ export function SceneWidget({
           <span className={PICTURE}>
             <WeatherIcon id={weather?.id ?? null} minute={time.minute} size={60} />
           </span>
-          <span className={LINE}>{temperature !== null ? formatTemperature(temperature) : "Wetter"}</span>
+          <span className={`${LINE} ${HEADING}`}>{temperature !== null ? formatTemperature(temperature) : "Wetter"}</span>
           <span className={SUB}>{weather?.name ?? (temperature === null ? (canSet ? "wählen" : "unbekannt") : " ")}</span>
         </button>
       </div>
@@ -194,7 +210,7 @@ export function SceneWidget({
                     const grad = parseTemperature(degrees);
                     saveWeather(on ? null : w.id, grad === undefined ? temperature : grad);
                   }}
-                  className={`flex flex-col items-center gap-1 rounded-2xl border-[1.5px] px-0.5 py-2 text-xs leading-tight ${on ? "border-current" : "border-transparent opacity-70 hover:opacity-100"} ${FOCUS}`}
+                  className={`flex flex-col items-center gap-1 rounded-2xl px-0.5 py-2 text-xs leading-tight ${on ? `${TINT} font-bold` : QUIET} ${FOCUS}`}
                 >
                   <WeatherIcon id={w.id} minute={time.minute} size={32} />
                   {w.name}
@@ -209,7 +225,7 @@ export function SceneWidget({
                 inputMode="text"
                 value={degrees}
                 onChange={(e) => setDegrees(e.target.value)}
-                className={`w-20 rounded-xl border border-current/30 bg-transparent px-2.5 py-1.5 text-base ${FOCUS}`}
+                className={`w-20 rounded-xl border border-line bg-app px-2.5 py-1.5 text-base text-fg ${FOCUS}`}
               />
             </label>
             <button type="submit" disabled={pending} className={QUIET_LINK}>
@@ -225,7 +241,7 @@ export function SceneWidget({
       )}
 
       {open === "clock" && (
-        <ClockDialog title="Uhr der Szene" time={time} running={running} speed={clockRow?.speed} canSet={canSet} calendar={calendar} actions={actions} onClose={() => setOpen(null)} />
+        <ClockDialog title="Uhr der Szene" editDate={fullDay(sceneDay)} dateLabel="Datum der Szene" time={time} running={running} speed={clockRow?.speed} canSet={canSet} calendar={calendar} actions={actions} onClose={() => setOpen(null)} />
       )}
       {open === "moon" && date && <MoonDialog date={date} onClose={() => setOpen(null)} />}
     </section>

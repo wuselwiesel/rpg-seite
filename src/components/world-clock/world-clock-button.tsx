@@ -47,7 +47,7 @@ export function WorldClockButton({ worldId, initial, calendar, isAdmin, serverNo
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className={`flex min-h-10 items-center gap-2 rounded-full px-1 text-sm print:hidden ${QUIET} ${FOCUS}`}>
-        <MiniClock minute={time.minute} className="h-8 w-8" />
+        <MiniClock minute={time.minute} className="h-8 w-8 text-accent" />
         {formatClock(time.minute)} Uhr in der Welt
       </button>
       {open && (

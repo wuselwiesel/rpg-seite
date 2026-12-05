@@ -1,10 +1,12 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { columnsFromDates, datesFromRow, sortKey, type EventColumns } from "@/lib/wiki-calendar";
 import { loadWikiCalendar } from "@/lib/wiki-calendar-data";
-import { effectiveClock, SCENE_CLOCK_COLUMNS, type SceneClockRow } from "@/lib/scene-clock";
+import { effectiveClock, moveSceneDay, SCENE_CLOCK_COLUMNS, SCENE_DAY_COLUMNS, type SceneClockRow } from "@/lib/scene-clock";
 import { MAX_TEMPERATURE, MIN_TEMPERATURE, weatherById } from "@/lib/weather";
-import { clockAt, CLOCK_COLUMNS, CLOCK_SPEEDS, type ClockDate, type ClockRow, type ClockSpeed, type ClockTime } from "@/lib/world-clock";
+import { clockAt, CLOCK_COLUMNS, CLOCK_SPEEDS, type ClockDate, type ClockRow, type ClockSpeed } from "@/lib/world-clock";
 
 // Wer ändern darf, regelt die Datenbank (scene_clocks): wie bei der Spieluhr der Welt.
 const DENIED = "Zeit und Wetter dürfen hier nur Besitzer:in und Admins ändern.";
@@ -34,7 +36,7 @@ async function save(supabase: Supabase, storyPostId: string, exists: boolean, va
   return data ? { row: data } : { error: DENIED };
 }
 
-type Change = { running?: boolean; speed?: ClockSpeed; time?: ClockTime };
+type Change = { running?: boolean; speed?: ClockSpeed; minute?: number };
 
 // Jede Änderung hält zuerst fest, wie spät es in der Szene gerade ist, damit die Zeit dabei nicht springt
 async function changeClock(storyPostId: string, change: Change): Promise<SceneClockResult> {
@@ -43,14 +45,11 @@ async function changeClock(storyPostId: string, change: Change): Promise<SceneCl
   if (!state) return { error: FAILED };
   const current = effectiveClock(state.own, state.world);
   const now = Date.now();
-  const time = change.time ?? clockAt(current, state.calendar, now);
+  const minute = change.minute ?? clockAt(current, state.calendar, now).minute;
   return save(supabase, storyPostId, !!state.own, {
     speed: change.speed ?? current?.speed ?? "normal",
     running: change.running ?? current?.running ?? true,
-    year: time.date?.year ?? null,
-    month: time.date?.month ?? null,
-    day: time.date?.day ?? null,
-    minute: time.minute,
+    minute,
     anchor_at: new Date(now).toISOString(),
   });
 }
@@ -64,6 +63,39 @@ export async function setSceneClockSpeed(storyPostId: string, speed: string): Pr
   return found ? changeClock(storyPostId, { speed: found.id }) : { error: "Unbekanntes Tempo." };
 }
 
+// Der Tag steht an der Szene (wie unter „Ändern“), damit Kalender und Zeitleiste denselben zeigen
+async function saveSceneDay(storyPostId: string, date: ClockDate): Promise<string | null> {
+  const supabase = await createClient();
+  const { data: scene } = await supabase
+    .from("story_posts")
+    .select(`location, in_world_time, short_summary, ${SCENE_DAY_COLUMNS}`)
+    .eq("id", storyPostId)
+    .maybeSingle<EventColumns & { location: string | null; in_world_time: string | null; short_summary: string | null }>();
+  if (!scene) return FAILED;
+  const dates = datesFromRow(scene);
+  if (dates.start?.month != null && dates.start.day != null && sortKey(dates.start) === sortKey(date)) return null;
+  const c = columnsFromDates(moveSceneDay(dates, date));
+  const { error } = await supabase.rpc("set_scene_meta", {
+    p_story_post_id: storyPostId,
+    p_location: scene.location ?? "",
+    p_in_world_time: scene.in_world_time ?? "",
+    p_short_summary: scene.short_summary ?? "",
+    p_year: c.event_year,
+    p_month: c.event_month,
+    p_day: c.event_day,
+    p_end_year: c.event_end_year,
+    p_end_month: c.event_end_month,
+    p_end_day: c.event_end_day,
+  });
+  if (error) return error.message === "Keine Berechtigung" ? "Das Datum dürfen nur Mitspielende dieser Welt ändern." : FAILED;
+  revalidatePath(`/story/${storyPostId}`);
+  revalidatePath("/story");
+  revalidatePath("/wiki/zeitleiste");
+  revalidatePath("/wiki/kalender");
+  return null;
+}
+
+// date null: Das Datum der Szene bleibt, wie es ist
 export async function setSceneClockTime(storyPostId: string, date: ClockDate | null, minute: number): Promise<SceneClockResult> {
   if (!Number.isInteger(minute) || minute < 0 || minute >= 1440) return { error: "Bitte eine Uhrzeit angeben." };
   if (date) {
@@ -74,7 +106,11 @@ export async function setSceneClockTime(storyPostId: string, date: ClockDate | n
     if (!Number.isInteger(date.year) || Math.abs(date.year) > 1_000_000 || !month || !Number.isInteger(date.day) || date.day < 1 || date.day > month.days)
       return { error: "Dieses Datum gibt es im Kalender der Welt nicht." };
   }
-  return changeClock(storyPostId, { time: { date, minute } });
+  // Zuerst die Uhr: nur wer sie stellen darf, ändert hier auch den Tag
+  const result = await changeClock(storyPostId, { minute });
+  if ("error" in result || !date) return result;
+  const message = await saveSceneDay(storyPostId, date);
+  return message ? { error: message } : result;
 }
 
 export async function setSceneWeather(storyPostId: string, weather: string | null, temperature: number | null): Promise<SceneClockResult> {

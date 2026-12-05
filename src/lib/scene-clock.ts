@@ -1,16 +1,29 @@
 // Zeit und Wetter einer Szene (Tabelle scene_clocks). Ohne eigene Zeit läuft die Szene mit der Spieluhr der Welt.
+// Den Tag der Szene gibt es nur einmal: an der Szene selbst (story_posts.event_*), dort lesen ihn auch Kalender und
+// Zeitleiste. Die Uhr der Szene zählt nur die Uhrzeit; ihr Datum wechselt nicht von selbst.
 
-import { isStandardCalendar, parseEventDate, type EventDate, type WikiCalendar } from "./wiki-calendar";
+import { isStandardCalendar, parseEventDate, sortKey, type EventDate, type PageDates, type WikiCalendar } from "./wiki-calendar";
 import { parseTemperature, weatherById, type WeatherId } from "./weather";
-import { parseClock, type ClockRow } from "./world-clock";
+import { parseClock, type ClockDate, type ClockRow } from "./world-clock";
 
-export type SceneClockRow = Omit<ClockRow, "open_to_all"> & { weather: string | null; temperature: number | null };
-export const SCENE_CLOCK_COLUMNS = "speed, running, year, month, day, minute, anchor_at, weather, temperature";
+export type SceneClockRow = Pick<ClockRow, "speed" | "running" | "minute" | "anchor_at"> & { weather: string | null; temperature: number | null };
+export const SCENE_CLOCK_COLUMNS = "speed, running, minute, anchor_at, weather, temperature";
+export const SCENE_DAY_COLUMNS = "event_year, event_month, event_day, event_end_year, event_end_month, event_end_day";
 
 // Welche Zeit gilt: die eigene der Szene, sonst die der Welt
 export function effectiveClock(scene: SceneClockRow | null, world: ClockRow | null): ClockRow | null {
   if (!scene || scene.minute === null) return world;
-  return { open_to_all: !!world?.open_to_all, speed: scene.speed, running: scene.running, year: scene.year, month: scene.month, day: scene.day, minute: scene.minute, anchor_at: scene.anchor_at };
+  return { open_to_all: !!world?.open_to_all, speed: scene.speed, running: scene.running, year: null, month: null, day: null, minute: scene.minute, anchor_at: scene.anchor_at };
+}
+
+// Ein Tag mit Monat und Tag (nur dafür gibt es Wochentag und Mond)
+export function fullDay(day: EventDate | null | undefined): ClockDate | null {
+  return day && day.month !== null && day.day !== null ? { year: day.year, month: day.month, day: day.day } : null;
+}
+
+// Wird der Tag einer Szene verlegt, bleibt ein Ende nur stehen, wenn es danach liegt
+export function moveSceneDay(dates: PageDates, start: ClockDate): PageDates {
+  return { start, end: dates.end && sortKey(dates.end) > sortKey(start) ? dates.end : null };
 }
 
 export type SceneTimeInput = {

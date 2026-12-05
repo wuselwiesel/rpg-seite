@@ -10046,6 +10046,7 @@ create trigger world_clocks_guard before update on public.world_clocks for each 
 
 -- Zeit und Wetter je Szene. Wie bei der Spieluhr der Welt ist gespeichert, welche Spielzeit zu welchem echten Zeitpunkt galt.
 -- Ohne eigene Zeit (minute leer) läuft die Szene mit der Spieluhr der Welt.
+-- year/month/day werden nicht mehr benutzt: Der Tag steht nur noch an der Szene (story_posts.event_*).
 -- Sehen darf es, wer die Szene sieht. Ändern dürfen es dieselben, die die Spieluhr der Welt stellen dürfen;
 -- beim Erstellen setzt es außerdem, wer die Szene beginnt.
 create table if not exists public.scene_clocks (
