@@ -1,14 +1,31 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { Star } from "lucide-react";
 import { averageStars, SESSION_TEXT_MAX, type SessionRating } from "@/lib/scene-session";
-import { saveSceneRating } from "../session-actions";
+import { postSceneRatingToRedaktion, saveSceneRating } from "../session-actions";
 import { Stars } from "./scene-sessions";
 
 // Bewertung der ganzen Szene, sobald sie abgeschlossen ist: Mitspielende vergeben einmal Sterne und eine kurze Rückmeldung,
-// alle, die die Szene sehen, sehen Durchschnitt und Rückmeldungen.
-export function SceneRating({ storyPostId, ratings, selfId, canRate }: { storyPostId: string; ratings: SessionRating[]; selfId: string; canRate: boolean }) {
+// alle, die die Szene sehen, sehen Durchschnitt und Rückmeldungen. Mitspielende können das Ergebnis in der Redaktion posten.
+export function SceneRating({
+  storyPostId,
+  ratings,
+  selfId,
+  canRate,
+  privateScene,
+  redaktionPostId,
+}: {
+  storyPostId: string;
+  ratings: SessionRating[];
+  selfId: string;
+  canRate: boolean;
+  // Geheime Szenen lassen sich nicht in der Redaktion posten
+  privateScene: boolean;
+  // Beitrag in der Redaktion: null = noch keiner, undefined = Posten nicht verfügbar
+  redaktionPostId: string | null | undefined;
+}) {
   const mine = ratings.find((r) => r.userId === selfId) ?? null;
   const [stars, setStars] = useState(0);
   const [liked, setLiked] = useState("");
@@ -16,6 +33,12 @@ export function SceneRating({ storyPostId, ratings, selfId, canRate }: { storyPo
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
+  const [posted, setPosted] = useState<string | null>(null);
+  const [posting, startPosting] = useTransition();
+  const [postError, setPostError] = useState<string | null>(null);
+
+  const postId = redaktionPostId ?? posted;
+  const canPost = canRate && !privateScene && ratings.length > 0 && redaktionPostId !== undefined;
   const avg = averageStars(ratings);
   const sorted = [...ratings].sort((a, b) => (a.userId === selfId ? -1 : b.userId === selfId ? 1 : 0));
   if (!canRate && ratings.length === 0) return null;
@@ -105,6 +128,41 @@ export function SceneRating({ storyPostId, ratings, selfId, canRate }: { storyPo
           ))}
         </ul>
       )}
+
+      {postId ? (
+        <p className="border-t border-line pt-3 text-sm text-fg-soft">
+          Die Bewertung steht in der Redaktion.{" "}
+          <Link href={`/redaktion/${postId}`} className="text-accent hover:underline">
+            Zum Beitrag
+          </Link>
+        </p>
+      ) : canPost ? (
+        <div className="flex flex-col gap-2 border-t border-line pt-3">
+          <p className="text-xs text-muted">Gepostet werden Szenentitel und Sterne-Durchschnitt, ohne die Bewertungstexte. Der Beitrag erscheint in deinem Namen.</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={posting}
+              onClick={() =>
+                startPosting(async () => {
+                  setPostError(null);
+                  const res = await postSceneRatingToRedaktion(storyPostId);
+                  if (res.ok) setPosted(res.postId);
+                  else setPostError(res.message);
+                })
+              }
+              className="rounded-md border border-line px-3 py-1.5 text-sm font-medium text-fg transition hover:bg-surface-2 disabled:opacity-50"
+            >
+              {posting ? "Poste..." : "In der Redaktion posten"}
+            </button>
+            {postError && (
+              <p role="status" className="text-xs text-red-600 dark:text-red-400">
+                {postError}
+              </p>
+            )}
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }

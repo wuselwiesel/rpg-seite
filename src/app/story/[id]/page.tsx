@@ -397,6 +397,10 @@ export default async function StoryPostDetailPage({
     for (const p of ratingProfiles ?? []) sceneRatingNames.set(p.id as string, (p.nickname as string | null) || (p.username as string));
   }
   const sceneRatings: SessionRating[] = (sceneRatingRows ?? []).map((r) => ({ userId: r.user_id, accountName: sceneRatingNames.get(r.user_id) ?? null, stars: r.stars, liked: r.liked, disliked: r.disliked }));
+  // Wurde die Bewertung schon in der Redaktion gepostet? Fehlt die Tabelle noch (Migration), gibt es den Knopf nicht
+  const { data: ratingPost, error: ratingPostError } = storyPost.locked
+    ? await supabase.from("scene_rating_posts").select("redaktion_post_id").eq("story_post_id", id).maybeSingle<{ redaktion_post_id: string }>()
+    : { data: null, error: null };
   const isParticipant = ownMasks.length > 0 || [storyPost.character_id, ...participantIds, ...cast.map((c) => c.id)].some((cid) => myCharacterIds.has(cid));
   // Von Hand gewählter Anfang der nächsten Session; gilt nur, solange er nach dem Ende der letzten Session liegt
   const lastSessionEnd = sceneSessions[0]?.endedAt ?? null;
@@ -699,7 +703,14 @@ export default async function StoryPostDetailPage({
       )}
 
       {storyPost.locked && !sceneRatingsError && (
-        <SceneRating storyPostId={storyPost.id} ratings={sceneRatings} selfId={user.id} canRate={isParticipant} />
+        <SceneRating
+          storyPostId={storyPost.id}
+          ratings={sceneRatings}
+          selfId={user.id}
+          canRate={isParticipant}
+          privateScene={storyPost.is_private}
+          redaktionPostId={ratingPostError ? undefined : (ratingPost?.redaktion_post_id ?? null)}
+        />
       )}
 
       {storyPost.locked ? (

@@ -170,6 +170,32 @@ export async function postSessionToRedaktion(sessionId: string, storyPostId: str
   return { ok: true, postId: data };
 }
 
+// „Bewertung der Szene“ von Hand in der Redaktion posten: Titel und Durchschnitt, ohne die Texte; einmal je Szene
+export async function postSceneRatingToRedaktion(storyPostId: string): Promise<{ ok: true; postId: string } | { ok: false; message: string }> {
+  if (!/^[0-9a-f-]{36}$/i.test(storyPostId)) return { ok: false, message: "Szene nicht gefunden." };
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, message: "Nicht angemeldet." };
+  const { data, error } = await supabase.rpc("post_scene_rating", { p_story_post_id: storyPostId });
+  if (error || typeof data !== "string") {
+    const known = [
+      "Geheime Szenen lassen sich nicht in der Redaktion posten",
+      "Die Szene ist noch nicht abgeschlossen",
+      "Die Szene hat noch keine Bewertung",
+      "Die Bewertung wurde schon in der Redaktion gepostet",
+      "Keine Berechtigung",
+      "Szene nicht gefunden",
+    ];
+    const reason = known.find((k) => error?.message?.includes(k));
+    return { ok: false, message: reason ? `${reason}.` : "Die Bewertung konnte nicht gepostet werden." };
+  }
+  revalidatePath(`/story/${storyPostId}`);
+  revalidatePath("/redaktion");
+  return { ok: true, postId: data };
+}
+
 // Titel einer Session setzen oder ändern (von jedem Mitspielenden)
 export async function updateSessionTitle(sessionId: string, title: string): Promise<string | null> {
   if (!/^[0-9a-f-]{36}$/i.test(sessionId)) return "Session nicht gefunden.";
