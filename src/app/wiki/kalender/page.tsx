@@ -82,12 +82,14 @@ export default async function WikiCalendarPage({ searchParams }: PageProps<"/wik
     ...chapters.map((c): Dated<Entry> => ({ kind: "chapter", id: c.id, title: c.title, labels: {}, href: `/story/${c.sceneId}#${chapterAnchor(c.id)}`, dates: datesFromRow(c) })),
   ].filter((e) => e.dates.start);
 
-  // „Heute“ ist der Tag, auf dem die Spieluhr der Welt steht
+  // „Heute“ gibt es nur, wenn jemand die Spieluhr der Welt gestellt hat; sonst wäre es bloß das echte Datum.
+  // Ohne gestellte Uhr öffnet der Kalender beim neuesten Eintrag.
   const standard = isStandardCalendar(calendar);
   const time = clockAt(clock.row, calendar, clock.now);
-  const today = time.date;
+  const today = clock.row?.minute != null && clock.row.anchor_at ? time.date : null;
   const latest = [...dated].sort((a, b) => sortKey(b.dates.start!) - sortKey(a.dates.start!))[0]?.dates.start;
-  const startAt = today ?? latest;
+  // Ganz ohne Einträge zeigt er wenigstens den laufenden Monat statt „Januar 1“ (ohne ihn als heute zu markieren)
+  const startAt = today ?? latest ?? time.date;
 
   const n = calendar.months.length;
   const yearRaw = readInt(first(sp.jahr));

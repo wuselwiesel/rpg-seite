@@ -83,9 +83,8 @@ export function SceneWidget({
   }, [reload]);
 
   const clockRow = effectiveClock(row, world);
-  // Hat die Szene keinen Tag, zeigt das Widget den der Welt
-  const shown: EventDate | null = sceneDay ?? clockAt(world, calendar, now).date;
-  const date = fullDay(shown);
+  // Nur der eingetragene Tag der Szene, nie von selbst der von heute oder der Welt
+  const date = fullDay(sceneDay);
   const time = { minute: clockAt(clockRow, calendar, now).minute, date };
   const running = clockRow?.running ?? true;
   const canSet = isAdmin || !!world?.open_to_all;
@@ -95,9 +94,9 @@ export function SceneWidget({
   const temperature = row?.temperature ?? null;
   const clock = formatClock(time.minute);
   const phase = dayPhase(time.minute).replace(/^(Morgen|Abend)dämmerung$/, "Dämmerung");
-  const dateText = shown ? `${formatDate(calendar, shown)}${sceneDay ? "" : " (heute in der Welt)"}` : "Kein Datum";
-  const month = shown?.month ?? null;
-  const yearText = shown ? `${shown.year}${calendar.era ? ` ${calendar.era}` : ""}` : "";
+  const dateText = sceneDay ? formatDate(calendar, sceneDay) : "Kein Tag eingetragen";
+  const month = sceneDay?.month ?? null;
+  const yearText = sceneDay ? `${sceneDay.year}${calendar.era ? ` ${calendar.era}` : ""}` : "";
   const weatherText = [weather?.name, temperature === null ? null : formatTemperature(temperature)].filter(Boolean).join(", ") || "noch nicht gewählt";
 
   async function apply(action: Promise<SceneClockResult>): Promise<string | null> {
@@ -153,7 +152,7 @@ export function SceneWidget({
         </button>
 
         <Link
-          href={shown && month ? `/wiki/kalender?jahr=${shown.year}&monat=${month}${date ? `&tag=${date.day}` : ""}` : "/wiki/kalender"}
+          href={sceneDay && month ? `/wiki/kalender?jahr=${sceneDay.year}&monat=${month}${date ? `&tag=${date.day}` : ""}` : "/wiki/kalender"}
           aria-label={`${dateText}. Kalender öffnen`}
           className={COLUMN}
         >
@@ -162,11 +161,11 @@ export function SceneWidget({
               <span className="truncate bg-accent px-1 pb-0.5 pt-1 text-xs font-bold leading-none text-surface">
                 {date && standard ? WEEKDAYS_SHORT[weekdayIndex(date.year, date.month, date.day)] : month ? monthName(calendar, month).slice(0, 3) : "–"}
               </span>
-              <span className="flex flex-1 items-center justify-center text-[26px] font-bold leading-none text-fg">{shown?.day ?? "?"}</span>
+              <span className="flex flex-1 items-center justify-center text-[26px] font-bold leading-none text-fg">{sceneDay?.day ?? "?"}</span>
             </span>
           </span>
-          <span className={`${LINE} ${HEADING} truncate`}>{month ? monthName(calendar, month) : shown ? yearText : "Kalender"}</span>
-          <span className={SUB}>{!shown ? "ansehen" : !sceneDay ? "in der Welt" : month ? yearText : " "}</span>
+          <span className={`${LINE} ${HEADING} truncate`}>{month ? monthName(calendar, month) : sceneDay ? yearText : "Kalender"}</span>
+          <span className={SUB}>{!sceneDay ? "ohne Tag" : month ? yearText : " "}</span>
         </Link>
 
         {moon && (

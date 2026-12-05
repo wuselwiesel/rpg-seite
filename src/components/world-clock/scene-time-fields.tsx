@@ -13,15 +13,13 @@ const FIELD = `min-h-11 w-full min-w-0 rounded-2xl border border-line bg-app px-
 const LABEL = "flex min-w-0 flex-col gap-1.5 text-sm";
 const ADD = `flex min-h-10 items-center gap-2 self-start px-1 text-[15px] ${QUIET} ${FOCUS}`;
 
-const pad = (n: number, length = 2) => String(n).padStart(length, "0");
-
-// „Zeit und Wetter“ beim Erstellen einer Szene. Feldnamen siehe readSceneTime; dazu event_title und short_summary.
+// „Zeit und Wetter“ beim Erstellen einer Szene. Der Tag ist immer leer: ohne Eintrag steht die Szene nicht im Kalender.
+// Feldnamen siehe readSceneTime; dazu event_title und short_summary.
 export function SceneTimeFields({ calendar, start, canCreateEvent, eventTitle = "" }: { calendar: WikiCalendar; start: SceneTimeStart; canCreateEvent: boolean; eventTitle?: string }) {
   const [weather, setWeather] = useState(start.weather);
   const [event, setEvent] = useState(false);
   const [summary, setSummary] = useState(false);
   const standard = isStandardCalendar(calendar);
-  const { date } = start;
 
   return (
     <div className={`${bodoni.className} flex flex-col gap-3`}>
@@ -34,17 +32,17 @@ export function SceneTimeFields({ calendar, start, canCreateEvent, eventTitle = 
           {standard ? (
             <label className={`${LABEL} flex-[1_1_10.5rem]`}>
               Tag
-              <input type="date" name="scene_date" defaultValue={date ? `${pad(date.year, 4)}-${pad(date.month)}-${pad(date.day)}` : ""} className={FIELD} />
+              <input type="date" name="scene_date" className={FIELD} />
             </label>
           ) : (
             <div className="grid flex-[1_1_100%] grid-cols-[4.5rem_minmax(0,1fr)_6rem] gap-1.5">
               <label className={LABEL}>
                 Tag
-                <input type="number" name="date_day" min={1} defaultValue={date?.day ?? ""} className={FIELD} />
+                <input type="number" name="date_day" min={1} className={FIELD} />
               </label>
               <label className={LABEL}>
                 Monat
-                <select name="date_month" defaultValue={date?.month ?? ""} className={FIELD}>
+                <select name="date_month" defaultValue="" className={FIELD}>
                   <option value="">–</option>
                   {calendar.months.map((m, i) => (
                     <option key={`${i}-${m.name}`} value={i + 1}>
@@ -55,7 +53,7 @@ export function SceneTimeFields({ calendar, start, canCreateEvent, eventTitle = 
               </label>
               <label className={LABEL}>
                 Jahr
-                <input type="number" name="date_year" defaultValue={date?.year ?? ""} className={FIELD} />
+                <input type="number" name="date_year" className={FIELD} />
               </label>
             </div>
           )}

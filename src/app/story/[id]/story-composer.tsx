@@ -34,7 +34,7 @@ export function StoryComposer({
   calendar,
   locations,
   sceneLocation,
-  timeStart = { date: null, minute: 720, weather: null, temperature: null },
+  timeStart = { minute: 720, weather: null, temperature: null },
   userId,
   accountName = "Erzähler:in",
   worldMembers,

@@ -703,16 +703,16 @@ export default async function HelpPage() {
             <strong>Oben in jeder Szene:</strong> Uhr, Kalenderblatt, Mond und Wetter. Ein Tipp auf die Uhr öffnet die große Uhr, auf das Kalenderblatt den Kalender, auf den Mond den Mondkalender und auf das Wetter die Auswahl mit Gradzahl.
           </li>
           <li>
-            <strong>Beim Beginnen einer Szene:</strong> Unter „Zeit und Wetter“ wählst du Tag, Uhrzeit, Wetter und Grad (vorausgefüllt mit dem Stand der Welt). Mit „+ Ereignis im Kalender“ entsteht dazu ein Ereignis, das auf die Szene verweist. Die Uhr läuft in jeder Szene für sich weiter. Ältere Szenen ohne eigene Zeit laufen mit der Spieluhr der Welt.
+            <strong>Beim Beginnen einer Szene:</strong> Unter „Zeit und Wetter“ wählst du Tag, Uhrzeit, Wetter und Grad. Der Tag ist leer, bis du ihn wählst; nur dann steht die Szene im Kalender. Mit „+ Ereignis im Kalender“ entsteht dazu ein Ereignis, das auf die Szene verweist. Die Uhr läuft in jeder Szene für sich weiter. Ältere Szenen ohne eigene Zeit laufen mit der Spieluhr der Welt.
           </li>
           <li>
-            <strong>Der Tag der Szene:</strong> Es gibt nur einen. Er steht oben in der Szene, im Kalender und auf der Zeitleiste; ändern kannst du ihn unter „Ändern“ oder an der Uhr mit „Zeit stellen“. Er wechselt nicht von selbst, auch wenn die Uhr über Mitternacht läuft. Hat eine Szene keinen Tag, zeigt sie den der Welt (darunter steht „in der Welt“).
+            <strong>Der Tag der Szene:</strong> Es gibt nur einen. Er steht oben in der Szene, im Kalender und auf der Zeitleiste; ändern kannst du ihn unter „Ändern“ oder an der Uhr mit „Zeit stellen“. Er wechselt nicht von selbst, auch wenn die Uhr über Mitternacht läuft. Ohne eingetragenen Tag steht oben „ohne Tag“, und es gibt keinen Mond. Kapitel in einer Szene können eigene Tage bekommen.
           </li>
           <li>
             <strong>Uhr stellen:</strong> Zeit anhalten oder laufen lassen, Tempo wählen (langsam: 1 Spieltag dauert eine Woche; normal: wie im echten Leben; schnell: 1 Spieltag dauert eine Stunde) und mit „Zeit stellen“ Uhrzeit und Datum setzen.
           </li>
           <li>
-            <strong>Kalender</strong> (Welt, „Kalender“): ein Monat mit Wochentagen, unter den Tagen Neumond, Halbmond und Vollmond. Gefüllter Kreis: heute (der Tag, auf dem die Spieluhr der Welt steht); getönter Kreis: an dem Tag ist etwas. Daneben stehen alle Szenen, Kapitel und Ereignisse des Monats; ein Tipp auf einen Tag zeigt nur diesen, mit Mond und „Uhr auf diesen Tag stellen“. Das Plus trägt ein Ereignis ein, ein Tipp auf den Monatsnamen wählt Monat und Jahr. Oben rechts liegt die Spieluhr der Welt. Unter dem Monat steht die Liste aller Einträge des Jahres mit Datum.
+            <strong>Kalender</strong> (Welt, „Kalender“): ein Monat mit Wochentagen, unter den Tagen Neumond, Halbmond und Vollmond. Gefüllter Kreis: heute (der Tag, auf dem die Spieluhr der Welt steht, sobald sie jemand gestellt hat; nie von selbst das echte Datum); getönter Kreis: an dem Tag ist etwas. Daneben stehen alle Szenen, Kapitel und Ereignisse des Monats; ein Tipp auf einen Tag zeigt nur diesen, mit Mond und „Uhr auf diesen Tag stellen“. Das Plus trägt ein Ereignis ein, ein Tipp auf den Monatsnamen wählt Monat und Jahr. Oben rechts liegt die Spieluhr der Welt. Unter dem Monat steht die Liste aller Einträge des Jahres mit Datum.
           </li>
           <li>
             <strong>Mond:</strong> astronomisch berechnet. Bei Welten mit eigenem Kalender gibt es keinen Mond.
