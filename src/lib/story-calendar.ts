@@ -9,11 +9,12 @@ import type { ClockDate } from "./world-clock";
 
 export type ChapterDay = { id: string; title: string; day: EventDate | null };
 
-// Der Tag des neuesten datierten Kapitels, sonst der Tag der Szene. `chapters` in der Reihenfolge der Szene.
+// Der Tag des neuesten Kapitels mit genauem Tag, sonst der Tag der Szene. `chapters` in der Reihenfolge der Szene.
+// Ein Kapitel, bei dem nur Jahr oder Monat steht, verdrängt keinen genauen Tag.
 export function currentSceneDay(sceneDay: EventDate | null, chapters: ChapterDay[]): { day: EventDate | null; chapter: { id: string; title: string } | null } {
   for (let i = chapters.length - 1; i >= 0; i--) {
     const c = chapters[i];
-    if (c.day) return { day: c.day, chapter: { id: c.id, title: c.title } };
+    if (fullDay(c.day)) return { day: c.day, chapter: { id: c.id, title: c.title } };
   }
   return { day: sceneDay, chapter: null };
 }
@@ -82,21 +83,34 @@ export const isBirthdayLabel = (label: string) => label.trim().toLowerCase() ===
 
 export type Birthday = { month: number; day: number };
 
-// Liest „13.9.“, „13.09.2008“, „13. September“ oder „2008-09-13“; das Jahr zählt nicht
+// Liest „13.9.“, „13.09.2008“, „13. September“ oder „2008-09-13“; das Jahr zählt nicht.
+// Monatsnamen eigener Kalender dürfen Leerzeichen, Bindestriche oder Ziffern enthalten („Monat des Raben“).
 export function parseBirthday(cal: WikiCalendar, text: string): Birthday | null {
   const value = text.trim();
   const iso = /^\d{3,}-(\d{1,2})-(\d{1,2})$/.exec(value);
-  const parts = iso ? [iso[2], iso[1]] : /^(\d{1,2})(?:\s*\.\s*|\s+)(\d{1,2}|\p{L}+)\.?(?:\s*-?\d+)?$/u.exec(value)?.slice(1);
+  const parts = iso ? [iso[2], iso[1]] : /^(\d{1,2})(?:\s*\.\s*|\s+)(.+)$/.exec(value)?.slice(1);
   if (!parts) return null;
   const day = Number(parts[0]);
-  let month = Number(parts[1]);
-  if (Number.isNaN(month)) {
-    const name = parts[1].toLowerCase();
-    const hits = cal.months.map((m, i) => ({ name: m.name.toLowerCase(), month: i + 1 })).filter((m) => m.name === name || (name.length >= 3 && m.name.startsWith(name)));
-    month = (hits.find((m) => m.name === name) ?? (hits.length === 1 ? hits[0] : null))?.month ?? 0;
-  }
+  const month = monthNumber(cal, parts[1]);
   const length = cal.months[month - 1]?.days;
   return length && day >= 1 && day <= length ? { month, day } : null;
+}
+
+// Monat aus „9“, „9. 2008“, „September 2008“ oder „Sept.“; 0 = keiner
+function monthNumber(cal: WikiCalendar, rest: string): number {
+  const number = /^(\d{1,2})\.?(?:\s*-?\d+)?$/.exec(rest);
+  if (number) return Number(number[1]);
+  const text = rest.toLowerCase();
+  // Zuerst der ganze Name (längster zuerst), danach höchstens eine Jahreszahl
+  const full = cal.months
+    .map((m, i) => ({ name: m.name.toLowerCase(), month: i + 1 }))
+    .sort((a, b) => b.name.length - a.name.length)
+    .find((m) => text.startsWith(m.name) && /^\.?(?:\s+-?\d+)?$/.test(text.slice(m.name.length)));
+  if (full) return full.month;
+  const short = /^(\p{L}{3,})\.?(?:\s+-?\d+)?$/u.exec(text)?.[1];
+  if (!short) return 0;
+  const hits = cal.months.flatMap((m, i) => (m.name.toLowerCase().startsWith(short) ? [i + 1] : []));
+  return hits.length === 1 ? hits[0] : 0;
 }
 
 export const formatBirthday = (cal: WikiCalendar, b: Birthday) => `${b.day}. ${monthName(cal, b.month)}`;

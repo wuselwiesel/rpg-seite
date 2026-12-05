@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { anchorBeforeChapter, anchorBeforeScene, chaptersWritten, currentSceneDay, latestAnchor, parseBirthday, sceneHints } from "./story-calendar";
+import { anchorBeforeChapter, anchorBeforeScene, chaptersWritten, currentSceneDay, formatBirthday, latestAnchor, parseBirthday, sceneHints } from "./story-calendar";
 import { DEFAULT_CALENDAR } from "./wiki-calendar";
 
 const cal = DEFAULT_CALENDAR;
@@ -16,6 +16,8 @@ describe("currentSceneDay", () => {
     expect(currentSceneDay(day(9, 12), chapters)).toEqual({ day: day(9, 15), chapter: { id: "b", title: "B" } });
     expect(currentSceneDay(day(9, 12), [chapters[2]])).toEqual({ day: day(9, 12), chapter: null });
     expect(currentSceneDay(null, [])).toEqual({ day: null, chapter: null });
+    // nur ein Jahr verdrängt den genauen Tag nicht
+    expect(currentSceneDay(day(9, 12), [{ id: "j", title: "J", day: { year: 2027, month: null, day: null } }])).toEqual({ day: day(9, 12), chapter: null });
   });
 });
 
@@ -55,6 +57,16 @@ describe("parseBirthday", () => {
       expect(parseBirthday(cal, text), text).toEqual({ month: 9, day: 13 });
     }
     expect(parseBirthday(own, "4. Saatmond")).toEqual({ month: 2, day: 4 });
+  });
+  it("liest jeden Namen wieder, den es selbst schreibt", () => {
+    const odd = { era: "", months: ["Frostmond", "Monat des Raben", "Mond-der-Ernte", "Zeit 2", "Hoch", "Hochsommer", "Yule’s Nacht"].map((name) => ({ name, days: 30 })) };
+    for (const calendar of [cal, odd]) {
+      calendar.months.forEach((_, i) => {
+        const birthday = { month: i + 1, day: 7 };
+        expect(parseBirthday(calendar, formatBirthday(calendar, birthday)), formatBirthday(calendar, birthday)).toEqual(birthday);
+      });
+    }
+    expect(parseBirthday(odd, "7. Zeit 2 1432")).toEqual({ month: 4, day: 7 });
   });
   it("lehnt ab, was kein Tag ist", () => {
     for (const text of ["", "September", "18", "32.1.", "13.13.", "30. Februar", "13. Se", "im Herbst"]) expect(parseBirthday(cal, text), text).toBeNull();

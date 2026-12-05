@@ -253,6 +253,7 @@ export default async function WikiCalendarPage({ searchParams }: PageProps<"/wik
                   ))}
                 </select>
                 <input type="number" name="jahr" aria-label="Jahr" defaultValue={year} className={`${field} w-24`} />
+                {chosen && <input type="hidden" name="charakter" value={chosen.id} />}
                 <button type="submit" className={`${QUIET_LINK} ${FOCUS}`}>
                   Anzeigen
                 </button>
