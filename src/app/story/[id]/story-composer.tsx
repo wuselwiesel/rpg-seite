@@ -360,6 +360,7 @@ export function StoryComposer({
         <ChapterForm
           calendar={calendar}
           heading="Neues Kapitel in dieser Szene"
+          anchor={timeStart.anchor}
           submitLabel="Kapitel beginnen"
           onCancel={() => setChapterStep("closed")}
           onSubmit={async (formData) => {

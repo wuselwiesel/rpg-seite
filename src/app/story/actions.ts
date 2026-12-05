@@ -992,6 +992,56 @@ export async function updateStoryMeta(
   return null;
 }
 
+// „Noch ohne Tag“ im Kalender: nur den Tag setzen, alles andere an Szene oder Kapitel bleibt. chapterId null = die Szene.
+export async function setDayFromCalendar(storyPostId: string, chapterId: string | null, formData: FormData): Promise<string | null> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return "Nicht angemeldet.";
+  const { data: post } = await supabase
+    .from("story_posts")
+    .select("world_id, location, in_world_time, short_summary")
+    .eq("id", storyPostId)
+    .maybeSingle();
+  if (!post) return "Szene nicht gefunden.";
+  const sceneDates = await readSceneDates(formData, post.world_id);
+  if (sceneDates.error !== null) return sceneDates.error;
+  const c = sceneDates.columns;
+  if (c.event_year == null) return "Bitte einen Tag wählen.";
+
+  if (chapterId) {
+    const { error, count } = await supabase
+      .from("story_entries")
+      .update({ event_year: c.event_year, event_month: c.event_month, event_day: c.event_day }, { count: "exact" })
+      .eq("id", chapterId)
+      .eq("story_post_id", storyPostId)
+      .eq("kind", "chapter");
+    if (error) return error.message;
+    if (!count) return "Keine Berechtigung dafür.";
+  } else {
+    const { error } = await supabase.rpc("set_scene_meta", {
+      p_story_post_id: storyPostId,
+      p_location: post.location ?? "",
+      p_in_world_time: post.in_world_time ?? "",
+      p_short_summary: post.short_summary ?? "",
+      p_year: c.event_year,
+      p_month: c.event_month,
+      p_day: c.event_day,
+      p_end_year: null,
+      p_end_month: null,
+      p_end_day: null,
+    });
+    if (error) return error.message === "Keine Berechtigung" ? "Das dürfen nur Mitspielende dieser Welt." : "Das konnte nicht gespeichert werden.";
+  }
+
+  revalidatePath(`/story/${storyPostId}`);
+  revalidatePath("/story");
+  revalidatePath("/wiki/zeitleiste");
+  revalidatePath("/wiki/kalender");
+  return null;
+}
+
 // Titel, Text und Erzähler-Modus der eigenen Szene ändern (RLS: nur Autor:in bzw. Welt-Besitzer:in).
 export async function updateStoryPost(
   storyPostId: string,

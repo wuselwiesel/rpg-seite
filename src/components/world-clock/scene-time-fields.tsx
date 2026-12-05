@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Plus, X } from "lucide-react";
+import { DayAnchorHint } from "@/components/day-anchor";
 import type { SceneTimeStart } from "@/lib/scene-clock-data";
 import { WEATHER } from "@/lib/weather";
 import { isStandardCalendar, type WikiCalendar } from "@/lib/wiki-calendar";
@@ -20,6 +21,8 @@ export function SceneTimeFields({ calendar, start, canCreateEvent, eventTitle = 
   const [event, setEvent] = useState(false);
   const [summary, setSummary] = useState(false);
   const standard = isStandardCalendar(calendar);
+  const [date, setDate] = useState({ year: "", month: "", day: "" });
+  const [iso, setIso] = useState("");
 
   return (
     <div className={`${bodoni.className} flex flex-col gap-3`}>
@@ -32,17 +35,17 @@ export function SceneTimeFields({ calendar, start, canCreateEvent, eventTitle = 
           {standard ? (
             <label className={`${LABEL} flex-[1_1_10.5rem]`}>
               Tag
-              <input type="date" name="scene_date" className={FIELD} />
+              <input type="date" name="scene_date" value={iso} onChange={(e) => setIso(e.target.value)} className={FIELD} />
             </label>
           ) : (
             <div className="grid flex-[1_1_100%] grid-cols-[4.5rem_minmax(0,1fr)_6rem] gap-1.5">
               <label className={LABEL}>
                 Tag
-                <input type="number" name="date_day" min={1} className={FIELD} />
+                <input type="number" name="date_day" min={1} value={date.day} onChange={(e) => setDate({ ...date, day: e.target.value })} className={FIELD} />
               </label>
               <label className={LABEL}>
                 Monat
-                <select name="date_month" defaultValue="" className={FIELD}>
+                <select name="date_month" value={date.month} onChange={(e) => setDate({ ...date, month: e.target.value })} className={FIELD}>
                   <option value="">–</option>
                   {calendar.months.map((m, i) => (
                     <option key={`${i}-${m.name}`} value={i + 1}>
@@ -53,7 +56,7 @@ export function SceneTimeFields({ calendar, start, canCreateEvent, eventTitle = 
               </label>
               <label className={LABEL}>
                 Jahr
-                <input type="number" name="date_year" className={FIELD} />
+                <input type="number" name="date_year" value={date.year} onChange={(e) => setDate({ ...date, year: e.target.value })} className={FIELD} />
               </label>
             </div>
           )}
@@ -66,6 +69,16 @@ export function SceneTimeFields({ calendar, start, canCreateEvent, eventTitle = 
             <input type="text" name="scene_temperature" defaultValue={start.temperature ?? ""} className={FIELD} />
           </label>
         </div>
+        {start.anchor && (
+          <DayAnchorHint
+            calendar={calendar}
+            anchor={start.anchor}
+            onPick={(d) => {
+              setIso(`${String(d.year).padStart(4, "0")}-${String(d.month).padStart(2, "0")}-${String(d.day).padStart(2, "0")}`);
+              setDate({ year: String(d.year), month: String(d.month), day: String(d.day) });
+            }}
+          />
+        )}
         <div className="flex flex-col gap-1.5 text-sm">
           Wetter
           <input type="hidden" name="scene_weather" value={weather ?? ""} />

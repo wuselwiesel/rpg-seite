@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { daysInMonth, dateLabelSuggestions, monthName, type EventDate, type PageDates, type WikiCalendar } from "@/lib/wiki-calendar";
+import type { DayAnchor } from "@/lib/story-calendar";
+import { DayAnchorHint } from "./day-anchor";
 
 const input = "rounded-lg border border-line bg-app px-3 py-2 text-fg outline-none focus:border-accent";
 
@@ -90,6 +92,7 @@ export function EventDateFields({
   initial,
   label,
   textLabel,
+  anchor,
 }: {
   prefix: string;
   calendar: WikiCalendar;
@@ -97,6 +100,8 @@ export function EventDateFields({
   label: string;
   // Freie Bezeichnung zum Datum („Geboren“), mit Vorschlägen; ohne Angabe gibt es kein Feld dafür.
   textLabel?: { name: string; value: string | null; suggestions: string[] };
+  // Wann das davor spielte (mit „Gleicher Tag“ und „Nächster Tag“)
+  anchor?: DayAnchor | null;
 }) {
   const [year, setYear] = useState(initial?.year != null ? String(initial.year) : "");
   const [month, setMonth] = useState(initial?.month ? String(initial.month) : "");
@@ -153,6 +158,20 @@ export function EventDateFields({
           className={`${input} disabled:opacity-60`}
         />
       </label>
+      {anchor && (
+        <div className="sm:col-span-3">
+          <DayAnchorHint
+            calendar={calendar}
+            anchor={anchor}
+            onPick={(d) => {
+              setYear(String(d.year));
+              setMonth(String(d.month));
+              setDay(String(d.day));
+              setOpen(false);
+            }}
+          />
+        </div>
+      )}
       <div className="sm:col-span-3">
         <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex items-center gap-1.5 text-sm text-accent hover:underline">
           <CalendarDays className="h-4 w-4" strokeWidth={2} />
@@ -183,18 +202,20 @@ export function EventDateRange({
   dates,
   labels,
   type,
+  anchor,
 }: {
   calendar: WikiCalendar;
   dates: PageDates;
   // Mit Angabe erscheinen Felder für die Bezeichnungen (date_label, date_end_label); Vorschläge richten sich nach der Art der Seite.
   labels?: { start: string | null; end: string | null };
   type?: string | null;
+  anchor?: DayAnchor | null;
 }) {
   const sug = dateLabelSuggestions(type);
   const [showEnd, setShowEnd] = useState(Boolean(dates.end));
   return (
     <>
-      <EventDateFields prefix="date" calendar={calendar} initial={dates.start} label="Zeitpunkt oder Anfang" textLabel={labels ? { name: "date_label", value: labels.start, suggestions: sug.start } : undefined} />
+      <EventDateFields prefix="date" calendar={calendar} initial={dates.start} label="Zeitpunkt oder Anfang" anchor={anchor} textLabel={labels ? { name: "date_label", value: labels.start, suggestions: sug.start } : undefined} />
       {showEnd ? (
         <>
           <EventDateFields prefix="date_end" calendar={calendar} initial={dates.end} label="Ende des Zeitraums" textLabel={labels ? { name: "date_end_label", value: labels.end, suggestions: sug.end } : undefined} />

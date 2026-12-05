@@ -12,12 +12,17 @@ import { relativeDay, WEEKDAYS_LONG, WEEKDAYS_SHORT, weekdayIndex } from "@/lib/
 import { mainPhases, moonOn, moonPath } from "@/lib/moon";
 import { clockAt, CLOCK_COLUMNS, type ClockRow } from "@/lib/world-clock";
 import { chapterAnchor } from "@/lib/chapters";
+import { anchorBeforeChapter, anchorBeforeScene, formatBirthday } from "@/lib/story-calendar";
+import { latestOfScenes, loadBirthdays, loadDatedScenes, loadInvolvement } from "@/lib/story-calendar-data";
+import { BirthdayForm } from "@/components/birthday-form";
 import { PdfButton } from "@/components/pdf-button";
 import { WorldClockButton } from "@/components/world-clock/world-clock-button";
 import { bodoni, FOCUS, HEADING, ICON_BUTTON, QUIET, QUIET_LINK, TINT, SHEET, SHEET_SHADOW, SOLID } from "@/components/world-clock/style";
 import { WikiCrumbs } from "../wiki-crumbs";
 import { CalendarEventAdd } from "./event-add";
 import { MoonButton, SetClockDay } from "./day-actions";
+import { CharacterFilter } from "./character-filter";
+import { UndatedList, type UndatedItem } from "./undated-list";
 
 export const metadata = { title: "Kalender" };
 
@@ -31,9 +36,9 @@ type SceneRow = {
   event_end_month: number | null;
   event_end_day: number | null;
 };
-type Entry = { kind: "wiki" | "scene" | "chapter"; id: string; title: string; labels: { start?: string | null; end?: string | null }; href?: string };
+type Entry = { kind: "wiki" | "scene" | "chapter" | "birthday"; id: string; title: string; labels: { start?: string | null; end?: string | null }; href?: string };
 const hrefOf = (e: Entry) => e.href ?? (e.kind === "scene" ? `/story/${e.id}` : `/wiki/${e.id}`);
-const KIND = { wiki: "Ereignis", scene: "Szene", chapter: "Kapitel" } as const;
+const KIND = { wiki: "Ereignis", scene: "Szene", chapter: "Kapitel", birthday: "Geburtstag" } as const;
 
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 const readInt = (v: string) => {
@@ -58,7 +63,7 @@ export default async function WikiCalendarPage({ searchParams }: PageProps<"/wik
   const world = await getActiveWorld(user.id);
   if (!world) redirect("/worlds");
 
-  const [rows, calendar, types, { data: sceneRows }, chapters, rights, clock] = await Promise.all([
+  const [rows, calendar, types, { data: sceneRows }, chapters, rights, clock, scenes, { data: characterRows }] = await Promise.all([
     getWikiPageRows(world.id),
     getWikiCalendar(world.id),
     getWikiTypes(world.id),
@@ -73,13 +78,33 @@ export default async function WikiCalendarPage({ searchParams }: PageProps<"/wik
     getDatedChapters(supabase, world.id),
     getWorldRights(world.id, user.id),
     loadClock(world.id),
+    loadDatedScenes(world.id),
+    supabase
+      .from("characters")
+      .select("id, name, owner_id, is_npc, vacant")
+      .eq("world_id", world.id)
+      .is("deleted_at", null)
+      .order("name")
+      .limit(1000)
+      .returns<{ id: string; name: string; owner_id: string | null; is_npc: boolean; vacant: boolean }[]>(),
   ]);
+  const characters = characterRows ?? [];
+  const birthdays = await loadBirthdays(supabase, world.id, calendar);
+
+  // „Nur mit diesem Charakter“: Szenen, Kapitel, daraus gemachte Ereignisse und der eigene Geburtstag
+  const chosen = characters.find((c) => c.id === first(sp.charakter)) ?? null;
+  const involved = chosen ? await loadInvolvement(supabase, world.id, chosen.id) : null;
+  const shows = {
+    scene: (id: string) => !involved || involved.scenes.has(id),
+    chapter: (id: string) => !involved || involved.chapters.has(id),
+    wiki: (sourceId: string | null) => !involved || (!!sourceId && involved.scenes.has(sourceId)),
+  };
 
   // Ereignisse aus dem Wiki, Szenen und Kapitel stehen zusammen
   const dated: Dated<Entry>[] = [
-    ...rows.map((r): Dated<Entry> => ({ kind: "wiki", id: r.id, title: r.title, labels: { start: r.event_label, end: r.event_end_label }, href: r.source_story_id ? (r.source_entry_id ? `/story/${r.source_story_id}#beitrag-${r.source_entry_id}` : `/story/${r.source_story_id}`) : undefined, dates: datesFromRow(r) })),
-    ...(sceneRows ?? []).map((r): Dated<Entry> => ({ kind: "scene", id: r.id, title: r.title, labels: {}, dates: datesFromRow(r) })),
-    ...chapters.map((c): Dated<Entry> => ({ kind: "chapter", id: c.id, title: c.title, labels: {}, href: `/story/${c.sceneId}#${chapterAnchor(c.id)}`, dates: datesFromRow(c) })),
+    ...rows.filter((r) => shows.wiki(r.source_story_id ?? null)).map((r): Dated<Entry> => ({ kind: "wiki", id: r.id, title: r.title, labels: { start: r.event_label, end: r.event_end_label }, href: r.source_story_id ? (r.source_entry_id ? `/story/${r.source_story_id}#beitrag-${r.source_entry_id}` : `/story/${r.source_story_id}`) : undefined, dates: datesFromRow(r) })),
+    ...(sceneRows ?? []).filter((r) => shows.scene(r.id)).map((r): Dated<Entry> => ({ kind: "scene", id: r.id, title: r.title, labels: {}, dates: datesFromRow(r) })),
+    ...chapters.filter((c) => shows.chapter(c.id)).map((c): Dated<Entry> => ({ kind: "chapter", id: c.id, title: c.title, labels: {}, href: `/story/${c.sceneId}#${chapterAnchor(c.id)}`, dates: datesFromRow(c) })),
   ].filter((e) => e.dates.start);
 
   // „Heute“ gibt es nur, wenn jemand die Spieluhr der Welt gestellt hat; sonst wäre es bloß das echte Datum.
@@ -102,18 +127,23 @@ export default async function WikiCalendarPage({ searchParams }: PageProps<"/wik
 
   const prev = month === 1 ? { jahr: year - 1, monat: n } : { jahr: year, monat: month - 1 };
   const next = month === n ? { jahr: year + 1, monat: 1 } : { jahr: year, monat: month + 1 };
-  const href = (t: { jahr: number; monat: number; tag?: number | null }) => `/wiki/kalender?jahr=${t.jahr}&monat=${t.monat}${t.tag ? `&tag=${t.tag}` : ""}`;
+  const href = (t: { jahr: number; monat: number; tag?: number | null }) => `/wiki/kalender?jahr=${t.jahr}&monat=${t.monat}${t.tag ? `&tag=${t.tag}` : ""}${chosen ? `&charakter=${chosen.id}` : ""}`;
   const here = href({ jahr: year, monat: month, tag: day });
+  // Geburtstage kommen jedes Jahr wieder: im gezeigten Jahr stehen sie neben allem anderen
+  const shownBirthdays = birthdays
+    .filter((b) => !chosen || b.characterId === chosen.id)
+    .map((b): Dated<Entry> => ({ kind: "birthday", id: b.characterId, title: `${b.name} hat Geburtstag`, labels: {}, href: `/characters/${b.characterId}/chabo`, dates: { start: { year, month: b.month, day: b.day }, end: null } }));
+  const all = [...dated, ...shownBirthdays];
   const era = calendar.era ? ` ${calendar.era}` : "";
   const name = monthName(calendar, month);
   const away = today && (today.year !== year || today.month !== month);
 
-  const { byDay, general } = placeInMonth(dated, year, month, days);
+  const { byDay, general } = placeInMonth(all, year, month, days);
   const moons = new Map(standard ? mainPhases(year, month).map((p) => [p.day, p.phase]) : []);
   const lead = standard ? weekdayIndex(year, month, 1) : 0;
 
   // Rechts: der gewählte Tag, sonst alles im Monat
-  const list = day ? (byDay.get(day) ?? []) : eventsInMonth(dated, year, month).filter((e) => !general.includes(e));
+  const list = day ? (byDay.get(day) ?? []) : eventsInMonth(all, year, month).filter((e) => !general.includes(e));
   const meta = (e: Dated<Entry>) => {
     const start = e.dates.start!;
     const when = e.dates.end ? formatLabeled(calendar, e.dates, e.labels) : today && start.month && start.day ? relativeDay(calendar, today, { year: start.year, month: start.month, day: start.day }) : null;
@@ -125,7 +155,7 @@ export default async function WikiCalendarPage({ searchParams }: PageProps<"/wik
   const listTitle = day ? `${standard ? `${WEEKDAYS_LONG[weekdayIndex(year, month, day)]}, ` : ""}${day}. ${name}` : `Im ${name}`;
 
   // Unten: alles aus dem gezeigten Jahr auf einen Blick, und wohin es sonst noch Einträge gibt
-  const yearEntries = dated.filter((e) => e.dates.start!.year === year).sort((a, b) => sortKey(a.dates.start!) - sortKey(b.dates.start!) || a.title.localeCompare(b.title, "de"));
+  const yearEntries = all.filter((e) => e.dates.start!.year === year).sort((a, b) => sortKey(a.dates.start!) - sortKey(b.dates.start!) || a.title.localeCompare(b.title, "de"));
   const otherYears = [...new Set(dated.map((e) => e.dates.start!.year))].filter((y) => y !== year).sort((a, b) => a - b);
   const firstMonthOf = (y: number) => Math.min(n, Math.max(1, Math.min(...dated.filter((e) => e.dates.start!.year === y).map((e) => e.dates.start!.month ?? 1))));
   const shortDate = (e: Dated<Entry>) => {
@@ -134,6 +164,39 @@ export default async function WikiCalendarPage({ searchParams }: PageProps<"/wik
     if (start.month === null) return "ohne Monat";
     return `${start.day === null ? "" : `${start.day}. `}${monthName(calendar, start.month)}`;
   };
+
+  const fullMoon = [...moons].find(([, phase]) => phase === 2)?.[0] ?? null;
+
+  // „Noch ohne Tag“: in der Reihenfolge der Geschichte; vorgeschlagen wird, was davor spielte
+  const mine = new Set(characters.filter((c) => c.owner_id === user.id).map((c) => c.id));
+  const latestScene = latestOfScenes(scenes);
+  const undated: UndatedItem[] = scenes.flatMap((s) => {
+    const own: UndatedItem[] =
+      !s.day && shows.scene(s.id)
+        ? [{ key: s.id, sceneId: s.id, chapterId: null, title: s.title, sub: "Szene", href: `/story/${s.id}`, anchor: anchorBeforeScene(scenes, s.id) ?? latestScene, canSet: mine.size > 0 || rights.isAdmin }]
+        : [];
+    const marks = s.chapters
+      .filter((c) => !c.day && shows.chapter(c.id))
+      .map((c) => ({
+        key: c.id,
+        sceneId: s.id,
+        chapterId: c.id,
+        title: c.title,
+        sub: `Kapitel in „${s.title}“`,
+        href: `/story/${s.id}#${chapterAnchor(c.id)}`,
+        anchor: anchorBeforeChapter(scenes, s.id, c.id) ?? latestScene,
+        canSet: mine.has(c.authorId ?? "") || mine.has(s.authorId ?? "") || world.created_by === user.id,
+      }));
+    return [...own, ...marks];
+  });
+
+  // Geburtstag eintragen: eigene Charaktere, als Admin auch NPCs und freie
+  const birthdayChoices = characters
+    .filter((c) => (chosen ? c.id === chosen.id : true) && (c.owner_id === user.id || (rights.isAdmin && (c.is_npc || c.vacant))))
+    .map((c) => {
+      const birthday = birthdays.find((b) => b.characterId === c.id);
+      return { id: c.id, name: birthday ? `${c.name} (${formatBirthday(calendar, birthday)})` : c.name, birthday: birthday ? { month: birthday.month, day: birthday.day } : null };
+    });
 
   // „+“: ?neu=<Tag> öffnet das Formular mit diesem Tag (0 = nur Monat)
   const neu = readInt(first(sp.neu));
@@ -155,6 +218,8 @@ export default async function WikiCalendarPage({ searchParams }: PageProps<"/wik
           </h1>
           <WorldClockButton worldId={world.id} initial={clock.row} calendar={calendar} isAdmin={rights.isAdmin} serverNow={clock.now} />
         </div>
+        <CharacterFilter characters={characters.map((c) => ({ id: c.id, name: c.name }))} selected={chosen?.id ?? ""} year={year} month={month} />
+        {chosen && <p className="hidden text-muted print:block">Nur mit {chosen.name}</p>}
       </header>
 
       {adding && (
@@ -226,7 +291,7 @@ export default async function WikiCalendarPage({ searchParams }: PageProps<"/wik
                 <li key={d} className="w-full max-w-12">
                   <Link href={href({ jahr: year, monat: month, tag: selected ? null : d })} scroll={false} aria-label={label} aria-current={selected ? "true" : undefined} className={`flex flex-col items-center gap-[3px] rounded-2xl ${FOCUS}`}>
                     <span
-                      className={`flex h-10 w-10 items-center justify-center rounded-full border-[2.5px] text-[17px] font-bold ${selected ? "border-fg" : "border-transparent"} ${isToday ? SOLID : busy ? TINT : ""}`}
+                      className={`flex h-10 w-10 items-center justify-center rounded-full border-[2.5px] text-[17px] font-bold ${selected ? "border-fg" : d === fullMoon ? "border-dashed border-accent" : "border-transparent"} ${isToday ? SOLID : busy ? TINT : ""}`}
                     >
                       {d}
                     </span>
@@ -243,6 +308,13 @@ export default async function WikiCalendarPage({ searchParams }: PageProps<"/wik
               );
             })}
           </ol>
+          {fullMoon !== null && (
+            <p className="pt-2 text-center text-sm">
+              <Link href={href({ jahr: year, monat: month, tag: fullMoon })} scroll={false} className={`hover:underline ${FOCUS}`}>
+                Vollmond am {fullMoon}. {name}
+              </Link>
+            </p>
+          )}
         </section>
 
         <section aria-label={listTitle} className="flex min-w-0 flex-[1_1_20rem] flex-col gap-2.5">
@@ -305,6 +377,15 @@ export default async function WikiCalendarPage({ searchParams }: PageProps<"/wik
         </section>
       </div>
 
+      {undated.length > 0 && (
+        <details open className={`${bodoni.className} text-fg-soft print:hidden`}>
+          <summary className={`cursor-pointer text-xl font-bold ${HEADING} ${FOCUS}`}>Noch ohne Tag ({undated.length})</summary>
+          <div className="pt-2.5">
+            <UndatedList calendar={calendar} items={undated} year={year} />
+          </div>
+        </details>
+      )}
+
       <section aria-label={`Alle Einträge ${year}`} className={`${bodoni.className} flex flex-col gap-2.5 text-fg-soft`}>
         <h2 className={`text-xl font-bold ${HEADING}`}>
           Alle Einträge {year}
@@ -317,7 +398,7 @@ export default async function WikiCalendarPage({ searchParams }: PageProps<"/wik
             {yearEntries.map((e) => (
               <li key={`${e.kind}-${e.id}`} className="break-inside-avoid">
                 <Link href={hrefOf(e)} className={`flex items-baseline gap-3 px-4 py-2.5 transition hover:bg-surface-2/60 ${FOCUS}`}>
-                  <span className="w-24 shrink-0 text-sm font-bold text-accent">{shortDate(e)}</span>
+                  <span className="w-28 shrink-0 text-sm font-bold text-accent">{shortDate(e)}</span>
                   <span className="min-w-0 flex-1">
                     <span className={`block text-base font-bold leading-snug ${HEADING}`}>{e.title}</span>
                     <span className="block text-[13px]">{e.labels.start || KIND[e.kind]}</span>
@@ -338,6 +419,18 @@ export default async function WikiCalendarPage({ searchParams }: PageProps<"/wik
           </p>
         )}
       </section>
+
+      {birthdayChoices.length > 0 && (
+        <details className={`${bodoni.className} text-fg-soft print:hidden`}>
+          <summary className={`${QUIET_LINK} ${FOCUS} flex w-fit cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden`}>
+            <Plus className="h-4 w-4" strokeWidth={2} />
+            Geburtstag eintragen
+          </summary>
+          <div className="max-w-md pt-2">
+            <BirthdayForm key={chosen?.id ?? "alle"} calendar={calendar} characters={birthdayChoices} />
+          </div>
+        </details>
+      )}
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 print:hidden">
         <PdfButton />

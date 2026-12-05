@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Clock, FolderTree, ImagePlus, MapPin, Pencil, X } from "lucide-react";
 import { EventDateRange } from "@/components/event-date-fields";
 import { formatRange, type PageDates, type WikiCalendar } from "@/lib/wiki-calendar";
+import type { DayAnchor } from "@/lib/story-calendar";
 import { updateSceneAmbience, updateStoryMeta } from "../actions";
 import { setSceneFolder } from "../folder-actions";
 import { flattenFolders } from "@/lib/folder-tree";
@@ -31,6 +32,7 @@ export function SceneMeta({
   selfId = "",
   selfName = "",
   sharePublicly = false,
+  anchor = null,
 }: {
   storyPostId: string;
   worldId?: string;
@@ -53,6 +55,8 @@ export function SceneMeta({
   selfName?: string;
   // Titel, den man hört, darf in der Mitgliederliste stehen (nicht bei geheimen Szenen)
   sharePublicly?: boolean;
+  // Wann das davor spielte (zum Wählen des Datums)
+  anchor?: DayAnchor | null;
 }) {
   const [editing, setEditing] = useState(false);
   const [loc, setLoc] = useState(location ?? "");
@@ -130,7 +134,7 @@ export function SceneMeta({
           </label>
         )}
         <div className="flex flex-col gap-3">
-          <EventDateRange calendar={calendar} dates={dates} />
+          <EventDateRange calendar={calendar} dates={dates} anchor={anchor} />
         </div>
         <textarea
           name="short_summary"

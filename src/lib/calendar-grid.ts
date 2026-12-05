@@ -24,9 +24,14 @@ function dayNumber(cal: WikiCalendar, d: Day): number {
   return d.year * lengths.reduce((a, b) => a + b, 0) + lengths.slice(0, d.month - 1).reduce((a, b) => a + b, 0) + d.day;
 }
 
+// Wie viele Tage von `from` bis `to` (negativ: `to` liegt davor)
+export function dayDiff(cal: WikiCalendar, from: Day, to: Day): number {
+  return dayNumber(cal, to) - dayNumber(cal, from);
+}
+
 // „heute“, „in 4 Tagen“, „vor 2 Tagen“
 export function relativeDay(cal: WikiCalendar, today: Day, day: Day): string {
-  const diff = dayNumber(cal, day) - dayNumber(cal, today);
+  const diff = dayDiff(cal, today, day);
   if (diff === 0) return "heute";
   if (diff === 1) return "morgen";
   if (diff === -1) return "gestern";

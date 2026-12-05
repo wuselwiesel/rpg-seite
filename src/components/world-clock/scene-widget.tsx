@@ -2,10 +2,13 @@
 
 import { useCallback, useEffect, useState, useTransition } from "react";
 import Link from "next/link";
+import { Cake, CalendarDays, Moon } from "lucide-react";
 import { setSceneClockRunning, setSceneClockSpeed, setSceneClockTime, setSceneWeather, type SceneClockResult } from "@/app/story/scene-clock-actions";
 import { createClient } from "@/lib/supabase/client";
 import { WEEKDAYS_SHORT, weekdayIndex } from "@/lib/calendar-grid";
 import { moonOn } from "@/lib/moon";
+import { chapterAnchor } from "@/lib/chapters";
+import { currentSceneDay, sceneHints, type ChapterDay, type CharacterBirthday, type PlannedEvent } from "@/lib/story-calendar";
 import { effectiveClock, fullDay, SCENE_CLOCK_COLUMNS, SCENE_DAY_COLUMNS, type SceneClockRow } from "@/lib/scene-clock";
 import { formatTemperature, parseTemperature, WEATHER, weatherById } from "@/lib/weather";
 import { datesFromRow, formatDate, isStandardCalendar, monthName, type EventColumns, type EventDate, type WikiCalendar } from "@/lib/wiki-calendar";
@@ -19,6 +22,7 @@ const COLUMN = `flex min-w-0 flex-col items-center gap-1 rounded-[20px] px-0.5 p
 const PICTURE = "flex h-[66px] items-center justify-center text-accent";
 const LINE = "max-w-full text-[15px] font-bold leading-tight sm:text-base";
 const SUB = "max-w-full text-xs leading-tight sm:text-[13px]";
+const HINT_ICON = { moon: Moon, event: CalendarDays, birthday: Cake } as const;
 
 // Oben in der Szene: Uhr, Kalenderblatt, Mond und Wetter dieser Szene
 export function SceneWidget({
@@ -27,6 +31,9 @@ export function SceneWidget({
   initial,
   initialWorld,
   initialDay,
+  initialChapters,
+  planned,
+  birthdays,
   calendar,
   isAdmin,
   serverNow,
@@ -37,18 +44,23 @@ export function SceneWidget({
   initialWorld: ClockRow | null;
   // Der Tag, der an der Szene steht (auch für Kalender und Zeitleiste)
   initialDay: EventDate | null;
+  // Kapitel in der Reihenfolge der Szene; oben steht der Tag des neuesten datierten
+  initialChapters: ChapterDay[];
+  planned: PlannedEvent[];
+  birthdays: CharacterBirthday[];
   calendar: WikiCalendar;
   isAdmin: boolean;
   serverNow: number;
 }) {
   const [row, setRow] = useState(initial);
   const [world, setWorld] = useState(initialWorld);
-  const [sceneDay, setSceneDay] = useState(initialDay);
-  const [seenDay, setSeenDay] = useState(JSON.stringify(initialDay));
-  // Neuer Stand vom Server (z. B. nach „Ändern“)
-  if (JSON.stringify(initialDay) !== seenDay) {
-    setSeenDay(JSON.stringify(initialDay));
-    setSceneDay(initialDay);
+  const fromServer = JSON.stringify([initialDay, initialChapters]);
+  const [days, setDays] = useState({ scene: initialDay, chapters: initialChapters });
+  const [seenDays, setSeenDays] = useState(fromServer);
+  // Neuer Stand vom Server (z. B. nach „Ändern“ oder „Kapitel bearbeiten“)
+  if (fromServer !== seenDays) {
+    setSeenDays(fromServer);
+    setDays({ scene: initialDay, chapters: initialChapters });
   }
   // Beim ersten Zeichnen die Zeit des Servers (sonst passen Server und Browser nicht zusammen), danach die eigene
   const [now, setNow] = useState(serverNow);
@@ -60,12 +72,21 @@ export function SceneWidget({
   // Was andere ändern, nachladen
   const reload = useCallback(async () => {
     const supabase = createClient();
-    const [own, base, post] = await Promise.all([
+    const [own, base, post, marks] = await Promise.all([
       supabase.from("scene_clocks").select(SCENE_CLOCK_COLUMNS).eq("story_post_id", storyPostId).maybeSingle<SceneClockRow>(),
       supabase.from("world_clocks").select(CLOCK_COLUMNS).eq("world_id", worldId).maybeSingle<ClockRow>(),
       supabase.from("story_posts").select(SCENE_DAY_COLUMNS).eq("id", storyPostId).maybeSingle<EventColumns>(),
+      supabase
+        .from("story_entries")
+        .select("id, chapter_title, content, event_year, event_month, event_day")
+        .eq("story_post_id", storyPostId)
+        .eq("kind", "chapter")
+        .order("created_at", { ascending: true })
+        .returns<(EventColumns & { id: string; chapter_title: string | null; content: string })[]>(),
     ]);
-    if (!post.error && post.data) setSceneDay(datesFromRow(post.data).start);
+    if (!post.error && post.data && !marks.error) {
+      setDays({ scene: datesFromRow(post.data).start, chapters: (marks.data ?? []).map((c) => ({ id: c.id, title: c.chapter_title ?? c.content, day: datesFromRow(c).start })) });
+    }
     if (!own.error) setRow(own.data);
     if (!base.error) setWorld(base.data);
   }, [storyPostId, worldId]);
@@ -83,8 +104,10 @@ export function SceneWidget({
   }, [reload]);
 
   const clockRow = effectiveClock(row, world);
-  // Nur der eingetragene Tag der Szene, nie von selbst der von heute oder der Welt
+  // Nur eingetragene Tage, nie von selbst der von heute oder der Welt: der des neuesten datierten Kapitels, sonst der der Szene
+  const { day: sceneDay, chapter } = currentSceneDay(days.scene, days.chapters);
   const date = fullDay(sceneDay);
+  const hints = date ? sceneHints(calendar, date, planned, birthdays) : [];
   const time = { minute: clockAt(clockRow, calendar, now).minute, date };
   const running = clockRow?.running ?? true;
   const canSet = isAdmin || !!world?.open_to_all;
@@ -155,7 +178,7 @@ export function SceneWidget({
 
         <Link
           href={sceneDay && month ? `/wiki/kalender?jahr=${sceneDay.year}&monat=${month}${date ? `&tag=${date.day}` : ""}` : "/wiki/kalender"}
-          aria-label={`${dateText}. Kalender öffnen`}
+          aria-label={`${dateText}${chapter ? ` (Kapitel „${chapter.title}“)` : ""}. Kalender öffnen`}
           className={COLUMN}
         >
           <span className={PICTURE}>
@@ -195,6 +218,31 @@ export function SceneWidget({
           <span className={SUB}>{weather?.name ?? (temperature === null ? (canSet ? "wählen" : "unbekannt") : " ")}</span>
         </button>
       </div>
+
+      {hints.length > 0 && (
+        <ul aria-label="Steht an" className="mx-1.5 mt-2 flex flex-col gap-1 border-t border-line pt-2 text-[15px]">
+          {hints.map((h) => {
+            const Icon = HINT_ICON[h.kind];
+            const text = (
+              <>
+                <Icon className="h-4 w-4 shrink-0 text-accent" strokeWidth={2} />
+                <span className={`min-w-0 ${h.days === 0 ? `font-bold ${HEADING}` : ""}`}>{h.text}</span>
+              </>
+            );
+            return (
+              <li key={h.key}>
+                {h.href ? (
+                  <Link href={h.href} className={`flex min-h-7 items-center gap-2 hover:underline ${FOCUS}`}>
+                    {text}
+                  </Link>
+                ) : (
+                  <span className="flex min-h-7 items-center gap-2">{text}</span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
 
       {open === "weather" && (
         <form onSubmit={finishWeather} className="flex flex-col gap-2 px-1.5 pb-1 pt-3">
@@ -242,7 +290,22 @@ export function SceneWidget({
       )}
 
       {open === "clock" && (
-        <ClockDialog title="Uhr der Szene" editDate={fullDay(sceneDay)} dateLabel="Datum der Szene" time={time} running={running} speed={clockRow?.speed} canSet={canSet} calendar={calendar} actions={actions} onClose={() => setOpen(null)} />
+        <ClockDialog
+          title="Uhr der Szene"
+          editDate={fullDay(sceneDay)}
+          dateLabel="Datum der Szene"
+          dateNote={
+            chapter && (
+              <p className="text-sm text-muted">
+                Der Tag kommt aus dem Kapitel „{chapter.title}“. Ändern geht dort über{" "}
+                <a href={`#${chapterAnchor(chapter.id)}`} onClick={(e) => e.currentTarget.closest("dialog")?.close()} className="text-accent underline">
+                  „Kapitel bearbeiten“
+                </a>
+                .
+              </p>
+            )
+          }
+          time={time} running={running} speed={clockRow?.speed} canSet={canSet} calendar={calendar} actions={actions} onClose={() => setOpen(null)} />
       )}
       {open === "moon" && moonDate && <MoonDialog date={moonDate} onClose={() => setOpen(null)} />}
     </section>

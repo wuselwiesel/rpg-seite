@@ -2,11 +2,14 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { effectiveClock, SCENE_CLOCK_COLUMNS, type SceneClockRow, type SceneTimeInput } from "@/lib/scene-clock";
 import type { WikiCalendar } from "@/lib/wiki-calendar";
+import type { DayAnchor } from "@/lib/story-calendar";
+import { latestOfScenes, loadDatedScenes } from "@/lib/story-calendar-data";
 import { clockAt, CLOCK_COLUMNS, type ClockRow } from "@/lib/world-clock";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
-export type SceneTimeStart = { minute: number; weather: string | null; temperature: number | null };
+// anchor: wann das zuletzt Gespielte war (für „Gleicher Tag“ und „Nächster Tag“)
+export type SceneTimeStart = { minute: number; weather: string | null; temperature: number | null; anchor?: DayAnchor | null };
 
 async function worldClock(supabase: Supabase, worldId: string): Promise<ClockRow | null> {
   const { data } = await supabase.from("world_clocks").select(CLOCK_COLUMNS).eq("world_id", worldId).maybeSingle<ClockRow>();
@@ -17,14 +20,17 @@ async function worldClock(supabase: Supabase, worldId: string): Promise<ClockRow
 // vorigen Szene. Den Tag wählt man immer selbst: Nur was eingetragen wird, steht im Kalender.
 export async function loadSceneTimeStart(worldId: string, calendar: WikiCalendar, previousSceneId?: string): Promise<SceneTimeStart> {
   const supabase = await createClient();
-  const [world, previous] = await Promise.all([
+  const [world, scenes, previous] = await Promise.all([
     worldClock(supabase, worldId),
+    loadDatedScenes(worldId),
     previousSceneId
       ? supabase.from("scene_clocks").select(SCENE_CLOCK_COLUMNS).eq("story_post_id", previousSceneId).maybeSingle<SceneClockRow>().then((r) => r.data)
       : Promise.resolve(null),
   ]);
   const minute = clockAt(effectiveClock(previous, world), calendar, Date.now()).minute;
-  return { minute: Math.floor(minute), weather: previous?.weather ?? null, temperature: previous?.temperature ?? null };
+  const chain = scenes.filter((s) => s.id === previousSceneId);
+  const anchor = latestOfScenes(chain) ?? latestOfScenes(scenes);
+  return { minute: Math.floor(minute), weather: previous?.weather ?? null, temperature: previous?.temperature ?? null, anchor };
 }
 
 // Uhrzeit und Wetter einer gerade begonnenen Szene speichern (den Tag trägt die Szene selbst).

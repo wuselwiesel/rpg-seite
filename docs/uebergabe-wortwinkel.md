@@ -997,3 +997,16 @@ Wunsch der Nutzerin nach Vorschlägen im Design-Entwurf. **Gilt vor** den älter
 - **Mond:** `lib/moon.ts` (Meeus, nach deutscher Zeit), nur beim gewöhnlichen Kalender.
 - **Kalender** (`/wiki/kalender`, Parameter `jahr`, `monat`, `tag`, `neu`): eine Ansicht für Ereignisse, Szenen und Kapitel; „Heute“ ist der Tag der Spieluhr. Die Trennung Weltereignisse/Szenen ist entfallen. **Die Liste aller Einträge des Jahres bleibt unten** (Wunsch der Nutzerin: die Ereignisse sollen im Kalender aufgelistet sein; kurz entfernt und am 5. Dezember zurückgeholt).
 
+## Sieben Kalender-Ideen (5. Dezember)
+
+Alle auf Wunsch der Nutzerin („setze alles davon um“), ohne Datenbankänderung.
+
+- **Logik:** `lib/story-calendar.ts` (rein, getestet), Laden in `lib/story-calendar-data.ts`.
+- **Noch ohne Tag:** Liste im Kalender (`kalender/undated-list.tsx`), speichert über `setDayFromCalendar` (Szene: `set_scene_meta`, Kapitel: nur die Datumsspalten). Knopf nur, wenn man darf.
+- **Anschluss:** `components/day-anchor.tsx` bei neuer Szene, Folgeszene, „Ändern“, Kapiteln und „Tag wählen“.
+- **Vorgemerkt:** datierte Wiki-Ereignisse ohne Quell-Szene; Hinweise im Szenen-Widget (60 Tage, höchstens 2).
+- **Vollmond:** Hinweis ab 3 Tagen vorher, Tag im Kalender gestrichelt umrandet. Nur gewöhnlicher Kalender.
+- **Geburtstage:** Angabe „Geburtstag“ in `character_sheets.data.personalFields` (`characters/birthday-actions.ts` ändert nur diese Zeile; geheime Angaben bleiben in `character_sheet_secrets` und erscheinen nirgends). Nur Monat und Tag zählen; 29. Februar gibt es im Kalender der App nicht.
+- **Filter:** `/wiki/kalender?charakter=<id>`. Szene: angelegt (nicht als Erzähler:in), „mit dabei“ oder darin geschrieben; Kapitel: darin geschrieben. Bloße Erwähnungen zählen nicht.
+- **Tag wandert mit:** Das Widget zeigt den Tag des neuesten datierten Kapitels; „Zeit stellen“ ändert dann nur die Uhrzeit und verweist auf „Kapitel bearbeiten“. Die Zeit-Marke unter dem Titel bleibt der Anfangstag.
+

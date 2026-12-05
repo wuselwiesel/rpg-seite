@@ -10,6 +10,9 @@ import { ReleaseCharacterButton } from "@/components/release-character-button";
 import type { Character } from "@/lib/types";
 import { EditCharacterForm } from "./edit-character-form";
 import { DeleteCharacterButton } from "./delete-character-button";
+import { BirthdayForm } from "@/components/birthday-form";
+import { isBirthdayLabel, parseBirthday } from "@/lib/story-calendar";
+import { loadWikiCalendar } from "@/lib/wiki-calendar-data";
 
 export const metadata = { title: "Charakter bearbeiten" };
 
@@ -39,6 +42,14 @@ export default async function EditCharacterPage({
   const mentionable = (await getMentionableCharacters(user.id, character.world_id)).filter((c) => c.id !== character.id);
   const choiceLists = await getWorldChoiceLists(character.world_id, true);
   const fields = await getWorldCharacterFields(character.world_id);
+  // Geburtstag: die Angabe „Geburtstag“ aus dem ChaBo
+  const calendar = await loadWikiCalendar(character.world_id);
+  const { data: sheet } = await supabase
+    .from("character_sheets")
+    .select("personalFields:data->personalFields")
+    .eq("character_id", character.id)
+    .maybeSingle<{ personalFields: { label?: string; value?: string }[] | null }>();
+  const birthdayText = (sheet?.personalFields ?? []).find((f) => isBirthdayLabel(f.label ?? ""))?.value ?? "";
 
   return (
     <div className="mx-auto max-w-md px-4 py-10">
@@ -54,6 +65,12 @@ export default async function EditCharacterPage({
         </div>
       )}
       <EditCharacterForm character={character} mentionableCharacters={mentionable} choiceLists={choiceLists} fateEnabled={fields.fate} houseEnabled={fields.house} quoteEnabled={fields.quote} statusEnabled={fields.status} />
+
+      <section aria-label="Geburtstag" className="mt-8 border-t border-line pt-6">
+        <h2 className="mb-1 font-serif text-xl text-fg">Geburtstag</h2>
+        <p className="mb-3 text-sm text-muted">Erscheint jedes Jahr im Kalender und steht im ChaBo.</p>
+        <BirthdayForm calendar={calendar} characters={[{ id: character.id, name: character.name, birthday: parseBirthday(calendar, birthdayText) }]} />
+      </section>
 
       {access.canToggle && !character.is_npc && !access.isWorldOwner && (
         <div className="mt-8 border-t border-line pt-6">

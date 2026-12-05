@@ -20,6 +20,7 @@ import { setSessionStart } from "../session-actions";
 import { SpoilerGate } from "@/components/spoiler-gate";
 import { EventDateFields } from "@/components/event-date-fields";
 import { formatDate, type EventDate, type WikiCalendar } from "@/lib/wiki-calendar";
+import type { DayAnchor } from "@/lib/story-calendar";
 import { CharacterAvatar } from "@/components/character-avatar";
 import { NarratorAvatar } from "@/components/narrator-avatar";
 import { RichTextEditor } from "@/components/rich-text-editor";
@@ -54,6 +55,7 @@ export function StoryEntryItem({
   canSetSessionStart = false,
   isSessionStart = false,
   canInsertChapter = false,
+  dayAnchor = null,
 }: {
   entry: StoryEntry;
   storyPostId: string;
@@ -78,6 +80,8 @@ export function StoryEntryItem({
   isSessionStart?: boolean;
   // „Kapitel beginnt hier“ an dieser Nachricht (Mitspielende; braucht den Kalender für das Datum)
   canInsertChapter?: boolean;
+  // Wann das davor spielte (beim Datum eines Kapitels)
+  dayAnchor?: DayAnchor | null;
 }) {
   const isRoll = !!entry.roll_label;
   const isNarrator = entry.kind === "narrator";
@@ -231,7 +235,7 @@ export function StoryEntryItem({
             aria-label="Name des Kapitels"
             className="rounded-md border border-line bg-surface px-3 py-2 font-serif text-xl text-fg outline-none focus:border-accent"
           />
-          <EventDateFields prefix="date" calendar={calendar} initial={entry.event_year != null ? { year: entry.event_year, month: entry.event_month ?? null, day: entry.event_day ?? null } : null} label="Datum im Kalender der Welt" />
+          <EventDateFields prefix="date" calendar={calendar} initial={entry.event_year != null ? { year: entry.event_year, month: entry.event_month ?? null, day: entry.event_day ?? null } : null} label="Datum im Kalender der Welt" anchor={dayAnchor} />
           <textarea
             name="summary"
             maxLength={1500}
@@ -328,6 +332,7 @@ export function StoryEntryItem({
       <ChapterForm
         calendar={calendar}
         heading="Neues Kapitel vor dieser Nachricht"
+        anchor={dayAnchor}
         submitLabel="Kapitel beginnen"
         onCancel={() => setInsertingChapter(false)}
         onSubmit={async (formData) => {

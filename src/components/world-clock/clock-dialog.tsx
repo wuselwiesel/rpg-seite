@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState, useTransition, type ReactNode } from "react";
 import { Pause, Play, X } from "lucide-react";
 import { formatDate, type WikiCalendar } from "@/lib/wiki-calendar";
 import { CLOCK_SPEEDS, clockSpeed, dayPhase, formatClock, parseClock, type ClockDate, type ClockTime } from "@/lib/world-clock";
@@ -46,6 +46,7 @@ export function ClockDialog({
   onClose,
   editDate,
   dateLabel = "Datum",
+  dateNote,
 }: {
   title: string;
   time: ClockTime;
@@ -58,6 +59,8 @@ export function ClockDialog({
   // Womit die Datumsfelder beim Stellen gefüllt sind (sonst mit dem gezeigten Datum); null: leer
   editDate?: ClockDate | null;
   dateLabel?: string;
+  // Steht statt der Datumsfelder, wenn das Datum hier nicht geändert wird
+  dateNote?: ReactNode;
 }) {
   const [face, setFace] = useState<Face>(storedFace);
   const [setting, setSetting] = useState(false);
@@ -149,6 +152,7 @@ export function ClockDialog({
                   Uhrzeit
                   <input type="time" name="time" required defaultValue={clock} className={FIELD} />
                 </label>
+                {dateNote || (
                 <fieldset className="grid grid-cols-[4rem_minmax(0,1fr)_5.5rem] gap-1.5">
                   <legend className="mb-1 text-sm">{dateLabel}</legend>
                   <input type="number" name="day" min={1} max={999} aria-label="Tag" placeholder="Tag" defaultValue={preset?.day ?? ""} className={FIELD} />
@@ -161,6 +165,7 @@ export function ClockDialog({
                   </select>
                   <input type="number" name="year" aria-label="Jahr" placeholder="Jahr" defaultValue={preset?.year ?? ""} className={FIELD} />
                 </fieldset>
+                )}
                 <div className="flex gap-1.5">
                   <button type="submit" disabled={pending} className="min-h-10 flex-1 rounded-lg bg-accent-strong text-sm font-medium text-on-accent-strong disabled:opacity-60">
                     Übernehmen

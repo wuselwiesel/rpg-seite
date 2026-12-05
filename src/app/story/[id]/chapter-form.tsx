@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { EventDateFields } from "@/components/event-date-fields";
 import type { WikiCalendar } from "@/lib/wiki-calendar";
+import type { DayAnchor } from "@/lib/story-calendar";
 
 // Formular für ein Kapitel innerhalb einer Szene (neu anlegen oder Kapitel 1 benennen). Nur der Name ist Pflicht.
 // `onSubmit` liefert null bei Erfolg, sonst die Fehlermeldung.
@@ -16,6 +17,7 @@ export function ChapterForm({
   labelPlaceholder = "Bezeichnung (statt „Kapitel“), z. B. Teil II",
   initial,
   withDetails = true,
+  anchor,
 }: {
   calendar: WikiCalendar;
   heading?: string;
@@ -27,6 +29,7 @@ export function ChapterForm({
   initial?: { title?: string | null; label?: string | null };
   // Datum und „Was bisher geschah“ (bei Kapitel 1 nicht vorhanden)
   withDetails?: boolean;
+  anchor?: DayAnchor | null;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -66,7 +69,7 @@ export function ChapterForm({
       />
       {withDetails && (
         <>
-          <EventDateFields prefix="date" calendar={calendar} initial={null} label="Datum im Kalender der Welt (optional)" />
+          <EventDateFields prefix="date" calendar={calendar} initial={null} label="Datum im Kalender der Welt (optional)" anchor={anchor} />
           <textarea
             name="summary"
             maxLength={1500}

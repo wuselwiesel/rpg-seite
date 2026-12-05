@@ -17,6 +17,8 @@ import { getWikiTerms } from "@/lib/wiki-terms";
 import { findLocationPageId } from "@/lib/location-link";
 import { getWikiCalendar } from "@/lib/wiki-calendar-data";
 import { loadSceneTimeStart } from "@/lib/scene-clock-data";
+import { anchorBeforeChapter, anchorBeforeScene, latestAnchor, type DatedScene } from "@/lib/story-calendar";
+import { latestOfScenes, loadDatedScenes } from "@/lib/story-calendar-data";
 import { getWikiTypes } from "@/lib/wiki-data";
 import { datesFromRow } from "@/lib/wiki-calendar";
 import type { StoryEntry, StoryPost } from "@/lib/types";
@@ -259,6 +261,18 @@ export default async function StoryPostDetailPage({
 
   const chapters = (entries ?? []).filter((e) => e.kind === "chapter");
   const lastChapter = chapters[chapters.length - 1] ?? null;
+  // Anschluss beim Wählen eines Datums: für die Szene, was davor spielte; für Kapitel, was in dieser Szene davor kam
+  const datedScenes = await loadDatedScenes(storyPost.world_id);
+  const thisScene: DatedScene = {
+    id: storyPost.id,
+    title: storyPost.title,
+    createdAt: storyPost.created_at,
+    previousId: null,
+    day: datesFromRow(storyPost).start,
+    chapters: chapters.map((c) => ({ id: c.id, title: c.chapter_title ?? c.content, day: datesFromRow(c).start })),
+  };
+  const sceneAnchor = anchorBeforeScene(datedScenes, storyPost.id) ?? latestOfScenes(datedScenes, storyPost.id);
+  const newChapterDay = latestAnchor([{ title: thisScene.title, day: thisScene.day }, ...thisScene.chapters]) ?? sceneAnchor;
   const continuations = (entries ?? []).filter((e) => e.kind !== "chapter");
   const writing = continuations.filter((e) => !e.roll_label);
   const lastWriter = (entries ?? []).length ? entries![entries!.length - 1].characters : storyPost.characters;
@@ -426,7 +440,7 @@ export default async function StoryPostDetailPage({
       />
     )}
     <div className="mx-auto max-w-2xl xl:max-w-3xl px-4 py-10">
-      <SceneWidgetSlot storyPostId={storyPost.id} worldId={storyPost.world_id} calendar={calendar} isAdmin={isWorldOwner} />
+      <SceneWidgetSlot storyPostId={storyPost.id} worldId={storyPost.world_id} calendar={calendar} isAdmin={isWorldOwner} chapters={thisScene.chapters} />
       <article className="group/scene mb-8 rounded-lg border border-line bg-surface p-6">
         <StoryPostControls
           storyPostId={storyPost.id}
@@ -520,6 +534,7 @@ export default async function StoryPostDetailPage({
                 selfName={memberName.get(user.id) ?? "Jemand"}
                 sharePublicly={!storyPost.is_private}
                 canEdit={myCharacterIds.size > 0 || isWorldOwner}
+                anchor={sceneAnchor}
               />
             </>
           }
@@ -633,7 +648,7 @@ export default async function StoryPostDetailPage({
       )}
 
       <EntryList
-        chapterTools={isParticipant ? { canInsert: true, calendar } : null}
+        chapterTools={isParticipant ? { canInsert: true, calendar, anchor: newChapterDay } : null}
         items={(() => {
           let chapterCounter = 0;
           return (entries ?? []).map((entry) => ({
@@ -652,6 +667,7 @@ export default async function StoryPostDetailPage({
                 displayHtml={entry.kind === "chapter" || entry.roll_label ? undefined : link(entry.content)}
                 calendar={calendar}
                 canEditChapter={entry.kind === "chapter" && (manageIds.has(entry.character_id) || isAuthor || isWorldOwner)}
+                dayAnchor={entry.kind === "chapter" ? (anchorBeforeChapter([thisScene], thisScene.id, entry.id) ?? sceneAnchor) : newChapterDay}
                 canMark={entry.kind !== "chapter" && (myCharacterIds.size > 0 || isWorldOwner)}
                 markedEvent={markedByEntry.get(entry.id) ?? null}
                 eventType={eventType}

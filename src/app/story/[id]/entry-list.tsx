@@ -10,6 +10,7 @@ import { HIGHLIGHT_EVENT, flashEntries, highlightEntries } from "@/lib/scene-quo
 import { EarlierEntries } from "./earlier-entries";
 import { ChapterForm } from "./chapter-form";
 import type { WikiCalendar } from "@/lib/wiki-calendar";
+import type { DayAnchor } from "@/lib/story-calendar";
 import { StoryEntryItem } from "./story-entry-item";
 import { useSceneMasks } from "./scene-masks";
 import { isMaskKey, maskCharacter, maskKey } from "@/lib/scene-mask";
@@ -56,7 +57,7 @@ export function EntryList({
   // „Session beginnt hier“ auch an nachgeladenen und neu eintreffenden Beiträgen: darf ich (Mitspielende), Ende der letzten Session, gewählter Anfang
   sessionStart?: { canSet: boolean; lastEnd: string | null; pendingEntryId: string | null } | null;
   // Kapitel innerhalb der Szene anlegen („Kapitel beginnt hier“, „In Kapitel einteilen“): Mitspielende, mit Kalender für das Datum
-  chapterTools?: { canInsert: boolean; calendar: WikiCalendar } | null;
+  chapterTools?: { canInsert: boolean; calendar: WikiCalendar; anchor?: DayAnchor | null } | null;
   // Noch nicht geladene frühere Beiträge und der Zeitpunkt des ältesten geladenen (Kapitel zählen nicht mit)
   olderCount?: number;
   olderBefore?: string | null;
@@ -314,6 +315,7 @@ export function EntryList({
   const chapterProps = (entry: { kind?: string | null }) => ({
     canInsertChapter: !!chapterTools?.canInsert && entry.kind !== "chapter",
     calendar: chapterTools?.calendar,
+    dayAnchor: chapterTools?.anchor,
   });
 
   const olderListItems: EntryListItem[] = older.map(({ entry, displayHtml }) => ({
@@ -383,6 +385,7 @@ export function EntryList({
           <ChapterForm
             calendar={chapterTools.calendar}
             heading="Neues Kapitel vor dieser Nachricht"
+            anchor={chapterTools.anchor}
             submitLabel="Kapitel beginnen"
             onCancel={() => setInsertBefore(null)}
             onSubmit={async (formData) => {

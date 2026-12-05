@@ -706,13 +706,28 @@ export default async function HelpPage() {
             <strong>Beim Beginnen einer Szene:</strong> Unter „Zeit und Wetter“ wählst du Tag, Uhrzeit, Wetter und Grad. Der Tag ist leer, bis du ihn wählst; nur dann steht die Szene im Kalender. Mit „+ Ereignis im Kalender“ entsteht dazu ein Ereignis, das auf die Szene verweist. Die Uhr läuft in jeder Szene für sich weiter. Ältere Szenen ohne eigene Zeit laufen mit der Spieluhr der Welt.
           </li>
           <li>
-            <strong>Der Tag der Szene:</strong> Es gibt nur einen. Er steht oben in der Szene, im Kalender und auf der Zeitleiste; ändern kannst du ihn unter „Ändern“ oder an der Uhr mit „Zeit stellen“. Er wechselt nicht von selbst, auch wenn die Uhr über Mitternacht läuft. Ohne eingetragenen Tag steht oben „ohne Tag“; der Mond zeigt dann den von heute in der Welt. Kapitel in einer Szene können eigene Tage bekommen.
+            <strong>Der Tag der Szene:</strong> Es gibt nur einen. Er steht oben in der Szene, im Kalender und auf der Zeitleiste; ändern kannst du ihn unter „Ändern“ oder an der Uhr mit „Zeit stellen“. Er wechselt nicht von selbst, auch wenn die Uhr über Mitternacht läuft. Ohne eingetragenen Tag steht oben „ohne Tag“; der Mond zeigt dann den von heute in der Welt. Kapitel in einer Szene können eigene Tage bekommen: Oben steht dann der Tag des neuesten Kapitels mit Datum.
+          </li>
+          <li>
+            <strong>Anschluss finden:</strong> Wo du einen Tag wählst, steht dabei, wann das davor spielte, mit den Knöpfen „Gleicher Tag“ und „Nächster Tag“.
+          </li>
+          <li>
+            <strong>Nachtragen:</strong> Im Kalender listet „Noch ohne Tag“ alle Szenen und Kapitel ohne Datum, jeweils mit „Tag wählen“.
+          </li>
+          <li>
+            <strong>Was ansteht:</strong> Unter Uhr und Mond zeigt eine Szene mit Tag, was bald kommt: Vollmond ab 3 Tagen vorher, vorgemerkte Ereignisse bis 60 Tage und Geburtstage bis 14 Tage im Voraus. Vormerken: im Kalender den Tag antippen und mit dem Plus ein Ereignis eintragen (Ball, Prüfung, Date).
+          </li>
+          <li>
+            <strong>Geburtstage:</strong> einmal beim Charakter eintragen („Charakter bearbeiten“, im Kalender „Geburtstag eintragen“ oder im ChaBo als Angabe „Geburtstag“, z. B. „13. September“). Sie erscheinen jedes Jahr von selbst. Ein im ChaBo als geheim markierter Geburtstag bleibt verborgen.
+          </li>
+          <li>
+            <strong>Nach Charakter:</strong> Im Kalender oben „Charakter“ wählen zeigt nur die Szenen und Kapitel, in denen er vorkommt, dazu die daraus gemachten Ereignisse und seinen Geburtstag.
           </li>
           <li>
             <strong>Uhr stellen:</strong> Zeit anhalten oder laufen lassen, Tempo wählen (langsam: 1 Spieltag dauert eine Woche; normal: wie im echten Leben; schnell: 1 Spieltag dauert eine Stunde) und mit „Zeit stellen“ Uhrzeit und Datum setzen.
           </li>
           <li>
-            <strong>Kalender</strong> (Welt, „Kalender“): ein Monat mit Wochentagen, unter den Tagen Neumond, Halbmond und Vollmond. Gefüllter Kreis: heute (der Tag, auf dem die Spieluhr der Welt steht, sobald sie jemand gestellt hat; nie von selbst das echte Datum); getönter Kreis: an dem Tag ist etwas. Daneben stehen alle Szenen, Kapitel und Ereignisse des Monats; ein Tipp auf einen Tag zeigt nur diesen, mit Mond und „Uhr auf diesen Tag stellen“. Das Plus trägt ein Ereignis ein, ein Tipp auf den Monatsnamen wählt Monat und Jahr. Oben rechts liegt die Spieluhr der Welt. Unter dem Monat steht die Liste aller Einträge des Jahres mit Datum.
+            <strong>Kalender</strong> (Welt, „Kalender“): ein Monat mit Wochentagen, unter den Tagen Neumond, Halbmond und Vollmond; der Vollmondtag ist gestrichelt umrandet. Gefüllter Kreis: heute (der Tag, auf dem die Spieluhr der Welt steht, sobald sie jemand gestellt hat; nie von selbst das echte Datum); getönter Kreis: an dem Tag ist etwas. Daneben stehen alle Szenen, Kapitel und Ereignisse des Monats; ein Tipp auf einen Tag zeigt nur diesen, mit Mond und „Uhr auf diesen Tag stellen“. Das Plus trägt ein Ereignis ein, ein Tipp auf den Monatsnamen wählt Monat und Jahr. Oben rechts liegt die Spieluhr der Welt. Unter dem Monat steht die Liste aller Einträge des Jahres mit Datum.
           </li>
           <li>
             <strong>Mond:</strong> astronomisch berechnet. Bei Welten mit eigenem Kalender gibt es keinen Mond.
