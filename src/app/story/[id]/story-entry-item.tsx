@@ -28,6 +28,7 @@ import { plainWithNames, splitSegments } from "@/lib/segments";
 import { BundleBuilder, type BundleSegment } from "./bundle-builder";
 import { useDraft } from "@/lib/use-draft";
 import type { Character, StoryEntry } from "@/lib/types";
+import { effectiveRollValue } from "@/lib/roll-rules";
 import { MaskAvatar, useSceneMasks } from "./scene-masks";
 import { confirmReveal } from "./mask-control";
 
@@ -629,7 +630,7 @@ export function StoryEntryItem({
               :{" "}
               {entry.roll_kind === "yesno" ? null : entry.roll_value != null ? (
                 <>
-                  {entry.roll_result}/{Math.max(1, entry.roll_value + (entry.roll_bonus ?? 0))}
+                  {entry.roll_result}/{effectiveRollValue(entry.roll_value, entry.roll_bonus ?? 0, entry.roll_die ?? 20)}
                   {entry.roll_bonus ? (
                     <span className="text-muted">
                       {" "}
