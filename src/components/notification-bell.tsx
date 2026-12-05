@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Bell, MessageCircle, MessageSquare, Heart, AtSign, UserPlus, Dices, Hourglass, BookOpen, BellRing, Star, Award, Megaphone, ClipboardCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { isLinkRead, subscribeReads } from "@/lib/read-marks";
 import { formatDateTime } from "@/lib/format";
 import type { AppNotification } from "@/lib/notifications";
 import { worldSwitchHref } from "@/lib/link-world";
@@ -25,6 +26,11 @@ function iconForType(type: string) {
   if (type === "redaktion_post" || type.startsWith("ticket_")) return <Megaphone className="h-4 w-4" strokeWidth={2} />;
   if (type === "character_review" || type === "character_change") return <ClipboardCheck className="h-4 w-4" strokeWidth={2} />;
   return <UserPlus className="h-4 w-4" strokeWidth={2} />;
+}
+
+// Schon gesehen: die Szene ist gerade offen, oder der Chat wurde inzwischen gelesen
+function alreadySeen(n: AppNotification): boolean {
+  return pointsToOpenScene(n.link) || isLinkRead(n.link, n.created_at);
 }
 
 // Zeigt die Benachrichtigung auf die Szene, die im sichtbaren Tab gerade geöffnet ist? (Link: /story/<id>, ggf. mit ?as=…&ziel=ende)
@@ -60,6 +66,21 @@ export function NotificationBell({
     notificationsRef.current = notifications;
   });
 
+  // Ein Chat wurde gelesen: seine Meldungen („hat dir eine Nachricht geschickt“) sind damit gesehen
+  useEffect(() => {
+    const apply = () => {
+      const seen = notificationsRef.current.filter((n) => !n.read_at && isLinkRead(n.link, n.created_at));
+      if (seen.length === 0) return;
+      const readAt = new Date().toISOString();
+      const ids = new Set(seen.map((n) => n.id));
+      notificationsRef.current = notificationsRef.current.map((n) => (ids.has(n.id) ? { ...n, read_at: readAt } : n));
+      setNotifications((prev) => prev.map((n) => (ids.has(n.id) ? { ...n, read_at: readAt } : n)));
+      setUnreadCount((c) => Math.max(0, c - ids.size));
+    };
+    apply();
+    return subscribeReads(apply);
+  }, []);
+
   // Eine Szene öffnen (Link, Push-Tipp): ihre ungelesenen Meldungen sind damit gesehen
   useEffect(() => {
     if (!/^\/story\/[0-9a-f-]{36}$/i.test(pathname) || document.visibilityState !== "visible") return;
@@ -84,7 +105,7 @@ export function NotificationBell({
           const row = payload.new as AppNotification;
           if (worldFilter && row.world_id && row.world_id !== worldFilter) return;
           // Betrifft die Meldung die Szene, die gerade offen und sichtbar ist, sieht man den Beitrag ohnehin: gleich als gelesen speichern
-          if (!row.read_at && pointsToOpenScene(row.link)) {
+          if (!row.read_at && alreadySeen(row)) {
             const readAt = new Date().toISOString();
             void supabase.from("notifications").update({ read_at: readAt }).eq("id", row.id).is("read_at", null).then();
             setNotifications((prev) => (prev.some((n) => n.id === row.id) ? prev : [{ ...row, read_at: readAt }, ...prev].slice(0, 20)));
@@ -98,7 +119,12 @@ export function NotificationBell({
         "postgres_changes",
         { event: "UPDATE", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
         (payload) => {
-          const row = payload.new as AppNotification;
+          const incoming = payload.new as AppNotification;
+          // Eine Chat-Meldung kann nach dem Lesen noch als „neu“ eintreffen
+          const row = !incoming.read_at && alreadySeen(incoming) ? { ...incoming, read_at: new Date().toISOString() } : incoming;
+          const before = notificationsRef.current.find((n) => n.id === row.id);
+          if (before && !before.read_at !== !row.read_at) setUnreadCount((c) => Math.max(0, c + (row.read_at ? -1 : 1)));
+          notificationsRef.current = notificationsRef.current.map((n) => (n.id === row.id ? row : n));
           setNotifications((prev) => prev.map((n) => (n.id === row.id ? row : n)));
         },
       )
@@ -119,7 +145,7 @@ export function NotificationBell({
       if (!fetched) return;
       // Verpasste Meldungen zur gerade offenen Szene gelten ebenfalls als gelesen
       const readAt = new Date().toISOString();
-      const inOpenScene = fetched.filter((n) => !n.read_at && pointsToOpenScene(n.link));
+      const inOpenScene = fetched.filter((n) => !n.read_at && alreadySeen(n));
       if (inOpenScene.length > 0) {
         void supabase.from("notifications").update({ read_at: readAt }).in("id", inOpenScene.map((n) => n.id)).is("read_at", null).then();
       }

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { BellOff } from "lucide-react";
 import { CharacterAvatar } from "@/components/character-avatar";
 import { PresenceDot } from "@/components/character-presence";
+import { useUnread } from "@/components/unread-provider";
 import { chatTime } from "@/lib/chat-preview";
 
 export function ChatListItem({
@@ -14,7 +15,6 @@ export function ChatListItem({
   online = null,
   participantCount,
   lastMessage = null,
-  unreadCount,
   muted = false,
   groupMembers = [],
 }: {
@@ -25,12 +25,13 @@ export function ChatListItem({
   online?: boolean | null;
   participantCount: number;
   lastMessage?: { text: string; at: string; sender: string | null } | null;
-  unreadCount: number;
   muted?: boolean;
   // Gruppe ohne eigenes Bild: Bilder und Namen der Mitglieder (bis zu zwei werden übereinander gezeigt)
   groupMembers?: { name: string; avatarUrl: string | null }[];
 }) {
   const active = usePathname() === `/chats/${id}`;
+  // Live gezählt: die Liste steht im Layout und wird beim Wechsel zwischen Chats nicht neu geladen
+  const unreadCount = useUnread().counts[id] ?? 0;
   const unread = unreadCount > 0 && !active;
 
   return (

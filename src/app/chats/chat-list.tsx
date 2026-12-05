@@ -8,6 +8,7 @@ import { messagePreview } from "@/lib/chat-preview";
 import type { Character, Chat } from "@/lib/types";
 import { ChatListItem } from "./chat-list-item";
 import { ChatOwnerSwitch } from "./chat-owner-switch";
+import { UnreadProvider } from "@/components/unread-provider";
 
 type ChatWithParticipants = Chat & {
   chat_participants: { muted: boolean; characters: Character }[];
@@ -83,7 +84,6 @@ export async function ChatList() {
           online={chat.is_group ? null : (others[0]?.presence_online ?? false)}
           participantCount={chat.chat_participants.length}
           lastMessage={last ? { text: messagePreview(last), at: last.created_at, sender: senderName } : null}
-          unreadCount={unreadCounts[chat.id] ?? 0}
           groupMembers={chat.is_group ? others.map((c) => ({ name: c.name, avatarUrl: c.avatar_url ?? null })) : []}
           muted={chat.chat_participants.some((p) => p.characters.owner_id === user.id && p.muted)}
         />
@@ -92,44 +92,51 @@ export async function ChatList() {
   };
 
   return (
-    <div className="flex flex-col">
-      <div className="mb-3 flex items-center justify-between gap-3 px-3">
-        <ChatOwnerSwitch
-          userId={user.id}
-          characters={ownCharacters.map((c) => ({ id: c.id, name: c.name, username: c.username ?? null, avatar_url: c.avatar_url ?? null }))}
-          activeId={activeCharacter.id}
-          unread={unreadPerCharacter}
-          subtitle={`Nachrichten in ${activeWorld.name}`}
-        />
-        <Link
-          href="/chats/new"
-          aria-label="Neuer Chat"
-          title="Neuer Chat"
-          className="shrink-0 rounded-full p-2 text-fg transition hover:bg-surface-2"
-        >
-          <SquarePen className="h-5 w-5" strokeWidth={1.75} />
-        </Link>
-      </div>
-
-      {!chats?.length && (
-        <p className="px-3 text-sm text-muted">
-          Noch keine Chats.{" "}
-          <Link href="/chats/new" className="text-accent hover:underline">
-            Starte einen.
+    <UnreadProvider
+      key={activeCharacter.id}
+      userId={user.id}
+      characterIds={ownCharacters.map((c) => c.id)}
+      activeCharacterId={activeCharacter.id}
+      initialCounts={unreadCounts}
+      initialPerCharacter={unreadPerCharacter}
+    >
+      <div className="flex flex-col">
+        <div className="mb-3 flex items-center justify-between gap-3 px-3">
+          <ChatOwnerSwitch
+            characters={ownCharacters.map((c) => ({ id: c.id, name: c.name, username: c.username ?? null, avatar_url: c.avatar_url ?? null }))}
+            activeId={activeCharacter.id}
+            subtitle={`Nachrichten in ${activeWorld.name}`}
+          />
+          <Link
+            href="/chats/new"
+            aria-label="Neuer Chat"
+            title="Neuer Chat"
+            className="shrink-0 rounded-full p-2 text-fg transition hover:bg-surface-2"
+          >
+            <SquarePen className="h-5 w-5" strokeWidth={1.75} />
           </Link>
-        </p>
-      )}
+        </div>
 
-      <ul className="flex flex-col">{sortedChats.filter((c) => !archivedIds.has(c.id)).map(renderChat)}</ul>
-      {archivedIds.size > 0 && (
-        <details className="mt-2 border-t border-line px-1 pt-2">
-          <summary className="flex cursor-pointer list-none items-center gap-1.5 px-2 py-1.5 text-xs font-medium text-muted transition hover:text-fg [&::-webkit-details-marker]:hidden">
-            <Archive className="h-3.5 w-3.5" strokeWidth={2} />
-            Archiv ({sortedChats.filter((c) => archivedIds.has(c.id)).length})
-          </summary>
-          <ul className="flex flex-col">{sortedChats.filter((c) => archivedIds.has(c.id)).map(renderChat)}</ul>
-        </details>
-      )}
-    </div>
+        {!chats?.length && (
+          <p className="px-3 text-sm text-muted">
+            Noch keine Chats.{" "}
+            <Link href="/chats/new" className="text-accent hover:underline">
+              Starte einen.
+            </Link>
+          </p>
+        )}
+
+        <ul className="flex flex-col">{sortedChats.filter((c) => !archivedIds.has(c.id)).map(renderChat)}</ul>
+        {archivedIds.size > 0 && (
+          <details className="mt-2 border-t border-line px-1 pt-2">
+            <summary className="flex cursor-pointer list-none items-center gap-1.5 px-2 py-1.5 text-xs font-medium text-muted transition hover:text-fg [&::-webkit-details-marker]:hidden">
+              <Archive className="h-3.5 w-3.5" strokeWidth={2} />
+              Archiv ({sortedChats.filter((c) => archivedIds.has(c.id)).length})
+            </summary>
+            <ul className="flex flex-col">{sortedChats.filter((c) => archivedIds.has(c.id)).map(renderChat)}</ul>
+          </details>
+        )}
+      </div>
+    </UnreadProvider>
   );
 }

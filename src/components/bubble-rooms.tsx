@@ -13,6 +13,8 @@ import type { ChatQuote } from "@/lib/clips";
 import type { QuoteDraft } from "@/lib/scene-quote";
 import { EmojiPickerDialog } from "./emoji-picker-dialog";
 import { createClient } from "@/lib/supabase/client";
+import { newestAt } from "@/lib/read-marks";
+import { useMarkRead } from "@/lib/use-mark-read";
 import { sendMessage, updateMessage, deleteMessage } from "@/app/chats/actions";
 import { toggleReaction as toggleMessageReaction } from "@/app/reactions/actions";
 import { useAccountChat, type AccountMessage, type AccountReaction } from "@/lib/use-account-chat";
@@ -712,18 +714,34 @@ function RpThread({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useMarkRead(userId, "rp", chatId, newestAt(rows, (m) => m.character_id !== activeCharacterId), activeCharacterId);
+
+  const rowsRef = useRef(rows);
+  useEffect(() => {
+    rowsRef.current = rows;
+  });
+
   useEffect(() => {
     const supabase = createClient();
-    const markRead = () =>
-      supabase
-        .from("chat_reads")
-        .upsert({
-          chat_id: chatId,
-          user_id: userId,
-          last_read_at: new Date().toISOString(),
-        })
-        .then();
-    markRead();
+    // Was zwischen Laden und Zuhören oder während einer Pause (Handy im Hintergrund) ankam, nachholen
+    const catchUp = async () => {
+      // Ab der neuesten Nachricht anderer Figuren: eigene tragen kurz nach dem Senden noch die Uhrzeit des Geräts
+      const since = newestAt(rowsRef.current, (m) => m.character_id !== activeCharacterId) ?? newestAt(rowsRef.current, () => true);
+      let query = supabase.from("messages").select("id, character_id, content, image_url, shared_post_id, story_id, created_at, updated_at").eq("chat_id", chatId);
+      if (since) query = query.gt("created_at", since);
+      const { data } = await query.order("created_at", { ascending: true }).limit(60).returns<RpRow[]>();
+      if (!data?.length) return;
+      for (const m of data) if (!initialPeopleRef.current[m.character_id]) loadSender(m.character_id);
+      setRows((prev) => {
+        const have = new Set(prev.map((m) => m.id));
+        const missed = data.filter((m) => !have.has(m.id));
+        return missed.length ? [...prev, ...missed].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)) : prev;
+      });
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void catchUp();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     const channel = supabase
       .channel(`bubble-rp-${chatId}-${Math.random().toString(36).slice(2, 8)}`)
       .on(
@@ -742,7 +760,6 @@ function RpThread({
               ? prev.map((m) => (m.id === row.id ? row : m))
               : [...prev, row],
           );
-          if (document.visibilityState === "visible") markRead();
         },
       )
       .on(
@@ -772,11 +789,14 @@ function RpThread({
         const id = (payload.old as { id?: string }).id;
         if (id) setReactionRows((prev) => prev.filter((x) => x.id !== id));
       })
-      .subscribe();
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") void catchUp();
+      });
     return () => {
+      document.removeEventListener("visibilitychange", onVisible);
       supabase.removeChannel(channel);
     };
-  }, [chatId, userId]);
+  }, [chatId, activeCharacterId]);
 
   useEffect(() => {
     rowIdsRef.current = new Set(rows.map((r) => r.id));

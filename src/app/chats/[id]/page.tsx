@@ -1,3 +1,4 @@
+import { RP_MESSAGE_SELECT } from "@/lib/rp-message-select";
 import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
@@ -82,9 +83,7 @@ export default async function ChatDetailPage({ params, searchParams }: PageProps
   const [{ data: messages }, { data: myCharacters }, { data: reads }, { data: themeRow }] = await Promise.all([
     supabase
       .from("messages")
-      .select(
-        "*, characters(id, name, username, avatar_url, theme_accent, owner_id), reactions(emoji, character_id), shared_post:shared_post_id(id, content, media_url, media_type, media_urls, characters!posts_character_id_fkey(name, username, avatar_url)), story:story_id(id, image_url, video_url, bg, text_content, expires_at)",
-      )
+      .select(RP_MESSAGE_SELECT)
       .eq("chat_id", id)
       .order("created_at", { ascending: false })
       .limit(MESSAGE_WINDOW + 1)

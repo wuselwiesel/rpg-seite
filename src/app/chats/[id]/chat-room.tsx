@@ -7,6 +7,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, ChevronLeft, CornerUpLeft, ImagePlus, Pencil, Plus, SendHorizontal, UserPlus, Users, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { newestAt } from "@/lib/read-marks";
+import { useMarkRead } from "@/lib/use-mark-read";
+import { RP_MESSAGE_SELECT } from "@/lib/rp-message-select";
 import { CharacterAvatar } from "@/components/character-avatar";
 import { ZoomAvatar } from "@/components/zoom-avatar";
 import { AvatarUpload } from "@/components/avatar-upload";
@@ -172,11 +175,27 @@ export function ChatRoom({
     wasRenamePending.current = renamePending;
   }, [renamePending, renameError]);
 
-  function markAsRead() {
-    supabase
-      .from("chat_reads")
-      .upsert({ chat_id: chatId, user_id: userId, last_read_at: new Date().toISOString() })
-      .then();
+  // Gelesen ist, was angezeigt wird: bis zur neuesten Nachricht, die nicht von der gerade gewählten Figur stammt
+  useMarkRead(userId, "rp", chatId, newestAt(messages, (m) => m.character_id !== activeCharacter.id), activeCharacter.id);
+
+  const messagesRef = useRef(messages);
+  useEffect(() => {
+    messagesRef.current = messages;
+  });
+
+  // Was zwischen Laden und Zuhören oder während einer Pause (Handy im Hintergrund) ankam, nachholen
+  async function catchUp() {
+    // Ab der neuesten fremden Nachricht: eigene tragen kurz nach dem Senden noch die Uhrzeit des Geräts
+    const since = newestAt(messagesRef.current, (m) => !myCharacterIds.includes(m.character_id)) ?? newestAt(messagesRef.current, () => true);
+    let query = supabase.from("messages").select(RP_MESSAGE_SELECT).eq("chat_id", chatId);
+    if (since) query = query.gt("created_at", since);
+    const { data } = await query.order("created_at", { ascending: true }).limit(100).returns<Message[]>();
+    if (!data?.length) return;
+    setMessages((prev) => {
+      const have = new Set(prev.map((m) => m.id));
+      const missed = data.filter((m) => !have.has(m.id));
+      return missed.length ? [...prev, ...missed].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)) : prev;
+    });
   }
 
   // Zusatzdaten (geteilter Beitrag / Story) einer neu eingetroffenen Nachricht nachladen.
@@ -228,8 +247,6 @@ export function ChatRoom({
   }
 
   useEffect(() => {
-    markAsRead();
-
     const channel = supabase
       .channel(`chat-${chatId}`)
       .on(
@@ -247,7 +264,6 @@ export function ChatRoom({
           );
           if (row.shared_post_id || row.story_id) loadExtras(row);
           if (!myCharacterIds.includes(row.character_id)) {
-            markAsRead();
             setTyping((prev) => {
               const next = { ...prev };
               delete next[row.character_id];
@@ -285,10 +301,17 @@ export function ChatRoom({
         const { characterId, name } = payload as { characterId: string; name: string };
         setTyping((prev) => ({ ...prev, [characterId]: { name, until: Date.now() + 4000 } }));
       })
-      .subscribe();
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") void catchUp();
+      });
     channelRef.current = channel;
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void catchUp();
+    };
+    document.addEventListener("visibilitychange", onVisible);
 
     return () => {
+      document.removeEventListener("visibilitychange", onVisible);
       channelRef.current = null;
       supabase.removeChannel(channel);
     };

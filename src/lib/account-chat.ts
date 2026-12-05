@@ -14,6 +14,8 @@ export type AccountChatSummary = {
   partner: Pick<Profile, "id" | "username" | "nickname" | "avatar_url"> | null;
   lastMessage: { content: string; image_url: string | null; sender_id: string; created_at: string } | null;
   unread: number;
+  // Zeitpunkt der neuesten ungelesenen Nachricht (damit ein älterer Stand nach dem Lesen nicht wieder als neu gilt)
+  unreadAt: string | null;
   muted: boolean;
   archived: boolean;
   sortAt: string;
@@ -57,10 +59,12 @@ export async function getAccountChats(userId: string, includeArchived = false): 
   const last = new Map<string, { content: string; image_url: string | null; sender_id: string; created_at: string }>();
   const unread = new Map<string, number>();
   const readAt = new Map(rows.map((r) => [r.chat_id, r.last_read_at]));
+  const unreadAt = new Map<string, string>();
   for (const m of recent ?? []) {
     if (!last.has(m.chat_id)) last.set(m.chat_id, m);
     if (m.sender_id !== userId && m.created_at > (readAt.get(m.chat_id) ?? "")) {
       unread.set(m.chat_id, (unread.get(m.chat_id) ?? 0) + 1);
+      if (!unreadAt.has(m.chat_id)) unreadAt.set(m.chat_id, m.created_at);
     }
   }
 
@@ -89,6 +93,7 @@ export async function getAccountChats(userId: string, includeArchived = false): 
           : null,
         lastMessage,
         unread: unread.get(r.chat_id) ?? 0,
+        unreadAt: unreadAt.get(r.chat_id) ?? null,
         muted: r.muted,
         archived: r.archived,
         sortAt: lastMessage?.created_at ?? r.account_chats?.created_at ?? "",

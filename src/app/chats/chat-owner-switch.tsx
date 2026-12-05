@@ -5,13 +5,12 @@ import { usePathname, useRouter } from "next/navigation";
 import { Check, ChevronDown } from "lucide-react";
 import { setActiveCharacter } from "@/app/characters/actions";
 import { CharacterAvatar } from "@/components/character-avatar";
-import { UnreadBadge } from "@/components/unread-provider";
-import { useUnreadChatIds } from "@/lib/use-unread-chats";
+import { UnreadBadge, useUnread } from "@/components/unread-provider";
 
 type Own = { id: string; name: string; username: string | null; avatar_url: string | null };
 
 // Kopf der Chatliste: Name der aktiven Figur; mit mehreren eigenen Figuren öffnet ein Tipp darauf die Auswahl, danach zeigt die Liste deren Nachrichten.
-export function ChatOwnerSwitch({ userId, characters, activeId, subtitle, unread: initialUnread = {} }: { userId: string; characters: Own[]; activeId: string; subtitle: string; unread?: Record<string, number> }) {
+export function ChatOwnerSwitch({ characters, activeId, subtitle }: { characters: Own[]; activeId: string; subtitle: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -20,7 +19,7 @@ export function ChatOwnerSwitch({ userId, characters, activeId, subtitle, unread
   const active = characters.find((c) => c.id === activeId);
   const title = active?.username ?? active?.name ?? "";
   // Live: Zahl je Figur (die Chatliste selbst lädt erst beim Seitenwechsel neu)
-  const { perCharacter: unread } = useUnreadChatIds(userId, characters.map((c) => c.id), {}, activeId, initialUnread);
+  const { perCharacter: unread } = useUnread();
   // Wartet bei anderen eigenen Figuren etwas, zeigt eine Zahl am Namen, dass es sich lohnt zu wechseln
   const othersWaiting = characters.filter((c) => c.id !== activeId).reduce((n, c) => n + (unread[c.id] ?? 0), 0);
 

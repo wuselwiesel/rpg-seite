@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { usePathname } from "next/navigation";
 import { ChevronLeft, ExternalLink, MessageCircle, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { countAfterReads, keepCounts, startCounts, subscribeReads } from "@/lib/read-marks";
 import { OnlineAnyDot } from "@/components/online-status";
 import { PresenceDot } from "@/components/character-presence";
 import { getBubbleChats, getBubbleUnread, type BubbleChat, type BubbleData } from "@/app/bubble-actions";
@@ -130,8 +131,9 @@ function BubbleInner({
     }
   });
   const rpCharacterRef = useRef(rpCharacterId);
-  const [rpUnread, setRpUnread] = useState(initialRpUnread);
-  const [accUnread, setAccUnread] = useState(initialAccountUnread);
+  // Die Blase wird auf den Chatseiten ausgebaut und danach neu eingebaut: nicht mit dem alten Startwert der Seite beginnen
+  const [rpUnread, setRpUnread] = useState(() => startCounts(`bubble:rp:${userId}`, "rp", initialRpUnread));
+  const [accUnread, setAccUnread] = useState(() => startCounts(`bubble:account:${userId}`, "account", initialAccountUnread));
   const [preview, setPreview] = useState<Preview | null>(null);
   const openViewRef = useRef<{ kind: string; id: string } | null>(null);
   const dataRef = useRef<BubbleData | null>(null);
@@ -159,10 +161,12 @@ function BubbleInner({
     // Höchstens einmal pro 45 s (Fokus, Sichtbarkeit und Zeitgeber lösen sonst kurz hintereinander aus; jede Abfrage ist ein Funktionsaufruf bei Vercel)
     if (!force && Date.now() - lastCountsAt.current < 45_000) return;
     lastCountsAt.current = Date.now();
-    const next = await getBubbleUnread(rpCharacterRef.current);
+    const next = await countAfterReads(() => getBubbleUnread(rpCharacterRef.current));
+    keepCounts(`bubble:rp:${userId}`, next.rp);
+    keepCounts(`bubble:account:${userId}`, next.account);
     setRpUnread(next.rp);
     setAccUnread(next.account);
-  }, []);
+  }, [userId]);
 
   // Beim Start, bei Rückkehr zur App und regelmäßig abgleichen, damit nie eine Meldung "hängen bleibt" oder fehlt
   // (regelmäßig nur im sichtbaren Tab, sonst fragen Hintergrund-Tabs rund um die Uhr nach).
@@ -228,24 +232,19 @@ function BubbleInner({
         scheduleCounts();
         void showPreview("account", row.chat_id, messagePreview(row));
       })
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "chat_reads", filter: `user_id=eq.${userId}` },
-        (payload) => {
-          const id = (payload.new as { chat_id?: string }).chat_id;
-          if (id) setRpUnread((prev) => (id in prev ? Object.fromEntries(Object.entries(prev).filter(([k]) => k !== id)) : prev));
-        },
-      )
-      .on(
-        "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "account_chat_participants", filter: `user_id=eq.${userId}` },
-        (payload) => {
-          const id = (payload.new as { chat_id?: string }).chat_id;
-          if (id) setAccUnread((prev) => (id in prev ? Object.fromEntries(Object.entries(prev).filter(([k]) => k !== id)) : prev));
-        },
-      )
+      // Woanders gelesen (anderes Gerät oder Tab) oder stumm/archiviert geändert: neu zählen
+      .on("postgres_changes", { event: "*", schema: "public", table: "chat_reads", filter: `user_id=eq.${userId}` }, scheduleCounts)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "account_chat_participants", filter: `user_id=eq.${userId}` }, scheduleCounts)
       .subscribe();
+    // Hier gelesen: sofort weg und danach exakt nachzählen
+    const unsubscribeReads = subscribeReads(({ kind, chatId }) => {
+      const drop = (prev: Record<string, number>) => (chatId in prev ? Object.fromEntries(Object.entries(prev).filter(([k]) => k !== chatId)) : prev);
+      if (kind === "account") setAccUnread(drop);
+      else setRpUnread(drop);
+      scheduleCounts();
+    });
     return () => {
+      unsubscribeReads();
       if (countsTimer) clearTimeout(countsTimer);
       supabase.removeChannel(channel);
     };

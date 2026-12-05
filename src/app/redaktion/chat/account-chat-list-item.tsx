@@ -7,6 +7,7 @@ import { CharacterAvatar } from "@/components/character-avatar";
 import { NameBadge } from "@/components/name-badge";
 import { OnlineDot } from "@/components/online-status";
 import { chatTime } from "@/lib/chat-preview";
+import { useIsChatRead } from "@/lib/use-mark-read";
 
 export function AccountChatListItem({
   id,
@@ -16,6 +17,7 @@ export function AccountChatListItem({
   partnerId,
   lastMessage,
   unread,
+  unreadAt = null,
   muted,
 }: {
   id: string;
@@ -25,11 +27,14 @@ export function AccountChatListItem({
   partnerId?: string | null;
   lastMessage: { text: string; at: string; mine: boolean } | null;
   unread: number;
+  unreadAt?: string | null;
   muted: boolean;
 }) {
   const href = `/redaktion/chat/${id}`;
   const active = usePathname() === href;
-  const hasUnread = unread > 0 && !active;
+  // Die Liste steht im Layout und kann älter sein als das, was inzwischen gelesen wurde
+  const read = useIsChatRead("account", id, unreadAt);
+  const hasUnread = unread > 0 && !active && !read;
 
   return (
     <Link

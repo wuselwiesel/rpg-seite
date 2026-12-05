@@ -404,8 +404,8 @@ export function AccountChatRoom({
           {messages.map((m, i) => {
             const mine = m.sender_id === userId;
             const newDay = i === 0 || day(messages[i - 1].created_at) !== day(m.created_at);
-            const readers = !isDirect && mine && m.id === lastOwnId ? Object.entries(reads).filter(([uid, at]) => uid !== userId && at >= m.created_at).length : 0;
-            const seen = isDirect && mine && m.id === lastOwnId && partnerRead && partnerRead >= m.created_at;
+            const readers = !isDirect && mine && m.id === lastOwnId ? Object.entries(reads).filter(([uid, at]) => uid !== userId && Date.parse(at) >= Date.parse(m.created_at)).length : 0;
+            const seen = isDirect && mine && m.id === lastOwnId && partnerRead && Date.parse(partnerRead) >= Date.parse(m.created_at);
             const replyTarget = m.reply_to_id ? messages.find((x) => x.id === m.reply_to_id) : null;
             const reactionChips = reactionsByMessage.get(m.id);
             const mentionsMe = m.mentioned_user_ids?.includes(userId);

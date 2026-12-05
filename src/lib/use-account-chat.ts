@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { newestAt } from "@/lib/read-marks";
+import { useMarkRead } from "@/lib/use-mark-read";
 import { uploadChatImage } from "@/lib/chat-image";
 import type { ChatQuote } from "@/lib/clips";
 import type { QuoteDraft } from "@/lib/scene-quote";
@@ -48,17 +50,33 @@ export function useAccountChat(
     onIncomingRef.current = onIncoming;
   });
 
-  const markRead = useCallback(() => {
-    createClient()
-      .from("account_chat_participants")
-      .update({ last_read_at: new Date().toISOString() })
-      .eq("chat_id", chatId)
-      .eq("user_id", userId)
-      .then();
+  // Gelesen ist, was angezeigt wird: bis zur neuesten Nachricht der anderen
+  useMarkRead(userId, "account", chatId, newestAt(messages, (m) => m.sender_id !== userId));
+
+  const messagesRef = useRef(messages);
+  useEffect(() => {
+    messagesRef.current = messages;
+  });
+
+  // Was zwischen Laden und Zuhören oder während einer Pause (Handy im Hintergrund) ankam, nachholen
+  const catchUp = useCallback(async () => {
+    // Ab der neuesten Nachricht der anderen: eigene tragen kurz nach dem Senden noch die Uhrzeit des Geräts
+    const since = newestAt(messagesRef.current, (m) => m.sender_id !== userId) ?? newestAt(messagesRef.current, () => true);
+    let query = createClient()
+      .from("account_messages")
+      .select("id, sender_id, content, image_url, reply_to_id, pinned_at, mentioned_user_ids, quote, created_at, updated_at")
+      .eq("chat_id", chatId);
+    if (since) query = query.gt("created_at", since);
+    const { data } = await query.order("created_at", { ascending: true }).limit(OLDER_PAGE).returns<AccountMessage[]>();
+    if (!data?.length) return;
+    setMessages((prev) => {
+      const have = new Set(prev.map((m) => m.id));
+      const missed = data.filter((m) => !have.has(m.id));
+      return missed.length ? [...prev, ...missed].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)) : prev;
+    });
   }, [chatId, userId]);
 
   useEffect(() => {
-    markRead();
     const supabase = createClient();
     const channel = supabase
       .channel(`account-chat-${chatId}-${Math.random().toString(36).slice(2, 8)}`)
@@ -72,10 +90,7 @@ export function useAccountChat(
             if (exists) return prev.map((m) => (m.id === row.id ? { ...row } : m));
             return [...prev, row];
           });
-          if (row.sender_id !== userId) {
-            onIncomingRef.current?.(row);
-            if (document.visibilityState === "visible") markRead();
-          }
+          if (row.sender_id !== userId) onIncomingRef.current?.(row);
         },
       )
       .on(
@@ -113,14 +128,18 @@ export function useAccountChat(
         if (!row.message_id) return;
         setReactions((prev) => prev.filter((r) => !(r.message_id === row.message_id && r.user_id === row.user_id && r.emoji === row.emoji)));
       })
-      .subscribe();
-    const onVisible = () => document.visibilityState === "visible" && markRead();
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") void catchUp();
+      });
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void catchUp();
+    };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
       supabase.removeChannel(channel);
     };
-  }, [chatId, userId, markRead]);
+  }, [chatId, userId, catchUp]);
 
   // Frühere Nachrichten nachladen; liefert, ob etwas dazukam
   async function loadOlder(): Promise<boolean> {
@@ -238,5 +257,5 @@ export function useAccountChat(
     }
   }
 
-  return { messages, reads, reactions, error, send, sendGif, edit, remove, pin, toggleReaction, markRead, hasOlder: cursor !== null, loadingOlder, loadOlder };
+  return { messages, reads, reactions, error, send, sendGif, edit, remove, pin, toggleReaction, hasOlder: cursor !== null, loadingOlder, loadOlder };
 }

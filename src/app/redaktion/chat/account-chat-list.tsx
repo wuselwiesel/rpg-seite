@@ -6,6 +6,7 @@ import { CharacterAvatar } from "@/components/character-avatar";
 import { Archive, UsersRound } from "lucide-react";
 import { messagePreview } from "@/lib/chat-preview";
 import { AccountChatListItem } from "./account-chat-list-item";
+import { AccountChatListLive } from "./account-chat-list-live";
 
 export async function AccountChatList() {
   const supabase = await createClient();
@@ -30,6 +31,7 @@ export async function AccountChatList() {
       partnerId={c.partner?.id}
       muted={c.muted}
       unread={c.unread}
+      unreadAt={c.unreadAt}
       lastMessage={
         c.lastMessage ? { text: messagePreview(c.lastMessage), at: c.lastMessage.created_at, mine: c.lastMessage.sender_id === user.id } : null
       }
@@ -38,6 +40,7 @@ export async function AccountChatList() {
 
   return (
     <div className="flex flex-col gap-1 px-2">
+      <AccountChatListLive userId={user.id} />
       <h1 className="px-3 pb-2 font-serif text-2xl text-fg">Redaktions-Chat</h1>
       {active.length === 0 && archived.length === 0 && (
         <p className="px-3 pb-3 text-sm text-muted">

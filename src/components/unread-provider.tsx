@@ -6,13 +6,15 @@ import { useUnreadChatIds } from "@/lib/use-unread-chats";
 type Unread = {
   // Ungelesene Nachrichten je eigener Figur (alle Welten)
   perCharacter: Record<string, number>;
+  // Je Chat aus Sicht der aktiven Figur
+  counts: Record<string, number>;
   // Aus Sicht der aktiven Figur (wie die Chatliste) und alle eigenen Figuren zusammen
   total: number;
   allTotal: number;
   activeCharacterId: string | null;
 };
 
-const UnreadContext = createContext<Unread>({ perCharacter: {}, total: 0, allTotal: 0, activeCharacterId: null });
+const UnreadContext = createContext<Unread>({ perCharacter: {}, counts: {}, total: 0, allTotal: 0, activeCharacterId: null });
 
 // Eine gemeinsame Live-Zählung für Seitenleiste, Kopfzeile und Reiterleiste (statt je einer eigenen Abfrage)
 export function UnreadProvider({
@@ -30,8 +32,8 @@ export function UnreadProvider({
   initialPerCharacter: Record<string, number>;
   children: ReactNode;
 }) {
-  const { total, allTotal, perCharacter } = useUnreadChatIds(userId, characterIds, initialCounts, activeCharacterId, initialPerCharacter);
-  return <UnreadContext.Provider value={{ perCharacter, total, allTotal, activeCharacterId }}>{children}</UnreadContext.Provider>;
+  const { counts, total, allTotal, perCharacter } = useUnreadChatIds(userId, characterIds, initialCounts, activeCharacterId, initialPerCharacter);
+  return <UnreadContext.Provider value={{ perCharacter, counts, total, allTotal, activeCharacterId }}>{children}</UnreadContext.Provider>;
 }
 
 export function useUnread() {
