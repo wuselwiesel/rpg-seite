@@ -16,12 +16,13 @@ import { parseMentionedCharacterIdsFromHtml } from "@/lib/mentions";
 import { getWikiTerms } from "@/lib/wiki-terms";
 import { findLocationPageId } from "@/lib/location-link";
 import { getWikiCalendar } from "@/lib/wiki-calendar-data";
+import { loadSceneTimeStart } from "@/lib/scene-clock-data";
 import { getWikiTypes } from "@/lib/wiki-data";
 import { datesFromRow } from "@/lib/wiki-calendar";
 import type { StoryEntry, StoryPost } from "@/lib/types";
 import { SceneCast } from "./scene-cast";
 import { SceneConditions } from "./scene-conditions";
-import { WorldClockSlot } from "@/components/world-clock/world-clock-slot";
+import { SceneWidgetSlot } from "@/components/world-clock/scene-widget-slot";
 import { SceneArc } from "./scene-arc";
 import { StoryComposer } from "./story-composer";
 import { StoryEntryItem } from "./story-entry-item";
@@ -421,7 +422,7 @@ export default async function StoryPostDetailPage({
       />
     )}
     <div className="mx-auto max-w-2xl xl:max-w-3xl px-4 py-10">
-      <WorldClockSlot worldId={storyPost.world_id} calendar={calendar} isAdmin={isWorldOwner} />
+      <SceneWidgetSlot storyPostId={storyPost.id} worldId={storyPost.world_id} calendar={calendar} isAdmin={isWorldOwner} />
       <article className="group/scene mb-8 rounded-lg border border-line bg-surface p-6">
         <StoryPostControls
           storyPostId={storyPost.id}
@@ -732,6 +733,7 @@ export default async function StoryPostDetailPage({
             calendar={calendar}
             locations={locations}
             sceneLocation={storyPost.location}
+            timeStart={await loadSceneTimeStart(storyPost.world_id, calendar, storyPost.id)}
             userId={user.id}
             accountName={accountName}
             worldMembers={worldMembers}

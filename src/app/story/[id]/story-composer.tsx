@@ -18,6 +18,7 @@ import { useOnline } from "@/components/online-status";
 import { ChaboDrawer } from "@/components/chabo/chabo-drawer";
 import type { Character } from "@/lib/types";
 import type { WikiCalendar } from "@/lib/wiki-calendar";
+import type { SceneTimeStart } from "@/lib/scene-clock-data";
 import { useSceneMasks } from "./scene-masks";
 import { MaskControl } from "./mask-control";
 import { maskCharacter, maskKey } from "@/lib/scene-mask";
@@ -33,6 +34,7 @@ export function StoryComposer({
   calendar,
   locations,
   sceneLocation,
+  timeStart = { date: null, minute: 720, weather: null, temperature: null },
   userId,
   accountName = "Erzähler:in",
   worldMembers,
@@ -52,6 +54,8 @@ export function StoryComposer({
   calendar: WikiCalendar;
   locations: string[];
   sceneLocation: string | null;
+  // Womit „Zeit und Wetter“ einer Folgeszene vorausgefüllt ist
+  timeStart?: SceneTimeStart;
   // Eigenes Konto (für den Chat dieser Szene) und ob der Reiter „Chat“ gleich offen sein soll (Link aus einer Benachrichtigung)
   userId: string;
   // Name des eigenen Kontos: im Erzähler-Modus schreibt man als Konto, nicht als Charakter
@@ -369,7 +373,7 @@ export function StoryComposer({
         />
       )}
       {mode === "write" && chapterStep === "scene" && (
-        <NextSceneForm storyPostId={storyPostId} writerId={writerId} calendar={calendar} locations={locations} location={sceneLocation} onDone={() => setChapterStep("closed")} />
+        <NextSceneForm storyPostId={storyPostId} writerId={writerId} calendar={calendar} locations={locations} location={sceneLocation} timeStart={timeStart} onDone={() => setChapterStep("closed")} />
       )}
 
       {mode !== "chat" && Object.keys(typing).length > 0 && (

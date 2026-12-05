@@ -4,6 +4,7 @@ import { getActiveCharacter, getMentionableCharacters, getOwnCharacters, getOwnN
 import { getActiveWorld } from "@/lib/worlds";
 import { getWorldRights } from "@/lib/world-rights";
 import { getWikiCalendar } from "@/lib/wiki-calendar-data";
+import { loadSceneTimeStart } from "@/lib/scene-clock-data";
 import type { StoryArc } from "@/lib/types";
 import { NewStoryPostForm } from "./new-story-post-form";
 import { NoCharacterBanner } from "@/components/no-character-banner";
@@ -46,6 +47,7 @@ export default async function NewStoryPostPage() {
   const worldCharacters = await getWorldCharacters(user.id, activeWorld.id);
   const [ownChars, ownNpcs, calendar] = await Promise.all([getOwnCharacters(user.id, activeWorld.id), getOwnNpcs(user.id, activeWorld.id), getWikiCalendar(activeWorld.id)]);
   const ownCharacters = [...ownChars, ...ownNpcs];
+  const timeStart = await loadSceneTimeStart(activeWorld.id, calendar);
 
   return (
     <div className="mx-auto max-w-2xl xl:max-w-3xl 2xl:max-w-4xl px-4 py-10">
@@ -58,6 +60,7 @@ export default async function NewStoryPostPage() {
         activeCharacterId={activeCharacter?.id ?? null}
         locations={locations}
         calendar={calendar}
+        timeStart={timeStart}
       />
     </div>
   );

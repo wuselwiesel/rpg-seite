@@ -984,3 +984,13 @@ Der Schalter für Hell/Dunkel (`ThemeToggle`, Prop `size`) sitzt jetzt in der ob
 - Code: `components/world-clock/`, `app/story/clock-actions.ts`. Andere sehen Änderungen nach spätestens 30 Sekunden.
 - Bewusst weggelassen (der Nutzerin zu kompliziert): Szene festhalten, Zeitstempel an Nachrichten, Sprungknöpfe, eigene Uhr-Seite.
 
+## Zeit und Wetter je Szene, Mond, neuer Kalender (5. Dezember)
+
+Wunsch der Nutzerin nach Vorschlägen im Design-Entwurf. **Gilt vor** den älteren Absätzen zu „Datum im Kalender der Welt“ beim Anlegen und zum Kalender mit getrennten Ansichten.
+
+- **Szene:** Oben `components/world-clock/scene-widget.tsx` (Uhr, Kalenderblatt, Mond, Wetter; ersetzt den Himmelsstreifen). Schrift Libre Bodoni, Farben in `style.ts`.
+- **DB:** Tabelle `scene_clocks` (`supabase/migration_scene_clock.sql`, per MCP ausgeführt, in `schema.sql`). Ohne `minute` läuft die Szene mit `world_clocks`. Ändern: Admins oder (bei `open_to_all`) alle Mitglieder; Anlegen zusätzlich die Autor:in in der ersten Stunde.
+- **Anlegen:** „Zeit und Wetter“ (`scene-time-fields.tsx`) bei neuer Szene und Folgeszene; ersetzt das Freitextfeld „Zeitpunkt in der Welt“ (alte Werte bleiben und sind unter „Ändern“ weiter bearbeitbar) und den Datumskasten (Zeiträume gibt es nur noch beim nachträglichen Ändern). „+ Ereignis im Kalender“ legt eine Wiki-Seite „Ereignis“ mit Verweis auf die Szene an.
+- **Mond:** `lib/moon.ts` (Meeus, nach deutscher Zeit), nur beim gewöhnlichen Kalender.
+- **Kalender** (`/wiki/kalender`, Parameter `jahr`, `monat`, `tag`, `neu`): eine Ansicht für Ereignisse, Szenen und Kapitel; „Heute“ ist der Tag der Spieluhr. Die Jahresliste am Ende und die Trennung Weltereignisse/Szenen sind entfallen (Zeitleiste bleibt wie bisher).
+

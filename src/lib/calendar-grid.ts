@@ -1,0 +1,34 @@
+import { isStandardCalendar, type WikiCalendar } from "./wiki-calendar";
+
+// Hilfen für das Monatsraster. Wochentage gibt es nur beim gewöhnlichen Kalender (Montag zuerst).
+export const WEEKDAYS_SHORT = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] as const;
+export const WEEKDAYS_LONG = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"] as const;
+
+// 0 = Montag … 6 = Sonntag (auch für Jahre unter 100)
+export function weekdayIndex(year: number, month: number, day: number): number {
+  const date = new Date(Date.UTC(2000, month - 1, day));
+  date.setUTCFullYear(year);
+  return (date.getUTCDay() + 6) % 7;
+}
+
+type Day = { year: number; month: number; day: number };
+
+// Fortlaufende Tagesnummer: beim gewöhnlichen Kalender echt (mit Schalttagen), sonst nach den Monaten der Welt
+function dayNumber(cal: WikiCalendar, d: Day): number {
+  if (isStandardCalendar(cal)) {
+    const date = new Date(Date.UTC(2000, d.month - 1, d.day));
+    date.setUTCFullYear(d.year);
+    return Math.round(date.getTime() / 86_400_000);
+  }
+  const lengths = cal.months.map((m) => m.days);
+  return d.year * lengths.reduce((a, b) => a + b, 0) + lengths.slice(0, d.month - 1).reduce((a, b) => a + b, 0) + d.day;
+}
+
+// „heute“, „in 4 Tagen“, „vor 2 Tagen“
+export function relativeDay(cal: WikiCalendar, today: Day, day: Day): string {
+  const diff = dayNumber(cal, day) - dayNumber(cal, today);
+  if (diff === 0) return "heute";
+  if (diff === 1) return "morgen";
+  if (diff === -1) return "gestern";
+  return diff > 0 ? `in ${diff} Tagen` : `vor ${-diff} Tagen`;
+}

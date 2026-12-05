@@ -26,7 +26,11 @@ import { attrsForStat, conditionText, rollModifier, type StoredCondition } from 
 import { getStatOptions } from "@/lib/charakterbogen-stats";
 import { normalizeSheet } from "@/lib/sheet-rules";
 import { DEFAULT_TALENTS, parseTalentConfig } from "@/lib/talents";
-import { columnsFromDates, parsePageDates } from "@/lib/wiki-calendar";
+import { columnsFromDates, parsePageDates, type WikiCalendar } from "@/lib/wiki-calendar";
+import { readSceneTime, type SceneTimeInput } from "@/lib/scene-clock";
+import { saveNewSceneTime } from "@/lib/scene-clock-data";
+import { getWikiTypes } from "@/lib/wiki-data";
+import { createTimelineEvent } from "@/app/wiki/actions";
 import { loadWikiCalendar } from "@/lib/wiki-calendar-data";
 import { permissionError } from "@/lib/world-permissions";
 import { cleanNoticeText, sceneNoticeLink, sceneNoticeMessage } from "@/lib/scene-notice";
@@ -44,6 +48,29 @@ async function readSceneDates(formData: FormData, worldId: string) {
     end: { year: g("date_end_year"), month: g("date_end_month"), day: g("date_end_day") },
   });
   return "error" in dates ? { error: dates.error, columns: null } : { error: null, columns: columnsFromDates(dates) };
+}
+
+// „Zeit und Wetter“ beim Erstellen einer Szene, dazu das gewünschte Ereignis im Kalender (nur mit Tag)
+async function readNewSceneTime(formData: FormData, worldId: string, title: string): Promise<{ error: string } | { calendar: WikiCalendar; time: SceneTimeInput; eventTitle: string | null }> {
+  const calendar = await loadWikiCalendar(worldId);
+  const time = readSceneTime(calendar, (name) => String(formData.get(name) ?? ""));
+  if ("error" in time) return time;
+  const eventTitle = formData.has("event_title") ? String(formData.get("event_title") ?? "").trim().slice(0, 120) || title : null;
+  if (eventTitle && !time.date) return { error: "Für ein Ereignis im Kalender braucht die Szene einen Tag." };
+  return { calendar, time, eventTitle };
+}
+
+// Das Ereignis ist eine Wiki-Seite mit dem Tag der Szene, die auf die Szene verweist
+async function createSceneEvent(worldId: string, storyPostId: string, title: string, date: NonNullable<SceneTimeInput["date"]>) {
+  const fields = new FormData();
+  fields.set("title", title);
+  if ((await getWikiTypes(worldId)).some((t) => t.id === "ereignis")) fields.set("page_type", "ereignis");
+  fields.set("date_year", String(date.year));
+  fields.set("date_month", String(date.month));
+  fields.set("date_day", String(date.day));
+  fields.set("source_story_id", storyPostId);
+  const error = await createTimelineEvent(null, fields);
+  if (error) console.error("Ereignis zur Szene nicht angelegt:", error);
 }
 
 // Zu jedem bei einer Szene angegebenen Ort gibt es automatisch einen leeren Wiki-Eintrag
@@ -173,10 +200,8 @@ export async function createStoryPost(_prevState: string | null, formData: FormD
   const arcId: string | null = arcIds[0] ?? null;
 
   const location = String(formData.get("location") ?? "").trim().slice(0, 80) || null;
-  const inWorldTime = String(formData.get("in_world_time") ?? "").trim().slice(0, 80) || null;
-
-  const sceneDates = await readSceneDates(formData, activeWorld.id);
-  if (sceneDates.error !== null) return sceneDates.error;
+  const sceneTime = await readNewSceneTime(formData, activeWorld.id, title);
+  if ("error" in sceneTime) return sceneTime.error;
   const shortSummary = String(formData.get("short_summary") ?? "").replace(/\s+/g, " ").trim().slice(0, 300) || null;
 
   const isPrivate = formData.get("is_private") === "on";
@@ -200,15 +225,17 @@ export async function createStoryPost(_prevState: string | null, formData: FormD
       tags,
       is_private: isPrivate,
       location,
-      in_world_time: inWorldTime,
       short_summary: shortSummary,
-      ...sceneDates.columns,
+      ...columnsFromDates({ start: sceneTime.time.date, end: null }),
       narrator: formData.get("narrator") === "on",
     })
     .select("id")
     .single();
 
   if (error || !data) return error ? permissionError(error) : "Szene konnte nicht erstellt werden.";
+
+  await saveNewSceneTime(supabase, activeWorld.id, sceneTime.calendar, data.id, sceneTime.time);
+  if (sceneTime.eventTitle && sceneTime.time.date) await createSceneEvent(activeWorld.id, data.id, sceneTime.eventTitle, sceneTime.time.date);
 
   if (arcIds.length > 0) await supabase.rpc("set_scene_arcs", { p_story_post_id: data.id, p_arc_ids: arcIds });
 
@@ -516,9 +543,8 @@ export async function startNextScene(previousId: string, formData: FormData): Pr
   if (await getWriterMask(supabase, previousId, characterId)) return { error: "Dieser Charakter ist hier verborgen. Enttarne ihn zuerst oder beginne die neue Szene mit einem anderen." };
 
   const location = String(formData.get("location") ?? "").trim().slice(0, 80) || null;
-  const inWorldTime = String(formData.get("in_world_time") ?? "").trim().slice(0, 80) || null;
-  const sceneDates = await readSceneDates(formData, prev.world_id);
-  if (sceneDates.error !== null) return { error: sceneDates.error };
+  const sceneTime = await readNewSceneTime(formData, prev.world_id, title);
+  if ("error" in sceneTime) return { error: sceneTime.error };
 
   const recapHtml = sanitizePostHtml(recapToHtml(String(formData.get("recap") ?? "")));
   if (recapHtml.length > 30000) return { error: "Die Zusammenfassung ist zu lang." };
@@ -534,10 +560,9 @@ export async function startNextScene(previousId: string, formData: FormData): Pr
       tags: extractHashtags(`${title} ${stripHtml(content)}`),
       is_private: prev.is_private,
       location,
-      in_world_time: inWorldTime,
       short_summary: String(formData.get("short_summary") ?? "").replace(/\s+/g, " ").trim().slice(0, 300) || null,
       previous_story_id: previousId,
-      ...sceneDates.columns,
+      ...columnsFromDates({ start: sceneTime.time.date, end: null }),
     })
     .select("id")
     .single();
@@ -553,6 +578,9 @@ export async function startNextScene(previousId: string, formData: FormData): Pr
     await supabase.from("story_posts").delete().eq("id", created.id);
     return { error: finishError.message === "Keine Berechtigung" ? "Nur wer in dieser Szene mitgespielt hat, kann ein neues Kapitel beginnen." : finishError.message };
   }
+
+  await saveNewSceneTime(supabase, prev.world_id, sceneTime.calendar, created.id, sceneTime.time);
+  if (sceneTime.eventTitle && sceneTime.time.date) await createSceneEvent(prev.world_id, created.id, sceneTime.eventTitle, sceneTime.time.date);
 
   // Die Folgeszene gehört zu denselben Handlungssträngen
   {

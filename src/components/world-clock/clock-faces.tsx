@@ -1,4 +1,4 @@
-import { skyBody, skyColor } from "@/lib/world-clock";
+import { skyColor } from "@/lib/world-clock";
 
 // Schlichte Wanduhr in Schwarz-Weiß. Beim schnellen Tempo ohne Sekundenzeiger (er würde nur springen).
 export function WallClock({ minute, seconds, label }: { minute: number; seconds: boolean; label: string }) {
@@ -49,22 +49,5 @@ export function SkyDisc({ minute, label }: { minute: number; label: string }) {
       <path d="M3 100 H39 V91 L48 83 L57 91 V100 H74 V80 L78 70 L82 80 V100 H122 V94 L133 88 L143 94 V100 H197" fill="#06101d" />
       <circle cx="100" cy="100" r="97" fill="none" stroke="rgba(255,255,255,0.25)" strokeWidth="3" />
     </svg>
-  );
-}
-
-// Horizontleiste: Himmel mit Silhouette; Sonne oder Mond wandern rechts neben dem Zeitschild von links nach rechts
-export function SkyStrip({ minute }: { minute: number }) {
-  const { sun, progress } = skyBody(minute);
-  const color = sun ? "#ffd773" : "#e6edff";
-  return (
-    <span aria-hidden className="absolute inset-0 block" style={{ background: skyColor(minute) }}>
-      <span
-        className="absolute -ml-2.5 -mt-2.5 block h-5 w-5 rounded-full"
-        style={{ left: `${(56 + progress * 40).toFixed(2)}%`, top: `${(62 - Math.sin(progress * Math.PI) * 44).toFixed(1)}px`, background: color, boxShadow: `0 0 18px ${color}` }}
-      />
-      <svg viewBox="0 0 360 40" preserveAspectRatio="none" className="absolute bottom-0 left-0 h-8 w-full">
-        <path d="M0 40 V28 H30 V18 L40 10 L50 18 V28 H90 V12 L95 2 L100 12 V28 H160 V20 L178 10 L196 20 V28 H240 V16 H270 V28 H300 V8 L304 0 L308 8 V28 H360 V40 Z" fill="#06101d" />
-      </svg>
-    </span>
   );
 }

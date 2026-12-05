@@ -264,7 +264,7 @@ export default async function WikiTimelinePage({ searchParams }: PageProps<"/wik
           <span className="hidden text-lg text-muted print:inline">{world.name} · {source === "szenen" ? "Szenen" : "Weltereignisse"}</span>
         </h1>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm print:hidden">
-          <Link href={source === "szenen" ? "/wiki/kalender?quelle=szenen" : "/wiki/kalender"} className="flex items-center gap-1.5 text-accent hover:underline">
+          <Link href="/wiki/kalender" className="flex items-center gap-1.5 text-accent hover:underline">
             <CalendarDays className="h-4 w-4" strokeWidth={2} />
             Zum Kalender
           </Link>

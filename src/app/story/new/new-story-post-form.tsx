@@ -8,7 +8,8 @@ import { useWorldRights } from "@/components/rights-context";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { WriterSelect } from "@/components/writer-select";
 import { useDraft } from "@/lib/use-draft";
-import { EventDateRange } from "@/components/event-date-fields";
+import { SceneTimeFields } from "@/components/world-clock/scene-time-fields";
+import type { SceneTimeStart } from "@/lib/scene-clock-data";
 import type { WikiCalendar } from "@/lib/wiki-calendar";
 import type { Character, StoryArc } from "@/lib/types";
 
@@ -21,6 +22,7 @@ export function NewStoryPostForm({
   activeCharacterId,
   locations,
   calendar,
+  timeStart,
 }: {
   arcs: StoryArc[];
   allCharacters: Character[];
@@ -30,6 +32,8 @@ export function NewStoryPostForm({
   activeCharacterId: string | null;
   locations: string[];
   calendar: WikiCalendar;
+  // Womit „Zeit und Wetter“ vorausgefüllt ist
+  timeStart: SceneTimeStart;
 }) {
   const [writerId, setWriterId] = useState(activeCharacterId ?? ownCharacters[0]?.id ?? "");
   const otherCharacters = allCharacters.filter((c) => c.id !== writerId);
@@ -40,7 +44,7 @@ export function NewStoryPostForm({
   const [narrator, setNarrator] = useState(false);
   // Wer auf jeden Fall in der Szene dabei ist (wird verlinkt und benachrichtigt)
   const [cast, setCast] = useState<string[]>([]);
-  const { draft, restored, update, clear } = useDraft("draft:story-new", { title: "", content: "", location: "", in_world_time: "" });
+  const { draft, restored, update, clear } = useDraft("draft:story-new", { title: "", content: "", location: "" });
 
   return (
     // createStoryPost redirect()s on success, which navigates away before any
@@ -94,49 +98,26 @@ export function NewStoryPostForm({
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <label className="flex flex-col gap-1 text-sm text-fg-soft">
-          Ort (optional)
-          <input
-            type="text"
-            name="location"
-            list="story-locations"
-            maxLength={80}
-            value={draft.location}
-            onChange={(e) => update({ location: e.target.value })}
-            placeholder="z. B. Schattenbibliothek"
-            className="rounded-md border border-line bg-surface px-3 py-2 text-fg outline-none focus:border-accent"
-          />
-          <datalist id="story-locations">
-            {locations.map((l) => (
-              <option key={l} value={l} />
-            ))}
-          </datalist>
-        </label>
-        <label className="flex flex-col gap-1 text-sm text-fg-soft">
-          Zeitpunkt in der Welt (optional)
-          <input
-            type="text"
-            name="in_world_time"
-            maxLength={80}
-            value={draft.in_world_time}
-            onChange={(e) => update({ in_world_time: e.target.value })}
-            placeholder="z. B. Tag 3, Abenddämmerung"
-            className="rounded-md border border-line bg-surface px-3 py-2 text-fg outline-none focus:border-accent"
-          />
-        </label>
-      </div>
+      <label className="flex flex-col gap-1 text-sm text-fg-soft">
+        Ort (optional)
+        <input
+          type="text"
+          name="location"
+          list="story-locations"
+          maxLength={80}
+          value={draft.location}
+          onChange={(e) => update({ location: e.target.value })}
+          placeholder="z. B. Schattenbibliothek"
+          className="rounded-md border border-line bg-surface px-3 py-2 text-fg outline-none focus:border-accent"
+        />
+        <datalist id="story-locations">
+          {locations.map((l) => (
+            <option key={l} value={l} />
+          ))}
+        </datalist>
+      </label>
 
-      <details className="rounded-lg border border-line bg-surface px-3 py-2">
-        <summary className="cursor-pointer text-sm text-fg-soft">Datum im Kalender der Welt (optional, für die Zeitleiste)</summary>
-        <div className="mt-3 flex flex-col gap-3">
-          <EventDateRange calendar={calendar} dates={{ start: null, end: null }} />
-          <label className="flex flex-col gap-1 text-sm text-fg-soft">
-            Kurzbeschreibung für die Zeitleiste
-            <textarea name="short_summary" rows={2} maxLength={300} className="rounded-md border border-line bg-surface px-3 py-2 text-fg outline-none focus:border-accent" />
-          </label>
-        </div>
-      </details>
+      <SceneTimeFields calendar={calendar} start={timeStart} canCreateEvent={rights.wikiCreate} />
 
       <div className="flex flex-col gap-1.5">
         <p className="text-sm text-fg-soft">Handlungsstränge (optional, mehrere möglich)</p>

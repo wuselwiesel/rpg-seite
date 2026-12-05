@@ -694,16 +694,25 @@ export default async function HelpPage() {
         </ul>
       </Section>
 
-      <Section id="spieluhr" title="24. Spieluhr">
+      <Section id="spieluhr" title="24. Zeit, Wetter, Mond und Kalender">
         <ul className="flex list-disc flex-col gap-2 pl-5">
           <li>
-            <strong>Wo:</strong> Oben in jeder Szene zeigt ein schmaler Himmelsstreifen die Zeit in der Welt. Ein Tipp darauf öffnet die große Uhr, wahlweise als Wanduhr oder als Himmelsscheibe.
+            <strong>Oben in jeder Szene:</strong> Uhr, Kalenderblatt, Mond und Wetter. Ein Tipp auf die Uhr öffnet die große Uhr, auf das Kalenderblatt den Kalender, auf den Mond den Mondkalender und auf das Wetter die Auswahl mit Gradzahl.
           </li>
           <li>
-            <strong>Stellen:</strong> Zeit anhalten oder laufen lassen, Tempo wählen (langsam: 1 Spieltag dauert eine Woche; normal: wie im echten Leben; schnell: 1 Spieltag dauert eine Stunde) und mit „Zeit stellen“ Uhrzeit und Datum nach dem Kalender der Welt setzen. Solange niemand sie gestellt hat, zeigt die Uhr die deutsche Zeit.
+            <strong>Beim Beginnen einer Szene:</strong> Unter „Zeit und Wetter“ wählst du Tag, Uhrzeit, Wetter und Grad (vorausgefüllt mit dem Stand der Welt). Mit „+ Ereignis im Kalender“ entsteht dazu ein Ereignis, das auf die Szene verweist. Die Uhr läuft in jeder Szene für sich weiter. Ältere Szenen ohne eigene Zeit laufen mit der Spieluhr der Welt.
           </li>
           <li>
-            <strong>Wer darf:</strong> Besitzer:in und Admins. Unter „Einstellungen“ der Welt lässt sich das mit „Spieluhr: alle dürfen sie stellen“ für alle Mitglieder öffnen.
+            <strong>Uhr stellen:</strong> Zeit anhalten oder laufen lassen, Tempo wählen (langsam: 1 Spieltag dauert eine Woche; normal: wie im echten Leben; schnell: 1 Spieltag dauert eine Stunde) und mit „Zeit stellen“ Uhrzeit und Datum setzen.
+          </li>
+          <li>
+            <strong>Kalender</strong> (Welt, „Kalender“): ein Monat mit Wochentagen, unter den Tagen Neumond, Halbmond und Vollmond. Dunkler Kreis: heute (der Tag, auf dem die Spieluhr der Welt steht); rosa Kreis: an dem Tag ist etwas. Daneben stehen alle Szenen, Kapitel und Ereignisse des Monats; ein Tipp auf einen Tag zeigt nur diesen, mit Mond und „Uhr auf diesen Tag stellen“. Das Plus trägt ein Ereignis ein, ein Tipp auf den Monatsnamen wählt Monat und Jahr. Oben rechts liegt die Spieluhr der Welt.
+          </li>
+          <li>
+            <strong>Mond:</strong> astronomisch berechnet. Bei Welten mit eigenem Kalender gibt es keinen Mond.
+          </li>
+          <li>
+            <strong>Wer darf ändern:</strong> Besitzer:in und Admins. Unter „Einstellungen“ der Welt lässt sich das mit „Spieluhr: alle dürfen sie stellen“ für alle Mitglieder öffnen; das gilt auch für Zeit und Wetter der Szenen. Beim Beginnen einer Szene wählt, wer sie beginnt.
           </li>
         </ul>
       </Section>

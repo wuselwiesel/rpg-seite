@@ -103,10 +103,3 @@ export function skyColor(minute: number): string {
   const y = rgb(b);
   return `rgb(${x.map((v, k) => Math.round(v + (y[k] - v) * p)).join(",")})`;
 }
-
-// Sonne von 6 bis 18 Uhr, sonst Mond; progress: Weg über den Himmel von links (0) nach rechts (1)
-export function skyBody(minute: number): { sun: boolean; progress: number } {
-  const h = minute / 60;
-  const sun = h >= 6 && h < 18;
-  return { sun, progress: sun ? (h - 6) / 12 : ((h - 18 + 24) % 24) / 12 };
-}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CALENDAR } from "./wiki-calendar";
-import { addDays, clockAt, dayPhase, formatClock, parseClock, skyBody, type ClockRow } from "./world-clock";
+import { addDays, clockAt, dayPhase, formatClock, parseClock, type ClockRow } from "./world-clock";
 
 const own = { months: [{ name: "Frostmond", days: 30 }, { name: "Eismond", days: 20 }], era: "n. G." };
 const row = (patch: Partial<ClockRow> = {}): ClockRow => ({ open_to_all: false, speed: "normal", running: true, year: 1432, month: 1, day: 12, minute: 600, anchor_at: "2026-12-04T12:00:00Z", ...patch });
@@ -45,10 +45,8 @@ describe("Anzeige", () => {
     expect(parseClock("24:00")).toBeNull();
     expect(parseClock("abc")).toBeNull();
   });
-  it("kennt Tageszeit, Sonne und Mond", () => {
+  it("kennt die Tageszeit", () => {
     expect(dayPhase(0)).toBe("Nacht");
     expect(dayPhase(720)).toBe("Mittag");
-    expect(skyBody(720)).toEqual({ sun: true, progress: 0.5 });
-    expect(skyBody(0)).toEqual({ sun: false, progress: 0.5 });
   });
 });
