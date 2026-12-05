@@ -706,7 +706,7 @@ export default async function HelpPage() {
             <strong>Beim Beginnen einer Szene:</strong> Unter „Zeit und Wetter“ wählst du Tag, Uhrzeit, Wetter und Grad. Der Tag ist leer, bis du ihn wählst; nur dann steht die Szene im Kalender. Mit „+ Ereignis im Kalender“ entsteht dazu ein Ereignis, das auf die Szene verweist. Die Uhr läuft in jeder Szene für sich weiter. Ältere Szenen ohne eigene Zeit laufen mit der Spieluhr der Welt.
           </li>
           <li>
-            <strong>Der Tag der Szene:</strong> Es gibt nur einen. Er steht oben in der Szene, im Kalender und auf der Zeitleiste; ändern kannst du ihn unter „Ändern“ oder an der Uhr mit „Zeit stellen“. Er wechselt nicht von selbst, auch wenn die Uhr über Mitternacht läuft. Ohne eingetragenen Tag steht oben „ohne Tag“, und es gibt keinen Mond. Kapitel in einer Szene können eigene Tage bekommen.
+            <strong>Der Tag der Szene:</strong> Es gibt nur einen. Er steht oben in der Szene, im Kalender und auf der Zeitleiste; ändern kannst du ihn unter „Ändern“ oder an der Uhr mit „Zeit stellen“. Er wechselt nicht von selbst, auch wenn die Uhr über Mitternacht läuft. Ohne eingetragenen Tag steht oben „ohne Tag“; der Mond zeigt dann den von heute in der Welt. Kapitel in einer Szene können eigene Tage bekommen.
           </li>
           <li>
             <strong>Uhr stellen:</strong> Zeit anhalten oder laufen lassen, Tempo wählen (langsam: 1 Spieltag dauert eine Woche; normal: wie im echten Leben; schnell: 1 Spieltag dauert eine Stunde) und mit „Zeit stellen“ Uhrzeit und Datum setzen.

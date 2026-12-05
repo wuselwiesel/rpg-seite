@@ -89,7 +89,9 @@ export function SceneWidget({
   const running = clockRow?.running ?? true;
   const canSet = isAdmin || !!world?.open_to_all;
   const standard = isStandardCalendar(calendar);
-  const moon = standard && date ? moonOn(date.year, date.month, date.day) : null;
+  // Den Mond sieht man immer: ohne Tag der Szene den von heute in der Welt (im Kalender wird dadurch nichts eingetragen)
+  const moonDate = standard ? (date ?? clockAt(world, calendar, now).date) : null;
+  const moon = moonDate ? moonOn(moonDate.year, moonDate.month, moonDate.day) : null;
   const weather = weatherById(row?.weather);
   const temperature = row?.temperature ?? null;
   const clock = formatClock(time.minute);
@@ -169,12 +171,12 @@ export function SceneWidget({
         </Link>
 
         {moon && (
-          <button type="button" onClick={() => setOpen("moon")} aria-label={`Mond: ${moon.name}${moon.direction ? `, ${moon.direction}` : ""}. Mondkalender öffnen`} className={COLUMN}>
+          <button type="button" onClick={() => setOpen("moon")} aria-label={`Mond${date ? "" : " heute in der Welt"}: ${moon.name}${moon.direction ? `, ${moon.direction}` : ""}. Mondkalender öffnen`} className={COLUMN}>
             <span className={PICTURE}>
               <MoonDisc fraction={moon.fraction} size={58} />
             </span>
             <span className={`${LINE} ${HEADING}`}>{moon.name}</span>
-            <span className={SUB}>{moon.direction ?? " "}</span>
+            <span className={SUB}>{date ? (moon.direction ?? " ") : "heute"}</span>
           </button>
         )}
 
@@ -242,7 +244,7 @@ export function SceneWidget({
       {open === "clock" && (
         <ClockDialog title="Uhr der Szene" editDate={fullDay(sceneDay)} dateLabel="Datum der Szene" time={time} running={running} speed={clockRow?.speed} canSet={canSet} calendar={calendar} actions={actions} onClose={() => setOpen(null)} />
       )}
-      {open === "moon" && date && <MoonDialog date={date} onClose={() => setOpen(null)} />}
+      {open === "moon" && moonDate && <MoonDialog date={moonDate} onClose={() => setOpen(null)} />}
     </section>
   );
 }
