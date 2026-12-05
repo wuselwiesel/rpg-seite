@@ -118,6 +118,9 @@ export default async function HelpPage() {
             Talents. Er wird dir beim Auswählen schon eingetragen.
           </li>
           <li>
+            <strong>W20:</strong> Beim W20 ist die <strong>20 immer ein Misserfolg</strong> und die <strong>1 immer ein Erfolg</strong>. Der Wert, gegen den gewürfelt wird, kann deshalb nie höher als 19 werden, auch nicht mit Bonus oder Zuständen.
+          </li>
+          <li>
             <strong>Bonus:</strong> Ein positiver Bonus erleichtert die Probe, ein negativer erschwert sie. Er wird auf den Wert gerechnet, nicht auf den Wurf.
           </li>
           <li>
@@ -139,7 +142,7 @@ export default async function HelpPage() {
         </ul>
         <div className={example}>
           <strong>Beispiel:</strong> Dein Talent „Klettern“ hat den Gesamtwert 13, du würfelst einen W20 und bekommst 9. 9 ist kleiner als 13, also ein Erfolg. Bei einer 15 wäre es ein Misserfolg. Mit einem Malus von −3
-          würde die Probe nur noch gegen 10 laufen.
+          würde die Probe nur noch gegen 10 laufen. Hättest du Wert 19 und einen Bonus von +3, bliebe es bei 19, denn eine 20 ist immer ein Misserfolg.
         </div>
         <p className={p}>
           Das Ergebnis steht als Eintrag in der Szene, grün bei Erfolg und rot bei Misserfolg. Jeder Wurf kommt außerdem in den Würfelverlauf.

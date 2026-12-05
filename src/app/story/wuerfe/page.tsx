@@ -10,6 +10,7 @@ import { getActiveWorld } from "@/lib/worlds";
 import { CharacterAvatar } from "@/components/character-avatar";
 import { formatDateTime } from "@/lib/format";
 import { RollRow } from "./roll-row";
+import { effectiveRollValue } from "@/lib/roll-rules";
 import { SearchSelect } from "@/components/search-select";
 
 export const metadata = { title: "Würfelverlauf" };
@@ -157,7 +158,7 @@ export default async function RollHistoryPage({ searchParams }: PageProps<"/stor
                     ) : (
                       <>
                         <span className="font-serif text-xl text-fg">
-                          {r.roll_value != null ? `${r.roll_result}/${Math.max(1, r.roll_value + (r.roll_bonus ?? 0))}` : r.roll_result}
+                          {r.roll_value != null ? `${r.roll_result}/${effectiveRollValue(r.roll_value, r.roll_bonus ?? 0, r.roll_die ?? 20)}` : r.roll_result}
                         </span>
                         <span className="text-muted">
                           W{r.roll_die}

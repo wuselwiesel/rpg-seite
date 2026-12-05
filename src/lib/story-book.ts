@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { stripHtml } from "@/lib/strip-html";
 import { flattenFolders } from "@/lib/folder-tree";
 import { compareScenes } from "@/lib/scene-order";
+import { effectiveRollValue } from "@/lib/roll-rules";
 
 export type BookEntry = {
   kind: "entry" | "narrator" | "chapter" | "roll";
@@ -159,7 +160,7 @@ export async function loadBook(scope: { sceneId: string } | { arcId: string } | 
             e.roll_kind === "yesno"
               ? yesNoAnswer(e.roll_label, e.roll_success)
               : e.roll_value != null
-                ? `${e.roll_result}/${Math.max(1, e.roll_value + (e.roll_bonus ?? 0))} (W${e.roll_die}) – ${e.roll_success ? "Erfolg" : "Misserfolg"}`
+                ? `${e.roll_result}/${effectiveRollValue(e.roll_value, e.roll_bonus ?? 0, e.roll_die ?? 20)} (W${e.roll_die}) – ${e.roll_success ? "Erfolg" : "Misserfolg"}`
                 : `${e.roll_result} (W${e.roll_die})`;
           const text = `würfelt auf „${e.roll_label}“${target}: ${outcome}`;
           return { kind: "roll", author, html: `<p>${escapeXml(text)}</p>` };

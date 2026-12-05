@@ -23,6 +23,7 @@ import { parseMentionedCharacterIdsFromHtml } from "@/lib/mentions";
 import { isRateLimited } from "@/lib/rate-limit";
 import { natureStateOf } from "@/lib/nature-stages";
 import { attrsForStat, conditionText, rollModifier, type StoredCondition } from "@/lib/dice-conditions";
+import { effectiveRollValue, rollSucceeds } from "@/lib/roll-rules";
 import { getStatOptions } from "@/lib/charakterbogen-stats";
 import { normalizeSheet } from "@/lib/sheet-rules";
 import { DEFAULT_TALENTS, parseTalentConfig } from "@/lib/talents";
@@ -1262,8 +1263,9 @@ async function performDiceRoll(
   const result = 1 + Math.floor(Math.random() * die);
   // Bonus/Malus (Erschwernis/Erleichterung) wirkt auf den Zielwert, nicht auf den Wurf selbst -
   // positiver Bonus erleichtert die Probe (höherer Wert = leichter zu unterwürfeln).
-  const effectiveValue = value === null ? null : Math.max(1, value + total);
-  const success = effectiveValue === null ? null : result <= effectiveValue;
+  // Beim W20 ist die 20 immer ein Misserfolg, die 1 immer ein Erfolg, der Zielwert höchstens 19 (siehe roll-rules).
+  const effectiveValue = value === null ? null : effectiveRollValue(value, total, die);
+  const success = effectiveValue === null ? null : rollSucceeds(result, effectiveValue, die);
   // Verborgener Charakter: weder die Zustände noch ihr Anteil am Wert erscheinen im Eintrag
   const condition = mask ? null : effect.text;
   const shown = mask && effectiveValue !== null ? maskedRollValues(effectiveValue, params.bonus) : { value, bonus: total };
