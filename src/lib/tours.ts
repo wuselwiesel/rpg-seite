@@ -169,7 +169,7 @@ export const TOURS: Tour[] = [
       },
       {
         title: "Kapitel",
-        text: "Mit dem Buch-Symbol im Schreibfeld beginnst du ein neues Kapitel in der Szene oder eine neue Szene. Eine Szene lässt sich auch im Nachhinein in Kapitel einteilen: über „Filter“ → „In Kapitel einteilen“ oder an einer Nachricht „Kapitel beginnt hier“. Kapitel kannst du benennen, datieren und zusammenfassen. In langen Szenen springst du über die Kapitelleiste.",
+        text: "Mit dem Buch-Symbol im Schreibfeld beginnst du ein neues Kapitel in der Szene oder eine neue Szene. Eine Szene lässt sich auch im Nachhinein in Kapitel einteilen: indem du mit der Maus zwischen zwei Nachrichten fährst („+ Kapitel beginnt hier“) oder am Handy an einer Nachricht „Kapitel beginnt hier“ wählst. Kapitel kannst du benennen, datieren, zusammenfassen (auch je Handlungsstrang) und einklappen. Der Streifen oben zeigt, in welchem Kapitel du gerade liest, und springt per Klick zu jedem anderen.",
         route: "@thread|/story",
       },
       {

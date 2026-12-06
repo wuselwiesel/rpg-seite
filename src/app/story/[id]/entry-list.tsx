@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AtSign, ListFilter, VenetianMask } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -8,6 +8,7 @@ import { parseMentionedCharacterIdsFromHtml } from "@/lib/mentions";
 import type { Character, StoryEntry } from "@/lib/types";
 import { HIGHLIGHT_EVENT, flashEntries, highlightEntries } from "@/lib/scene-quote";
 import { EarlierEntries } from "./earlier-entries";
+import { ChapterFold } from "./chapter-fold";
 import { BranchBar, BranchTag, MAIN, useSceneBranches } from "./scene-branches";
 import { ChapterForm } from "./chapter-form";
 import type { WikiCalendar } from "@/lib/wiki-calendar";
@@ -59,7 +60,7 @@ export function EntryList({
   items: EntryListItem[];
   // „Session beginnt hier“ auch an nachgeladenen und neu eintreffenden Beiträgen: darf ich (Mitspielende), Ende der letzten Session, gewählter Anfang
   sessionStart?: { canSet: boolean; lastEnd: string | null; pendingEntryId: string | null } | null;
-  // Kapitel innerhalb der Szene anlegen („Kapitel beginnt hier“, „In Kapitel einteilen“): Mitspielende, mit Kalender für das Datum
+  // Kapitel innerhalb der Szene anlegen („Kapitel beginnt hier“, Trenner zwischen Nachrichten): Mitspielende, mit Kalender für das Datum
   chapterTools?: { canInsert: boolean; calendar: WikiCalendar; anchor?: DayAnchor | null } | null;
   // Noch nicht geladene frühere Beiträge und der Zeitpunkt des ältesten geladenen (Kapitel zählen nicht mit)
   olderCount?: number;
@@ -74,7 +75,7 @@ export function EntryList({
   recentCharacterIds?: string[];
 }) {
   const { own: ownMasks, lookup: lookupMask } = useSceneMasks();
-  const { filter: branchFilter, branches, find: findBranch } = useSceneBranches();
+  const { filter: branchFilter, branches, find: findBranch, mainLabel, setFilter: setBranchFilter, setWriteTo } = useSceneBranches();
   // Für den Realtime-Kanal, der nur einmal aufgebaut wird
   const mine = useRef({ ids: myCharacterIds, characters: mentionCharacters, ownMaskIds: new Set<string>() });
   useEffect(() => {
@@ -423,8 +424,7 @@ export function EntryList({
   const primary = characters.filter((c) => c.wrote);
   const secondary = characters.filter((c) => !c.wrote);
 
-  // „In Kapitel einteilen“: vor jeder Nachricht erscheint eine Zeile „+ Hier beginnt ein Kapitel“ (Formular erscheint an dieser Stelle)
-  const [dividing, setDividing] = useState(false);
+  // Trenner „+ Kapitel beginnt hier“ zwischen den Nachrichten (nur mit Maus sichtbar; Formular erscheint an dieser Stelle)
   const [insertBefore, setInsertBefore] = useState<string | null>(null);
   // Beiträge eines Strangs: farbiger Rand links; der Name steht nur am ersten Beitrag einer Folge (und gar nicht, wenn man nur diesen Strang liest)
   const nameFirst = new Set<string>();
@@ -437,18 +437,49 @@ export function EntryList({
       prev = key;
     }
   }
-  const tagged = (item: EntryListItem) => {
-    const branch = item.kind !== "chapter" && item.branchId ? findBranch(item.branchId) : undefined;
-    if (!branch) return item.node;
+  // „↳ Strang … zweigt hier ab“ unter dem Beitrag, an dem ein Strang beginnt (Klick zeigt den Strang)
+  const pickBranch = (id: string) => {
+    setBranchFilter(id);
+    setWriteTo(id);
+  };
+  const forkMarks = (itemId: string) => {
+    const forks = branches.filter((b) => b.from_entry_id === itemId);
+    if (forks.length === 0) return null;
     return (
-      <div className="border-l-[3px] pl-2" style={{ borderColor: branch.color }}>
-        {nameFirst.has(item.id) && <BranchTag id={item.branchId} />}
-        {item.node}
+      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 pl-12 text-xs">
+        {forks.map((b) => (
+          <button key={b.id} type="button" onClick={() => pickBranch(b.id)} className="flex items-center gap-1 transition hover:underline" style={{ color: b.color }}>
+            <span aria-hidden>↳</span> Strang „{b.name}“ zweigt hier ab
+          </button>
+        ))}
       </div>
     );
   };
+  const tagged = (item: EntryListItem) => {
+    const branch = item.kind !== "chapter" && item.branchId ? findBranch(item.branchId) : undefined;
+    const marks = item.kind !== "chapter" ? forkMarks(item.id) : null;
+    if (!branch)
+      return marks ? (
+        <>
+          {item.node}
+          {marks}
+        </>
+      ) : (
+        item.node
+      );
+    return (
+      <>
+        <div className="border-l-[3px] pl-2" style={{ borderColor: branch.color }}>
+          {nameFirst.has(item.id) && <BranchTag id={item.branchId} />}
+          {item.node}
+        </div>
+        {marks}
+      </>
+    );
+  };
+  // Zwischen zwei Beiträgen erscheint beim Überfahren (nur mit Maus) „+ Kapitel beginnt hier“; am Handy gibt es das Symbol am Beitrag
   const withDivider = (item: EntryListItem) =>
-    dividing && chapterTools?.canInsert && item.kind !== "chapter" ? (
+    chapterTools?.canInsert && item.kind !== "chapter" ? (
       <>
         {insertBefore === item.id ? (
           <ChapterForm
@@ -467,15 +498,18 @@ export function EntryList({
             }}
           />
         ) : (
-          <button
-            type="button"
-            onClick={() => setInsertBefore(item.id)}
-            className="group/div mb-2 flex w-full items-center gap-2 text-xs text-muted transition hover:text-accent"
-          >
-            <span className="h-px flex-1 border-t border-dashed border-line group-hover/div:border-accent" />
-            + Hier beginnt ein Kapitel
-            <span className="h-px flex-1 border-t border-dashed border-line group-hover/div:border-accent" />
-          </button>
+          <div className="relative hidden h-0 [@media(hover:hover)]:block">
+            <button
+              type="button"
+              onClick={() => setInsertBefore(item.id)}
+              aria-label="Hier beginnt ein Kapitel"
+              className="group/gap absolute inset-x-0 -top-4 z-[1] flex h-4 items-center gap-2 text-xs text-muted opacity-0 transition hover:text-accent focus-visible:opacity-100 hover:opacity-100"
+            >
+              <span className="h-px flex-1 border-t border-dashed border-line group-hover/gap:border-accent" />
+              + Kapitel beginnt hier
+              <span className="h-px flex-1 border-t border-dashed border-line group-hover/gap:border-accent" />
+            </button>
+          </div>
         )}
         {tagged(item)}
       </>
@@ -494,10 +528,9 @@ export function EntryList({
       ),
     );
 
-  // Ein Filterknopf rechts in der Strang-Leiste: Charaktere (wer schrieb oder wird erwähnt) und „In Kapitel einteilen“
-  const canDivide = !!chapterTools?.canInsert && allItems.length > 0;
+  // Ein Filterknopf rechts in der Strang-Leiste: Charaktere (wer schrieb oder wird erwähnt)
   const filterMenu =
-    showFilterBar || canDivide ? (
+    showFilterBar ? (
       <div ref={menuRef} className="relative">
         <button
           type="button"
@@ -505,7 +538,7 @@ export function EntryList({
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-xs transition active:scale-95 ${
-            filter || dividing ? "bg-accent-strong text-on-accent-strong" : "text-fg-soft hover:bg-surface-2 hover:text-fg"
+            filter ? "bg-accent-strong text-on-accent-strong" : "text-fg-soft hover:bg-surface-2 hover:text-fg"
           }`}
         >
           <ListFilter className="h-3 w-3" strokeWidth={2.5} />
@@ -536,29 +569,32 @@ export function EntryList({
                   </button>
                 );
               })}
-            {showFilterBar && canDivide && <div className="my-1 border-t border-line" />}
-            {canDivide && (
-              <button
-                type="button"
-                role="menuitemcheckbox"
-                aria-checked={dividing}
-                onClick={() => {
-                  setInsertBefore(null);
-                  if (!dividing) window.dispatchEvent(new Event(EXPAND_EARLIER_EVENT));
-                  setDividing((v) => !v);
-                  setMenuOpen(false);
-                }}
-                className={`flex w-full items-center rounded-xl px-2.5 py-1.5 text-left text-sm transition ${dividing ? "bg-accent-strong/15 text-accent" : "text-fg-soft hover:bg-surface-2 hover:text-fg"}`}
-              >
-                {dividing ? "Einteilen beenden" : "In Kapitel einteilen"}
-              </button>
-            )}
           </div>
         )}
       </div>
     ) : null;
 
   const earlierCount = filter ? 0 : Math.max(0, shown.length - KEEP_VISIBLE);
+
+  // Mit Kapiteln: die Szene besteht aus Abschnitten (Anfang, dann je Kapitel-Marke), deren Beiträge sich einklappen lassen
+  const hasChapters = !filter && shown.some((i) => i.kind === "chapter");
+  const segments: { chapter: EntryListItem | null; entries: EntryListItem[] }[] = [{ chapter: null, entries: [] }];
+  if (hasChapters) {
+    for (const i of shown) {
+      if (i.kind === "chapter") segments.push({ chapter: i, entries: [] });
+      else segments[segments.length - 1].entries.push(i);
+    }
+  }
+  const writingCount = shown.filter((i) => i.kind !== "chapter").length;
+  const lastShownId = shown[shown.length - 1]?.id;
+  const wrapOne = (item: EntryListItem) =>
+    item.id === lastShownId ? (
+      <div key={item.id} id="letzter-beitrag" className="scroll-mt-20">
+        {withDivider(item)}
+      </div>
+    ) : (
+      <div key={item.id}>{withDivider(item)}</div>
+    );
 
   return (
     <>
@@ -614,7 +650,62 @@ export function EntryList({
             {loadError}
           </p>
         )}
-        {earlierCount >= 2 ? (
+        {hasChapters ? (
+          segments.map((seg, idx) => {
+            const isLast = idx === segments.length - 1;
+            const key = seg.chapter?.id ?? "anfang";
+            const counts: Record<string, number> = {};
+            for (const e of seg.entries) {
+              const k = e.branchId && knownBranchIds.has(e.branchId) ? e.branchId : MAIN;
+              counts[k] = (counts[k] ?? 0) + 1;
+            }
+            // Stränge in diesem Kapitel als Chips (nur wenn man nicht schon einen Strang liest)
+            const strands =
+              branches.length > 0 && !activeBranch ? (
+                <>
+                  {(counts[MAIN] ?? 0) > 0 && Object.keys(counts).length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBranchFilter(MAIN);
+                        setWriteTo(null);
+                      }}
+                      className="flex items-center gap-1 rounded-full px-2 py-1 text-muted transition hover:bg-surface-2 hover:text-fg"
+                    >
+                      <span className="h-2 w-2 rounded-full bg-muted" aria-hidden />
+                      {mainLabel} <span className="tabular-nums">{counts[MAIN]}</span>
+                    </button>
+                  )}
+                  {branches
+                    .filter((b) => (counts[b.id] ?? 0) > 0)
+                    .map((b) => (
+                      <button key={b.id} type="button" onClick={() => pickBranch(b.id)} className="flex items-center gap-1 rounded-full px-2 py-1 text-muted transition hover:bg-surface-2 hover:text-fg">
+                        <span className="h-2 w-2 rounded-full" style={{ backgroundColor: b.color }} aria-hidden />
+                        {b.name} <span className="tabular-nums">{counts[b.id]}</span>
+                      </button>
+                    ))}
+                </>
+              ) : null;
+            const older = isLast && seg.entries.length > 20 ? seg.entries.length - 10 : 0;
+            return (
+              <Fragment key={key}>
+                {seg.chapter && wrapOne(seg.chapter)}
+                {seg.entries.length > 0 && (
+                  <ChapterFold storyPostId={storyPostId} id={key} count={seg.entries.length} defaultOpen={isLast || writingCount <= 30} strands={strands}>
+                    {older > 0 ? (
+                      <>
+                        <EarlierEntries count={older}>{seg.entries.slice(0, older).map(wrapOne)}</EarlierEntries>
+                        {seg.entries.slice(older).map(wrapOne)}
+                      </>
+                    ) : (
+                      seg.entries.map(wrapOne)
+                    )}
+                  </ChapterFold>
+                )}
+              </Fragment>
+            );
+          })
+        ) : earlierCount >= 2 ? (
           <>
             <EarlierEntries count={earlierCount}>
               {shown.slice(0, earlierCount).map((i) => (

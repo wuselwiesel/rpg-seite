@@ -624,6 +624,13 @@ export async function updateChapter(entryId: string, storyPostId: string, formDa
   const summary = String(formData.get("summary") ?? "").trim().slice(0, 1500);
   const label = String(formData.get("label") ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
   if (!title) return "Gib dem Kapitel einen Namen.";
+  // Zusammenfassung je Strang: Felder „summary_branch_<Strang-ID>“, leere entfallen
+  const perBranch: Record<string, string> = {};
+  for (const [key, value] of formData.entries()) {
+    const m = /^summary_branch_([0-9a-f-]{36})$/i.exec(key);
+    const text = typeof value === "string" ? value.trim().slice(0, 1500) : "";
+    if (m && text && Object.keys(perBranch).length < 20) perBranch[m[1]] = text;
+  }
 
   const supabase = await createClient();
   const {
@@ -639,7 +646,16 @@ export async function updateChapter(entryId: string, storyPostId: string, formDa
   const { error, count } = await supabase
     .from("story_entries")
     .update(
-      { content: title, chapter_title: title, chapter_summary: summary || null, chapter_label: label || null, event_year: c.event_year, event_month: c.event_month, event_day: c.event_day },
+      {
+        content: title,
+        chapter_title: title,
+        chapter_summary: summary || null,
+        chapter_label: label || null,
+        chapter_branch_summaries: Object.keys(perBranch).length > 0 ? perBranch : null,
+        event_year: c.event_year,
+        event_month: c.event_month,
+        event_day: c.event_day,
+      },
       { count: "exact" },
     )
     .eq("id", entryId)

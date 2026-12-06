@@ -30,8 +30,8 @@ type Value = {
   // Formular „Neuer Strang“ in der Leiste; „Hier abzweigen“ an einem Beitrag öffnet es mit Hinweis, von wem der Beitrag ist
   newOpen: boolean;
   setNewOpen: (open: boolean) => void;
-  forkFrom: string | null;
-  forkHere: (who: string) => void;
+  forkFrom: { id: string; who: string } | null;
+  forkHere: (entryId: string, who: string) => void;
 };
 
 // Schlägt der Aufruf selbst fehl (Verbindung weg, Seite nach einer Aktualisierung veraltet), bleibt kein Knopf ewig auf „Lege an …“ hängen
@@ -88,13 +88,13 @@ export function SceneBranchProvider({
   const [mainOverride, setMainOverride] = useState<string | null | undefined>(undefined);
   const mainLabel = (mainOverride === undefined ? mainName : mainOverride)?.trim() || MAIN_BRANCH_DEFAULT;
   const [newOpen, setNewOpenState] = useState(false);
-  const [forkFrom, setForkFrom] = useState<string | null>(null);
+  const [forkFrom, setForkFrom] = useState<{ id: string; who: string } | null>(null);
   const setNewOpen = useCallback((open: boolean) => {
     setNewOpenState(open);
     if (!open) setForkFrom(null);
   }, []);
-  const forkHere = useCallback((who: string) => {
-    setForkFrom(who);
+  const forkHere = useCallback((entryId: string, who: string) => {
+    setForkFrom({ id: entryId, who });
     setNewOpenState(true);
     window.setTimeout(() => document.getElementById("strang-leiste")?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
   }, []);
@@ -144,7 +144,7 @@ export function SceneBranchProvider({
           setFilter((cur) => (cur === id ? null : cur));
         } else {
           const row = payload.new as SceneBranch;
-          setFresh((prev) => [...prev.filter((b) => b.id !== row.id), { id: row.id, name: row.name, color: row.color }]);
+          setFresh((prev) => [...prev.filter((b) => b.id !== row.id), { id: row.id, name: row.name, color: row.color, from_entry_id: row.from_entry_id ?? null }]);
         }
         router.refresh();
       })
@@ -156,14 +156,14 @@ export function SceneBranchProvider({
 
   const create = useCallback(
     async (name: string, color: string) => {
-      const res = await safely(() => createSceneBranch(storyPostId, name, color));
+      const res = await safely(() => createSceneBranch(storyPostId, name, color, forkFrom?.id ?? null));
       if ("error" in res) return res.error;
       setFresh((prev) => [...prev.filter((b) => b.id !== res.branch.id), res.branch]);
       setWriteTo(res.branch.id);
       setFilter(res.branch.id);
       return null;
     },
-    [storyPostId, setWriteTo],
+    [storyPostId, setWriteTo, forkFrom],
   );
 
   const rename = useCallback(
@@ -504,7 +504,7 @@ export function BranchBar({ counts, unread, trailing }: { counts: Record<string,
         )}
         {trailing && <div className="ml-auto shrink-0">{trailing}</div>}
       </div>
-      {newOpen && <NewBranchForm onDone={() => setNewOpen(false)} hint={forkFrom ? `Neuer Strang ab dem Beitrag von ${forkFrom}. Er bekommt deine nächsten Beiträge.` : null} />}
+      {newOpen && <NewBranchForm onDone={() => setNewOpen(false)} hint={forkFrom ? `Neuer Strang ab dem Beitrag von ${forkFrom.who}. Er bekommt deine nächsten Beiträge.` : null} />}
     </div>
   );
 }

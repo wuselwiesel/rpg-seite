@@ -44,7 +44,7 @@ import { SceneSearch } from "./scene-search";
 import { SceneNote } from "./scene-note";
 import { TargetNotesButton } from "@/components/target-notes-button";
 import { noteCountForTarget } from "@/lib/notes-data";
-import { ChapterJump } from "./chapter-jump";
+import { ChapterStrip } from "./chapter-strip";
 import { StoryPostControls } from "./story-post-controls";
 import { SceneMeta } from "./scene-meta";
 import type { SceneTrack } from "./scene-tracks";
@@ -156,7 +156,7 @@ export default async function StoryPostDetailPage({
     supabase.from("scene_masks").select("id, label, color").eq("story_post_id", id).order("created_at").returns<SceneMask[]>(),
     getOwnMasks(supabase, id),
   ]);
-  const { data: branchRows } = await supabase.from("scene_branches").select("id, name, color").eq("story_post_id", id).order("created_at").returns<SceneBranch[]>();
+  const { data: branchRows } = await supabase.from("scene_branches").select("id, name, color, from_entry_id").eq("story_post_id", id).order("created_at").returns<SceneBranch[]>();
   const sceneMasks = maskRows ?? [];
   const ownMaskIds = new Set(ownMasks.map((m) => m.id));
   const foreignMasks = sceneMasks.filter((m) => !ownMaskIds.has(m.id));
@@ -595,20 +595,12 @@ export default async function StoryPostDetailPage({
       />
 
       {chapters.length > 0 && (
-        <nav aria-label="Kapitel" className="mb-4 flex flex-wrap gap-2">
-          <a href={`#${CHAPTER_ONE_ANCHOR}`} className="rounded-full bg-surface-2 px-3 py-1 text-xs font-medium text-fg-soft transition hover:text-accent">
-            {storyPost.chapter_one_label?.trim() || 1} · {chapterOneTitle({ title: storyPost.chapter_one_title ?? null, label: null })}
-          </a>
-          {chapters.map((c, i) => (
-            <a
-              key={c.id}
-              href={`#${chapterAnchor(c.id)}`}
-              className="rounded-full bg-surface-2 px-3 py-1 text-xs font-medium text-fg-soft transition hover:text-accent"
-            >
-              {c.chapter_label?.trim() || chapterNumber(i)} · {c.chapter_title}
-            </a>
-          ))}
-        </nav>
+        <ChapterStrip
+          chapters={[
+            { anchor: CHAPTER_ONE_ANCHOR, n: 1, title: chapterOneTitle({ title: storyPost.chapter_one_title ?? null, label: null }), label: storyPost.chapter_one_label?.trim() || null },
+            ...chapters.map((c, i) => ({ anchor: chapterAnchor(c.id), n: chapterNumber(i), title: c.chapter_title ?? c.content, label: c.chapter_label?.trim() || null })),
+          ]}
+        />
       )}
 
       <ClipSelectionProvider
@@ -632,14 +624,6 @@ export default async function StoryPostDetailPage({
       <div className="pointer-events-none fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-20 flex flex-col items-end gap-2 lg:bottom-6">
         {/* Pfeil nach oben ganz oben, damit er in der Szene nichts verdeckt */}
         {(entries?.length ?? 0) > 5 && <JumpToStartFloating />}
-        {chapters.length > 0 && (
-          <ChapterJump
-            chapters={[
-              { anchor: CHAPTER_ONE_ANCHOR, n: 1, title: chapterOneTitle({ title: storyPost.chapter_one_title ?? null, label: null }), label: storyPost.chapter_one_label?.trim() || null },
-              ...chapters.map((c, i) => ({ anchor: chapterAnchor(c.id), n: chapterNumber(i), title: c.chapter_title ?? c.content, label: c.chapter_label?.trim() || null })),
-            ]}
-          />
-        )}
         {(entries?.length ?? 0) > 1 && <JumpToLast variant="floating" />}
       </div>
 

@@ -31,7 +31,7 @@ import { useDraft } from "@/lib/use-draft";
 import type { Character, StoryEntry } from "@/lib/types";
 import { effectiveRollValue } from "@/lib/roll-rules";
 import { MaskAvatar, useSceneMasks } from "./scene-masks";
-import { useSceneBranches } from "./scene-branches";
+import { MAIN, useSceneBranches } from "./scene-branches";
 import { confirmReveal } from "./mask-control";
 import { BranchSelect } from "./scene-branches";
 
@@ -85,7 +85,8 @@ export function StoryEntryItem({
   // Wann das davor spielte (beim Datum eines Kapitels)
   dayAnchor?: DayAnchor | null;
 }) {
-  const { canCreate: canFork, forkHere } = useSceneBranches();
+  const { canCreate: canFork, forkHere, branches: sceneBranches, mainLabel, filter: branchFilter } = useSceneBranches();
+  const [summaryFor, setSummaryFor] = useState<string>("main");
   const isRoll = !!entry.roll_label;
   const isNarrator = entry.kind === "narrator";
   // Gebündelte Nachricht (mehrere Figuren): Abschnitte mit Bild und Namen
@@ -239,14 +240,44 @@ export function StoryEntryItem({
             className="rounded-md border border-line bg-surface px-3 py-2 font-serif text-xl text-fg outline-none focus:border-accent"
           />
           <EventDateFields prefix="date" calendar={calendar} initial={entry.event_year != null ? { year: entry.event_year, month: entry.event_month ?? null, day: entry.event_day ?? null } : null} label="Datum im Kalender der Welt" anchor={dayAnchor} />
+          {sceneBranches.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 text-xs" role="group" aria-label="Zusammenfassung für">
+              <span className="text-muted">Zusammenfassung für</span>
+              {[{ id: "main", name: mainLabel, color: null as string | null }, ...sceneBranches].map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => setSummaryFor(b.id)}
+                  aria-pressed={summaryFor === b.id}
+                  className={`flex items-center gap-1 rounded-full px-2.5 py-1 transition ${summaryFor === b.id ? "bg-accent-strong text-on-accent-strong" : "bg-surface text-fg-soft hover:text-fg"}`}
+                >
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: b.color ?? "var(--muted)" }} aria-hidden />
+                  {b.name}
+                </button>
+              ))}
+            </div>
+          )}
           <textarea
             name="summary"
+            hidden={summaryFor !== "main"}
             maxLength={1500}
             rows={2}
             defaultValue={entry.chapter_summary ?? ""}
             placeholder="Was ist bisher geschehen? (für den Rückblick)"
             className="rounded-md border border-line bg-surface px-3 py-2 text-base text-fg outline-none focus:border-accent sm:text-sm"
           />
+          {sceneBranches.map((b) => (
+            <textarea
+              key={b.id}
+              name={`summary_branch_${b.id}`}
+              hidden={summaryFor !== b.id}
+              maxLength={1500}
+              rows={2}
+              defaultValue={entry.chapter_branch_summaries?.[b.id] ?? ""}
+              placeholder={`Was ist im Strang „${b.name}“ bisher geschehen?`}
+              className="rounded-md border border-line bg-surface px-3 py-2 text-base text-fg outline-none focus:border-accent sm:text-sm"
+            />
+          ))}
           {chapterError && <p className="text-xs text-red-600 dark:text-red-400">{chapterError}</p>}
           <div className="flex gap-2">
             <button type="submit" disabled={chapterPending} className="rounded-md bg-accent-strong px-3 py-1.5 text-xs font-medium text-on-accent-strong transition hover:opacity-90 disabled:opacity-50">
@@ -268,9 +299,12 @@ export function StoryEntryItem({
         </div>
         <h3 className="mt-2 font-serif text-2xl text-fg">{entry.chapter_title ?? entry.content}</h3>
         {chapterDate && <p className="mt-0.5 text-xs text-muted">{chapterDate}</p>}
-        {entry.chapter_summary && (
-          <p className="mx-auto mt-1 max-w-md text-sm italic text-muted">{entry.chapter_summary}</p>
-        )}
+        {(() => {
+          // Liest man gerade einen Strang, zeigt das Kapitel dessen Zusammenfassung (sonst die allgemeine)
+          const strandText = branchFilter && branchFilter !== MAIN ? entry.chapter_branch_summaries?.[branchFilter] : null;
+          const text = strandText || entry.chapter_summary;
+          return text ? <p className="mx-auto mt-1 max-w-md text-sm italic text-muted">{text}</p> : null;
+        })()}
         {(canEditChapter || canManage) && (
           <div className="mt-1 flex justify-center gap-3">
             {canEditChapter && calendar && (
@@ -482,7 +516,7 @@ export function StoryEntryItem({
               {canFork && (
                 <button
                   type="button"
-                  onClick={() => forkHere(entry.characters?.name?.split(" ")[0] || "diesem Charakter")}
+                  onClick={() => forkHere(entry.id, entry.characters?.name?.split(" ")[0] || "diesem Charakter")}
                   title="Hier abzweigen"
                   aria-label="Hier abzweigen"
                   className={`rounded p-1 text-muted transition hover:bg-surface-2 hover:text-fg ${REVEAL}`}

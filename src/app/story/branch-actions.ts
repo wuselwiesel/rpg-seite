@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { BRANCH_COLORS, BRANCH_NAME_MAX, type SceneBranch } from "@/lib/scene-branch";
 
 // Neuen Strang in einer Szene anlegen; wer die Szene sehen und darin schreiben darf, regelt die Datenbank (RLS).
-export async function createSceneBranch(storyPostId: string, name: string, color: string): Promise<{ error: string } | { branch: SceneBranch }> {
+export async function createSceneBranch(storyPostId: string, name: string, color: string, fromEntryId: string | null = null): Promise<{ error: string } | { branch: SceneBranch }> {
   const clean = name.trim().replace(/\s+/g, " ");
   if (!clean) return { error: "Bitte einen Namen angeben." };
   if (clean.length > BRANCH_NAME_MAX) return { error: `Der Name darf höchstens ${BRANCH_NAME_MAX} Zeichen haben.` };
@@ -17,10 +17,18 @@ export async function createSceneBranch(storyPostId: string, name: string, color
   } = await supabase.auth.getUser();
   if (!user) return { error: "Nicht angemeldet." };
 
+  // Abzweigpunkt: nur ein Beitrag dieser Szene
+  let from: string | null = null;
+  if (fromEntryId) {
+    if (!/^[0-9a-f-]{36}$/i.test(fromEntryId)) return { error: "Beitrag nicht gefunden." };
+    const { data: entry } = await supabase.from("story_entries").select("id").eq("id", fromEntryId).eq("story_post_id", storyPostId).maybeSingle();
+    from = entry?.id ?? null;
+  }
+
   const { data, error } = await supabase
     .from("scene_branches")
-    .insert({ story_post_id: storyPostId, name: clean, color })
-    .select("id, name, color")
+    .insert({ story_post_id: storyPostId, name: clean, color, from_entry_id: from })
+    .select("id, name, color, from_entry_id")
     .single<SceneBranch>();
   if (error) return { error: error.code === "23505" ? "Diesen Strang gibt es schon." : "Strang konnte nicht angelegt werden." };
 

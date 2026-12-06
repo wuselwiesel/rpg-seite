@@ -10269,3 +10269,7 @@ alter publication supabase_realtime add table public.scene_branches;
 
 -- Name des Hauptstrangs je Szene (migration_scene_main_branch_name.sql)
 alter table public.story_posts add column if not exists main_branch_name text check (main_branch_name is null or length(btrim(main_branch_name)) between 1 and 40);
+
+-- Abzweigpunkt und Strang-Zusammenfassungen (migration_kapitel_straenge.sql)
+alter table public.scene_branches add column if not exists from_entry_id uuid references public.story_entries (id) on delete set null;
+alter table public.story_entries add column if not exists chapter_branch_summaries jsonb check (chapter_branch_summaries is null or (jsonb_typeof(chapter_branch_summaries) = 'object' and octet_length(chapter_branch_summaries::text) <= 8000));

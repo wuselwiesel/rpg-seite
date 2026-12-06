@@ -256,6 +256,8 @@ export type StoryEntry = {
   kind?: "entry" | "narrator" | "chapter";
   chapter_title?: string | null;
   chapter_summary?: string | null;
+  // Zusammenfassungen je Strang an einer Kapitel-Marke: { Strang-ID: Text }
+  chapter_branch_summaries?: Record<string, string> | null;
   // Eigene Bezeichnung statt „Kapitel N“
   chapter_label?: string | null;
   // Datum der Kapitel-Marke im Kalender der Welt
