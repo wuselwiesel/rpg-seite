@@ -29,11 +29,32 @@ export function dayDiff(cal: WikiCalendar, from: Day, to: Day): number {
   return dayNumber(cal, to) - dayNumber(cal, from);
 }
 
-// „heute“, „in 4 Tagen“, „vor 2 Tagen“
+// Ab einer Woche auch in größeren Einheiten: „2 Wochen, 6 Tage“, „261 Jahre, 12 Wochen, 3 Tage“ (volle Jahre nach Datum, Rest in Wochen und Tagen)
+export function spanParts(cal: WikiCalendar, a: Day, b: Day): string | null {
+  const [from, to] = dayNumber(cal, a) <= dayNumber(cal, b) ? [a, b] : [b, a];
+  const total = dayNumber(cal, to) - dayNumber(cal, from);
+  if (total < 7) return null;
+  let years = to.year - from.year;
+  if (to.month < from.month || (to.month === from.month && to.day < from.day)) years--;
+  years = Math.max(0, years);
+  const rest = years > 0 ? total - (dayNumber(cal, { year: from.year + years, month: from.month, day: from.day }) - dayNumber(cal, from)) : total;
+  const weeks = Math.floor(rest / 7);
+  const days = rest % 7;
+  const parts = [
+    years > 0 ? `${years} ${years === 1 ? "Jahr" : "Jahre"}` : "",
+    weeks > 0 ? `${weeks} ${weeks === 1 ? "Woche" : "Wochen"}` : "",
+    days > 0 ? `${days} ${days === 1 ? "Tag" : "Tage"}` : "",
+  ].filter(Boolean);
+  return parts.join(", ");
+}
+
+// „heute“, „in 4 Tagen“, „vor 2 Tagen“; ab einer Woche mit Jahren und Wochen dahinter: „vor 95658 Tagen (261 Jahre, 12 Wochen, 3 Tage)“
 export function relativeDay(cal: WikiCalendar, today: Day, day: Day): string {
   const diff = dayDiff(cal, today, day);
   if (diff === 0) return "heute";
   if (diff === 1) return "morgen";
   if (diff === -1) return "gestern";
-  return diff > 0 ? `in ${diff} Tagen` : `vor ${-diff} Tagen`;
+  const text = diff > 0 ? `in ${diff} Tagen` : `vor ${-diff} Tagen`;
+  const span = spanParts(cal, today, day);
+  return span ? `${text} (${span})` : text;
 }
