@@ -19,8 +19,8 @@ export function ChapterStrip({ chapters }: { chapters: StripChapter[] }) {
     function update() {
       frame = 0;
       let found = 0;
-      // Ein Kapitel gilt als „aktuell“, sobald seine Überschrift unter den Streifen gerutscht ist (mindestens 96 px: so weit landet sie nach einem Sprung)
-      const line = Math.max((wrapRef.current?.getBoundingClientRect().bottom ?? 0) + 6, 96);
+      // Ein Kapitel gilt als „aktuell“, sobald seine Überschrift unter den Streifen gerutscht ist (mindestens 120 px: so weit landet sie nach einem Sprung (scroll-mt-28 = 112 px))
+      const line = Math.max((wrapRef.current?.getBoundingClientRect().bottom ?? 0) + 6, 120);
       chapters.forEach((c, i) => {
         // Versteckte (eingeklappte) Überschriften haben keine Größe: sie zählen nicht
         const el = Array.from(document.querySelectorAll<HTMLElement>(`#${CSS.escape(c.anchor)}`)).find((e) => e.offsetParent !== null);

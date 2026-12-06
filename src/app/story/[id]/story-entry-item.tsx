@@ -220,7 +220,7 @@ export function StoryEntryItem({
     const chapterDate = entry.event_year != null && calendar ? formatDate(calendar, { year: entry.event_year, month: entry.event_month ?? null, day: entry.event_day ?? null }) : null;
     if (chapterEditing && calendar) {
       return (
-        <form id={chapterAnchor(entry.id)} onSubmit={saveChapter} className="my-4 flex scroll-mt-20 flex-col gap-3 rounded-lg bg-surface-2 p-3">
+        <form id={chapterAnchor(entry.id)} onSubmit={saveChapter} className="my-4 flex scroll-mt-28 flex-col gap-3 rounded-lg bg-surface-2 p-3">
           <input
             type="text"
             name="label"
@@ -291,7 +291,7 @@ export function StoryEntryItem({
       );
     }
     return (
-      <div id={chapterAnchor(entry.id)} className="group my-4 scroll-mt-20 text-center">
+      <div id={chapterAnchor(entry.id)} className="group my-4 scroll-mt-28 text-center">
         <div className="flex items-center gap-3 text-muted">
           <span className="h-px flex-1 bg-line" />
           <span className="text-xs">{chapterLabelText(entry.chapter_label, chapterNumber ?? 2)}</span>

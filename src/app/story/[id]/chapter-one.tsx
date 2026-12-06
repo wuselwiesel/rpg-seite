@@ -14,7 +14,7 @@ export function ChapterOne({ storyPostId, title, label, calendar, canEdit }: { s
 
   if (editing) {
     return (
-      <div id={CHAPTER_ONE_ANCHOR} className="scroll-mt-20">
+      <div id={CHAPTER_ONE_ANCHOR} className="scroll-mt-28">
         <ChapterForm
           calendar={calendar}
           heading="Kapitel 1 benennen"

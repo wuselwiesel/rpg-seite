@@ -471,7 +471,7 @@ export function EntryList({
       <>
         <div>
           {nameFirst.has(item.id) && <BranchTag id={item.branchId} />}
-          <div className="border-r-[3px] pr-2" style={{ borderColor: branch.color }}>
+          <div className="rounded-r-[12px] border-r-4" style={{ borderColor: branch.color }}>
             {item.node}
           </div>
         </div>
