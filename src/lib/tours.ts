@@ -139,7 +139,7 @@ export const TOURS: Tour[] = [
       },
       {
         title: "Neue Szene beginnen",
-        text: "Eine Szene besteht aus Titel, Text, optional Ort, Zeit und Kalenderdatum. Unter „Mit dabei“ trägst du Charaktere ein, die auf jeden Fall teilnehmen. Sie bekommen eine Benachrichtigung und sehen auch geheime Szenen. Als Erzähler:in schreibst du neutral, ohne deinen Charakter.",
+        text: "Eine Szene besteht aus Titel, Text, optional Ort, Zeit und Kalenderdatum. Unter „Mit dabei“ trägst du Charaktere ein, die auf jeden Fall teilnehmen. Sie bekommen eine Benachrichtigung und sehen auch geheime Szenen. Als Erzähler:in schreibst du neutral, ohne deinen Charakter; gibst du dort einen Namen (und ein Bild) an, wird die Rolle als NPC gespeichert.",
         route: "/story",
         match: { attr: "compose" },
       },

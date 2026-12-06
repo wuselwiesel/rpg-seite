@@ -434,6 +434,35 @@ function branchIdFrom(formData: FormData): string | null {
   return UUID.test(v) ? v : null;
 }
 
+const NPC_NAME_MAX = 60;
+
+// „Als Erzähler:in“ mit Name: legt einen eigenen NPC an (oder nimmt den gleichnamigen eigenen wieder), damit einmalige Rollen später wieder wählbar sind.
+// Ein neu hochgeladenes Bild ersetzt das alte. Die Welt-Admins bekommen dafür keine Meldung, das wären zu viele für Nebenrollen.
+async function ensureOwnNpc(supabase: SupabaseClient, userId: string, worldId: string, name: string, avatarUrl: string): Promise<{ id: string } | { error: string }> {
+  const pattern = name.replace(/[\\%_]/g, (c) => `\\${c}`);
+  const { data: existing } = await supabase
+    .from("characters")
+    .select("id, avatar_url")
+    .eq("world_id", worldId)
+    .eq("owner_id", userId)
+    .eq("is_npc", true)
+    .is("deleted_at", null)
+    .ilike("name", pattern)
+    .limit(1)
+    .maybeSingle<{ id: string; avatar_url: string | null }>();
+  if (existing) {
+    if (avatarUrl && avatarUrl !== existing.avatar_url) await supabase.from("characters").update({ avatar_url: avatarUrl }).eq("id", existing.id);
+    return { id: existing.id };
+  }
+  const { data, error } = await supabase
+    .from("characters")
+    .insert({ owner_id: userId, world_id: worldId, name, avatar_url: avatarUrl || null, is_npc: true, species: "mensch", choices: {}, vacant: false, claimable: false })
+    .select("id")
+    .single<{ id: string }>();
+  if (error || !data) return { error: error?.message ?? "Der NPC konnte nicht angelegt werden." };
+  return { id: data.id };
+}
+
 export async function createStoryEntry(
   storyPostId: string,
   worldId: string,
@@ -455,6 +484,16 @@ export async function createStoryEntry(
 
   let characterId = await resolveWriter(user.id, worldId, String(formData.get("character_id") ?? "").trim());
   if (!characterId) return "Du brauchst zuerst einen Charakter in dieser Welt.";
+
+  // Erzähler-Modus mit Name (und Bild): Rolle für ein, zwei Auftritte. Wird als eigener NPC gespeichert, der Beitrag gehört ihm.
+  let asNpc = false;
+  const npcName = narrator ? String(formData.get("npc_name") ?? "").replace(/\s+/g, " ").trim().slice(0, NPC_NAME_MAX) : "";
+  if (npcName) {
+    const made = await ensureOwnNpc(supabase, user.id, worldId, npcName, String(formData.get("npc_avatar_url") ?? "").trim());
+    if ("error" in made) return made.error;
+    characterId = made.id;
+    asNpc = true;
+  }
 
   // Gebündelt: mehrere eigene Figuren in einer Nachricht; sie gehört der ersten Figur
   let bundledIds: string[] = [];
@@ -479,7 +518,7 @@ export async function createStoryEntry(
 
   const { error } = await supabase
     .from("story_entries")
-    .insert({ story_post_id: storyPostId, character_id: characterId, content, kind: narrator ? "narrator" : "entry", branch_id: branchIdFrom(formData) });
+    .insert({ story_post_id: storyPostId, character_id: characterId, content, kind: narrator && !asNpc ? "narrator" : "entry", branch_id: branchIdFrom(formData) });
 
   if (error) return error.message;
 
@@ -489,11 +528,11 @@ export async function createStoryEntry(
     characterId,
     `/story/${storyPostId}`,
     "hat dich in der Story erwähnt",
-    narrator,
+    narrator && !asNpc,
     mask?.label ?? null,
   );
 
-  await afterWriting(supabase, storyPostId, user.id, characterId, nextChoice, true, narrator, [...bundledIds, ...bundledMaskIds.map(maskKey)], branchIdFrom(formData));
+  await afterWriting(supabase, storyPostId, user.id, characterId, nextChoice, true, narrator && !asNpc, [...bundledIds, ...bundledMaskIds.map(maskKey)], branchIdFrom(formData));
 
   after(() => {
     // Verborgene Beiträge zählen erst nach dem Enttarnen (sonst verriete ein neues Badge den Charakter)

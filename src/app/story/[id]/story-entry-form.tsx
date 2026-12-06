@@ -12,6 +12,7 @@ import { ACTION_FAILED_EVENT } from "@/components/update-notice";
 import type { Character } from "@/lib/types";
 import { SearchSelect } from "@/components/search-select";
 import { BranchField } from "./scene-branches";
+import { AvatarUpload } from "@/components/avatar-upload";
 
 export function StoryEntryForm({
   storyPostId,
@@ -69,6 +70,9 @@ export function StoryEntryForm({
   const sentHtml = useRef("");
   const wasPending = useRef(false);
   const [bundling, setBundling] = useState(false);
+  // Erzähler-Modus: optional Name und Bild, dann wird der Beitrag als (neuer oder eigener, gleichnamiger) NPC gespeichert
+  const [npcName, setNpcName] = useState("");
+  const [npcKey, setNpcKey] = useState(0);
   const [bundleKey, setBundleKey] = useState(0);
   // Text, der beim Einschalten von „Bündeln“ schon im Schreibfeld stand: wandert in den ersten Abschnitt
   // Aktueller Stand der Abschnitte (für Zurückschalten und für den Fall, dass das Senden fehlschlägt)
@@ -241,6 +245,9 @@ export function StoryEntryForm({
     } else if (wasPending.current && !pending) {
       sentSegs.current = [];
       setBundleRestore(null);
+      // Rolle gespeichert: das nächste Erzähl-Stück startet wieder ohne Namen
+      setNpcName("");
+      setNpcKey((k) => k + 1);
       // Gesendet: Schreibfeld im Bild halten (das Sicherheitsnetz oben)
       try {
         sessionStorage.removeItem(sentKey);
@@ -258,6 +265,24 @@ export function StoryEntryForm({
       <input type="hidden" name="character_id" value={writerId} />
       <BranchField />
       {narrator && <input type="hidden" name="narrator" value="on" />}
+      {narrator && (
+        <div className="flex items-center gap-3 rounded-lg bg-surface-2 px-3 py-2">
+          <AvatarUpload key={npcKey} name="npc_avatar_url" displayName={npcName || "?"} />
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <input
+              type="text"
+              name="npc_name"
+              value={npcName}
+              onChange={(e) => setNpcName(e.target.value)}
+              maxLength={60}
+              placeholder="Name der Rolle, z. B. Wirt Harald"
+              aria-label="Name oder Bezeichnung der Rolle"
+              className="w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm text-fg outline-none focus:border-accent"
+            />
+            <p className="text-xs text-muted">{npcName.trim() ? "Wird als NPC gespeichert und ist danach unter deinen Charakteren wählbar." : "Ohne Namen schreibst du als Erzähler:in."}</p>
+          </div>
+        </div>
+      )}
       {!narrator && ownCharacters.length > 1 && (
         <button
           type="button"
@@ -338,7 +363,7 @@ export function StoryEntryForm({
           disabled={pending}
           className="rounded-md bg-accent-strong px-4 py-1.5 text-sm font-medium text-on-accent-strong transition hover:opacity-90 disabled:opacity-50"
         >
-          {pending ? "Sende..." : narrator ? "Als Erzähler:in senden" : "Weiterschreiben"}
+          {pending ? "Sende..." : narrator ? (npcName.trim() ? `Als ${npcName.trim()} senden` : "Als Erzähler:in senden") : "Weiterschreiben"}
         </button>
         {selectable.length + foreignMasks.length > 0 && (
           <label className="flex items-center gap-1.5 text-xs text-muted">
