@@ -52,7 +52,7 @@ check("Eigener Wert: Bindung an den Stat entfällt", (await page.locator('input[
 await page.keyboard.press("Alt+Period");
 await page.waitForTimeout(250);
 const toggle = page.getByRole("radiogroup", { name: "Art des Wurfs" });
-check("Umschalter Würfel / Ja / Nein ist da", (await toggle.getByRole("radio").allTextContents()).join("|") === "Würfel|Ja / Nein");
+check("Umschalter Würfel / Ja / Nein / Schicksalswiege ist da", (await toggle.getByRole("radio").allTextContents()).join("|") === "Würfel|Ja / Nein|Schicksalswiege");
 check("Standard ist der Würfelwurf", (await page.locator('input[name="label"]').count()) === 1 && (await page.getByText("Frage", { exact: true }).count()) === 0);
 await toggle.getByRole("radio", { name: "Ja / Nein" }).click();
 check("Ja/Nein: Feld „Frage“, Geheim und Würfeln, keine Zahlenfelder", (await page.getByText("Frage", { exact: true }).count()) === 1 && (await page.locator('input[name="secret"]').count()) === 1 && (await page.locator('input[name="value"]').count()) === 0 && (await page.locator('input[name="die"], select[name="die"]').count()) === 0);

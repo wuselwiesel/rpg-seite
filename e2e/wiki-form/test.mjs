@@ -79,6 +79,9 @@ async function fresh() {
 // 5. Zeitpunkt: Monate des Kalenders, Tag erst nach Monatswahl, Zeitraum
 {
   const { ctx, page } = await fresh();
+  // Zeitpunkt gibt es nur bei Ereignis, Wichtiger Moment, Ritual und Zeremonie
+  check("Ohne Typ gibt es keinen Zeitpunkt", (await page.locator('input[name="date_day"]').count()) === 0);
+  await page.getByRole("radio", { name: "Ereignis" }).click();
   const month = page.locator('select[name="date_month"]');
   check("Monatsliste hat die 12 gewöhnlichen Monate", (await month.locator("option").count()) === 13);
   const day = page.locator('input[name="date_day"]');

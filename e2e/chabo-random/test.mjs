@@ -157,7 +157,10 @@ const sum = (xs) => xs.reduce((s, x) => s + (Number(x) || 0), 0);
   const by = (l) => all.find((r) => r.label === l);
   check("Vorname „Lyra“ bleibt, leere Felder sind gefüllt", by("Vorname").value === "Lyra" && ["Nachname", "Spitzname", "Alter", "Wesen"].every((l) => by(l).value?.trim()), JSON.stringify(all.map((r) => [r.label, r.value])));
   check("Fehlende Felder wurden angelegt (Hobbys, Beruf, Eigenheiten, Lebensziel, Geheimnis, Angst)", ["Hobbys", "Beruf / Schule / AG", "Eigenheiten", "Lebensziel / Wunsch", "Geheimnis", "Größte Angst"].every((l) => by(l)?.value?.trim() && by(l).dice));
-  check("Titel und Rang bleiben leer, ohne Würfel", by("Titel").value === "" && !by("Titel").dice && by("Rang").value === "" && !by("Rang").dice);
+  // Bei Werwolf und Vampir ersetzt die Rang-Auswahl das leere freie Feld „Rang“: die Zeile fehlt dann (Wesen wird zufällig gewürfelt)
+  const rang = by("Rang");
+  const rangOk = ["Werwolf", "Vampir"].includes(by("Wesen").value) ? rang === undefined : rang && rang.value === "" && !rang.dice;
+  check("Titel und Rang bleiben leer, ohne Würfel", by("Titel").value === "" && !by("Titel").dice && Boolean(rangOk), by("Wesen").value);
   const race = await page.locator("select").first().inputValue();
   const wesen = by("Wesen").value;
   check("Besondere Natur passt zum Wesen", ({ Mensch: "none", Werwolf: "werwolf", Vampir: "vampir" })[wesen] === race, `${wesen} / ${race}`);

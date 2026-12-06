@@ -19,6 +19,23 @@ export function genericStubs(root) {
       b.onResolve({ filter: /^server-only$/ }, () => ({ path: "server-only", namespace: "empty" }));
       b.onLoad({ filter: /.*/, namespace: "empty" }, () => ({ contents: "export {}", loader: "js" }));
 
+      // next/font/google: jede Schrift (Libre_Bodoni, Inter …) wird zu einer Funktion, die Klasse und Stil leer zurückgibt
+      b.onResolve({ filter: /^next\/font\/google$/ }, () => ({ path: "next-font-google", namespace: "font-stub" }));
+      b.onLoad({ filter: /.*/, namespace: "font-stub" }, () => {
+        const names = new Set();
+        const walk = (dir) => {
+          for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+            const p = path.join(dir, e.name);
+            if (e.isDirectory()) walk(p);
+            else if (/\.tsx?$/.test(e.name)) {
+              for (const m of fs.readFileSync(p, "utf8").matchAll(/import\s*\{([^}]*)\}\s*from\s*"next\/font\/google"/g)) m[1].split(",").forEach((n) => n.trim() && names.add(n.trim().split(/\s+as\s+/)[0]));
+            }
+          }
+        };
+        walk(path.join(root, "src"));
+        return { contents: `const font: any = () => ({ className: "", style: {}, variable: "" });\n${[...names].map((n) => `export const ${n}: any = font;`).join("\n")}`, loader: "ts" };
+      });
+
       b.onResolve({ filter: /^(web-push|next\/(headers|cache|server))$/ }, (a) => ({ path: a.path, namespace: "server-stub" }));
       b.onLoad({ filter: /.*/, namespace: "server-stub" }, (a) => ({
         contents: `const f: any = () => f; ${SERVER_MODULES[a.path].map((n) => `export const ${n}: any = f;`).join(" ")} export default f;`,
