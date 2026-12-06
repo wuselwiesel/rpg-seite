@@ -630,7 +630,7 @@ export default async function StoryPostDetailPage({
           {(entries?.length ?? 0) > 1 && <JumpToLast variant="inline" />}
         </div>
       </div>
-      {/* Schwebende Sprungknöpfe untereinander: Pfeil nach oben, Kapitel (nur Symbol), ganz unten „Zur letzten Nachricht“ */}
+      {/* Schwebende Sprungknöpfe untereinander: Pfeil nach oben, Kapitel (nur Symbol), ganz unten Pfeil nach unten (zur letzten Nachricht) */}
       <div className="pointer-events-none fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-20 flex flex-col items-end gap-2 lg:bottom-6">
         {/* Pfeil nach oben ganz oben, damit er in der Szene nichts verdeckt */}
         {(entries?.length ?? 0) > 5 && <JumpToStartFloating />}
