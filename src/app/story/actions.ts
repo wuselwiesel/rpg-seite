@@ -352,13 +352,20 @@ async function notifyTurn(
   neutralActor = false,
   // Schreibende Person ist verborgen: nur der Name des Profils, kein Bild
   hiddenName: string | null = null,
+  // Beitrag im Handlungsstrang: Meldung nennt ihn hinter dem Szenentitel („Szene“ · „Strang“); null = Hauptstrang
+  branchId: string | null = null,
 ) {
+  let where = `„${title}“`;
+  if (branchId) {
+    const { data: branch } = await supabase.from("scene_branches").select("name").eq("id", branchId).eq("story_post_id", storyPostId).maybeSingle<{ name: string }>();
+    if (branch?.name) where += ` · „${branch.name}“`;
+  }
   const { data: writer } = await supabase.from("characters").select("name, avatar_url").eq("id", writerCharacterId).maybeSingle();
   const actorName = neutralActor ? "Erzähler:in" : (hiddenName ?? writer?.name ?? "Jemand");
   const actorAvatarUrl = neutralActor || hiddenName ? null : (writer?.avatar_url ?? null);
   // Ein verborgenes Profil ist dran: die Datenbank stellt die Meldung zu, ohne zu verraten, wem
   if (isMaskKey(turnCharacterId)) {
-    await supabase.rpc("notify_scene_mask", { p_mask: maskIdFromKey(turnCharacterId), p_type: "turn", p_actor_name: actorName, p_actor_avatar_url: actorAvatarUrl, p_message: `wartet in „${title}“ auf dich` });
+    await supabase.rpc("notify_scene_mask", { p_mask: maskIdFromKey(turnCharacterId), p_type: "turn", p_actor_name: actorName, p_actor_avatar_url: actorAvatarUrl, p_message: `wartet in ${where} auf dich` });
     return;
   }
   const { data: target } = await supabase.from("characters").select("owner_id, name").eq("id", turnCharacterId).maybeSingle();
@@ -369,7 +376,7 @@ async function notifyTurn(
     actorName,
     actorAvatarUrl,
     link: `/story/${storyPostId}?as=${turnCharacterId}&ziel=ende`,
-    message: `wartet in „${title}“ auf dich`,
+    message: `wartet in ${where} auf dich`,
     recipientName: target.name,
   });
 }
@@ -485,7 +492,7 @@ export async function createStoryEntry(
     mask?.label ?? null,
   );
 
-  await afterWriting(supabase, storyPostId, user.id, characterId, nextChoice, true, narrator, [...bundledIds, ...bundledMaskIds.map(maskKey)]);
+  await afterWriting(supabase, storyPostId, user.id, characterId, nextChoice, true, narrator, [...bundledIds, ...bundledMaskIds.map(maskKey)], branchIdFrom(formData));
 
   after(() => {
     // Verborgene Beiträge zählen erst nach dem Enttarnen (sonst verriete ein neues Badge den Charakter)
@@ -506,6 +513,7 @@ async function afterWriting(
   notify = true,
   neutralActor = false,
   alsoOwnIds: string[] = [],
+  branchId: string | null = null,
 ) {
   const { data: before } = await supabase
     .from("story_posts")
@@ -518,7 +526,7 @@ async function afterWriting(
   const next = await assignNextTurn(supabase, storyPostId, characterId, chosen ? maskKey(chosen.id) : nextChoice, mask ? [...alsoOwnIds, maskKey(mask.id)] : alsoOwnIds);
   const previous = before?.turn_mask_id ? maskKey(before.turn_mask_id as string) : before?.turn_character_id;
   if (notify && next && next !== previous && before) {
-    await notifyTurn(supabase, storyPostId, await sceneNotificationTitle(supabase, storyPostId, before.title), userId, characterId, next, neutralActor, mask?.label ?? null);
+    await notifyTurn(supabase, storyPostId, await sceneNotificationTitle(supabase, storyPostId, before.title), userId, characterId, next, neutralActor, mask?.label ?? null, branchId);
   }
 }
 
@@ -1377,7 +1385,7 @@ async function performDiceRoll(
 
   // Bei einem Wurf auf jemanden gibt es schon die Wurf-Benachrichtigung.
   const targetKey = target?.maskId ? maskKey(target.maskId) : (target?.characterId ?? "");
-  await afterWriting(supabase, storyPostId, userId, characterId, targetKey, !target);
+  await afterWriting(supabase, storyPostId, userId, characterId, targetKey, !target, false, [], params.branchId ?? null);
 
   if (target && target.characterId !== characterId) {
     const { data: actorRow } = await supabase.from("characters").select("name, avatar_url").eq("id", characterId).maybeSingle();
@@ -1530,7 +1538,7 @@ async function postYesNoRoll(
   });
   if (error) return { error: error.message };
 
-  if (!secret) await afterWriting(supabase, storyPostId, user.id, characterId, "", true);
+  if (!secret) await afterWriting(supabase, storyPostId, user.id, characterId, "", true, false, [], branchIdFrom(formData));
 
   // Gehört der Charakter jemand anderem, bekommt die Person Bescheid (nicht bei geheimen Würfen, die sieht sie nicht)
   if (!secret && target && target.ownerId !== user.id) {
