@@ -1,3 +1,4 @@
+import { DEFAULT_AVATAR_URL } from "@/lib/default-avatar";
 import Link from "next/link";
 import { chaboLabel } from "@/lib/chabo-label";
 import { notFound, redirect } from "next/navigation";
@@ -105,12 +106,8 @@ export default async function PreviewCharacterPage({
         <header className="px-2 sm:px-4">
           <div className="-mt-12 flex items-end justify-between gap-4 sm:-mt-16">
             <div className="h-[88px] w-[88px] shrink-0 overflow-hidden rounded-full border-4 border-app bg-surface-2 sm:h-[128px] sm:w-[128px]">
-              {character.avatar_url ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img loading="lazy" decoding="async" src={character.avatar_url} alt={character.name} className="h-full w-full object-cover" />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center text-3xl font-semibold sm:text-5xl">{character.name.charAt(0).toUpperCase()}</div>
-              )}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img loading="lazy" decoding="async" src={character.avatar_url || DEFAULT_AVATAR_URL} alt={character.name} className="h-full w-full object-cover" />
             </div>
             <div className="pb-1">
               {world.is_member ? (
