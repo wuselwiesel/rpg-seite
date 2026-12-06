@@ -13,6 +13,7 @@ import type { Character } from "@/lib/types";
 import { SearchSelect } from "@/components/search-select";
 import { BranchField } from "./scene-branches";
 import { AvatarUpload } from "@/components/avatar-upload";
+import { DEFAULT_AVATAR_URL } from "@/lib/default-avatar";
 
 export function StoryEntryForm({
   storyPostId,
@@ -267,7 +268,7 @@ export function StoryEntryForm({
       {narrator && <input type="hidden" name="narrator" value="on" />}
       {narrator && (
         <div className="flex items-center gap-3 rounded-lg bg-surface-2 px-3 py-2">
-          <AvatarUpload key={npcKey} name="npc_avatar_url" displayName={npcName || "?"} />
+          <AvatarUpload key={npcKey} name="npc_avatar_url" displayName={npcName || "?"} initialUrl={DEFAULT_AVATAR_URL} placeholderUrl={DEFAULT_AVATAR_URL} />
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <input
               type="text"

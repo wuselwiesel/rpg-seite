@@ -19,6 +19,7 @@ import { getOwnCharacters } from "@/lib/active-character";
 import { isEmptyRecap, recapToHtml } from "@/lib/recap-html";
 import { extractHashtags } from "@/lib/hashtags";
 import { notifyMentionedCharacterIds, createNotification } from "@/lib/notifications";
+import { DEFAULT_AVATAR_URL } from "@/lib/default-avatar";
 import { parseMentionedCharacterIdsFromHtml } from "@/lib/mentions";
 import { isRateLimited } from "@/lib/rate-limit";
 import { natureStateOf } from "@/lib/nature-stages";
@@ -450,13 +451,16 @@ async function ensureOwnNpc(supabase: SupabaseClient, userId: string, worldId: s
     .ilike("name", pattern)
     .limit(1)
     .maybeSingle<{ id: string; avatar_url: string | null }>();
+  // Das Standardbild gilt nicht als gewähltes Bild: ein vorhandenes eigenes Bild des NPCs bleibt
+  const chosen = avatarUrl && avatarUrl !== DEFAULT_AVATAR_URL ? avatarUrl : "";
   if (existing) {
-    if (avatarUrl && avatarUrl !== existing.avatar_url) await supabase.from("characters").update({ avatar_url: avatarUrl }).eq("id", existing.id);
+    const next = chosen || existing.avatar_url || DEFAULT_AVATAR_URL;
+    if (next !== existing.avatar_url) await supabase.from("characters").update({ avatar_url: next }).eq("id", existing.id);
     return { id: existing.id };
   }
   const { data, error } = await supabase
     .from("characters")
-    .insert({ owner_id: userId, world_id: worldId, name, avatar_url: avatarUrl || null, is_npc: true, species: "mensch", choices: {}, vacant: false, claimable: false })
+    .insert({ owner_id: userId, world_id: worldId, name, avatar_url: chosen || DEFAULT_AVATAR_URL, is_npc: true, species: "mensch", choices: {}, vacant: false, claimable: false })
     .select("id")
     .single<{ id: string }>();
   if (error || !data) return { error: error?.message ?? "Der NPC konnte nicht angelegt werden." };

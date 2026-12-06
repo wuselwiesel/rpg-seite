@@ -17,6 +17,7 @@ export function AvatarUpload({
   bucket = "avatars",
   variant = "circle",
   onChange,
+  placeholderUrl,
 }: {
   name: string;
   initialUrl?: string | null;
@@ -27,6 +28,8 @@ export function AvatarUpload({
   variant?: "circle" | "cover" | "world" | "portrait" | "standard" | "icon";
   // Meldet die neue Adresse (z. B. für Formulare, die nicht über das versteckte Feld laufen)
   onChange?: (url: string) => void;
+  // Standardbild, das schon als Vorschau dasteht: zählt nicht als gewähltes Bild (Knopf heißt weiter „Bild hochladen“)
+  placeholderUrl?: string;
 }) {
   const [url, setUrl] = useState(initialUrl ?? "");
   const [uploading, setUploading] = useState(false);
@@ -181,7 +184,7 @@ export function AvatarUpload({
       )}
       <div className="flex flex-col gap-1">
         <label className="cursor-pointer text-sm text-accent hover:underline">
-          {uploading ? "Lädt hoch..." : url ? (variant === "icon" ? "Icon ändern" : "Bild ändern") : variant === "icon" ? "Icon hochladen" : "Bild hochladen"}
+          {uploading ? "Lädt hoch..." : url && url !== placeholderUrl ? (variant === "icon" ? "Icon ändern" : "Bild ändern") : variant === "icon" ? "Icon hochladen" : "Bild hochladen"}
           <input
             type="file"
             accept={variant === "icon" ? "image/png,image/svg+xml,image/webp,image/gif" : "image/*"}
