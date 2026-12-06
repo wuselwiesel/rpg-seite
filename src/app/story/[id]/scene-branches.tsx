@@ -26,6 +26,16 @@ type Value = {
   remove: (id: string) => Promise<string | null>;
 };
 
+// Schlägt der Aufruf selbst fehl (Verbindung weg, Seite nach einer Aktualisierung veraltet), bleibt kein Knopf ewig auf „Lege an …“ hängen
+const FAILED = "Das hat gerade nicht geklappt. Lade die Seite neu und versuche es noch einmal.";
+async function safely<T>(run: () => Promise<T>): Promise<T | { error: string }> {
+  try {
+    return await run();
+  } catch {
+    return { error: FAILED };
+  }
+}
+
 const Context = createContext<Value>({
   branches: [],
   canCreate: false,
@@ -91,7 +101,7 @@ export function SceneBranchProvider({
 
   const create = useCallback(
     async (name: string, color: string) => {
-      const res = await createSceneBranch(storyPostId, name, color);
+      const res = await safely(() => createSceneBranch(storyPostId, name, color));
       if ("error" in res) return res.error;
       setFresh((prev) => [...prev.filter((b) => b.id !== res.branch.id), res.branch]);
       setWriteTo(res.branch.id);
@@ -102,7 +112,7 @@ export function SceneBranchProvider({
 
   const rename = useCallback(
     async (id: string, name: string) => {
-      const res = await renameSceneBranch(storyPostId, id, name);
+      const res = await safely(() => renameSceneBranch(storyPostId, id, name));
       if ("error" in res) return res.error;
       setFresh((prev) => [...prev.filter((b) => b.id !== id), res.branch]);
       return null;
@@ -111,8 +121,8 @@ export function SceneBranchProvider({
   );
   const remove = useCallback(
     async (id: string) => {
-      const err = await deleteSceneBranch(storyPostId, id);
-      if (err) return err;
+      const err = await safely(() => deleteSceneBranch(storyPostId, id));
+      if (err) return typeof err === "string" ? err : err.error;
       setRemoved((prev) => new Set(prev).add(id));
       setWriteTo((cur) => (cur === id ? null : cur));
       setFilter((cur) => (cur === id ? null : cur));
