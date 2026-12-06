@@ -30,6 +30,7 @@ import { AttachmentPreview, ChatMedia } from "@/components/chat-media";
 import { useImageDraft } from "@/lib/chat-image";
 import { createClient } from "@/lib/supabase/client";
 import { GroupMembers, type ChatMember } from "./group-members";
+import { SwipeToReply } from "@/components/swipe-to-reply";
 
 export type { AccountMessage };
 
@@ -455,7 +456,16 @@ export function AccountChatRoom({
                 ) : (
                   <>
                   {runStart && <p className="mb-0.5 ml-9 mt-1 flex items-center gap-1 text-xs font-medium text-muted">{sender?.name ?? "…"}<NameBadge userId={m.sender_id} symbolOnly /></p>}
-                  <div className={`group flex items-end gap-1.5 ${mine ? "flex-row-reverse" : ""}`}>
+                  <SwipeToReply
+                    onReply={() => {
+                      if (m.pending) return;
+                      setReplyTo(m);
+                      setActiveId(null);
+                      inputRef.current?.focus();
+                    }}
+                    disabled={!!m.pending}
+                    className={`group flex items-end gap-1.5 ${mine ? "flex-row-reverse" : ""}`}
+                  >
                     {!isDirect && !mine && (
                       <span className="w-7 shrink-0 self-end">
                         {runStart && <ZoomAvatar name={sender?.name ?? "?"} avatarUrl={sender?.avatarUrl ?? null} size={28} />}
@@ -577,7 +587,7 @@ export function AccountChatRoom({
                         </>)}
                       </span>
                     )}
-                  </div>
+                  </SwipeToReply>
                   {reactionChips && reactionChips.size > 0 && (
                     <div className={`mt-0.5 flex flex-wrap gap-1 ${mine ? "justify-end" : isDirect ? "" : "ml-9"}`}>
                       {[...reactionChips.entries()].map(([emoji, userIds]) => {

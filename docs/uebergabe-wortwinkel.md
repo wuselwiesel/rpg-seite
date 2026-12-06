@@ -1010,3 +1010,8 @@ Alle auf Wunsch der Nutzerin („setze alles davon um“), ohne Datenbankänderu
 - **Filter:** `/wiki/kalender?charakter=<id>`. Szene: angelegt (nicht als Erzähler:in), „mit dabei“ oder darin geschrieben; Kapitel: darin geschrieben. Bloße Erwähnungen zählen nicht.
 - **Tag wandert mit:** Das Widget zeigt den Tag des neuesten datierten Kapitels; „Zeit stellen“ ändert dann nur die Uhrzeit und verweist auf „Kapitel bearbeiten“. Die Zeit-Marke unter dem Titel bleibt der Anfangstag.
 
+
+## Wischen zum Antworten (6. Dezember)
+
+- `components/swipe-to-reply.tsx`: Nachricht nach rechts wischen löst „Antworten“ aus (Zug ab ca. 56 px, kurzes Vibrieren, Pfeil als Hinweis). Verwendet in Charakter-Chats (`message-bubble.tsx`), Redaktions-Chat (`account-chat-room.tsx`) und Raum-Chats (`bubble-rooms.tsx`).
+- Am echten Handy noch nicht getestet; Werte (Schwelle, Neigung) ggf. nachjustieren.

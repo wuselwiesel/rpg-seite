@@ -29,6 +29,7 @@ import { ZoomAvatar } from "@/components/zoom-avatar";
 import { useImageDraft, uploadChatImage } from "@/lib/chat-image";
 import { parseSystemMessage } from "@/lib/system-message";
 import { SENDER_COLOR_CLASS, senderColorStyle } from "@/lib/sender-color";
+import { SwipeToReply } from "@/components/swipe-to-reply";
 
 // Lädt die eigenen Chat-Farben (nur lesen; geändert wird im Vollbild-Chat).
 function useChatThemeStyle(kind: "account" | "rp", chatId: string, userId: string) {
@@ -205,9 +206,14 @@ function MiniThread({
               );
             }
             return (
-              <div
+              <SwipeToReply
                 key={m.id}
-                className={`relative flex flex-col ${m.mine ? "items-end" : "items-start"} ${showNames && !m.mine ? "pl-6" : ""}`}
+                onReply={() => {
+                  setReplyTo(m);
+                  setActiveId(null);
+                }}
+                disabled={!onReact || !!m.pending || editingId === m.id}
+                className={`flex flex-col ${m.mine ? "items-end" : "items-start"} ${showNames && !m.mine ? "pl-6" : ""}`}
               >
                 {showNames && !m.mine && (
                   <span className="absolute bottom-0 left-0">
@@ -372,7 +378,7 @@ function MiniThread({
                     )}
                   </div>
                 )}
-              </div>
+              </SwipeToReply>
             );
           })}
           <TypingLine names={typingNames} className="px-1" />
