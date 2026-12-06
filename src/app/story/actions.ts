@@ -375,7 +375,8 @@ async function notifyTurn(
     type: "turn",
     actorName,
     actorAvatarUrl,
-    link: `/story/${storyPostId}?as=${turnCharacterId}&ziel=ende`,
+    // strang=: öffnet den Strang (Kennung oder „main“); Szenen ohne Stränge ignorieren den Zusatz
+    link: `/story/${storyPostId}?as=${turnCharacterId}&ziel=ende&strang=${branchId ?? "main"}`,
     message: `wartet in ${where} auf dich`,
     recipientName: target.name,
   });

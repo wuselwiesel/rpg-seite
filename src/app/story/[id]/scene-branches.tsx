@@ -121,6 +121,15 @@ export function SceneBranchProvider({
   useEffect(() => {
     if (restored.current || all.length === 0) return;
     restored.current = true;
+    // Link aus einer Benachrichtigung (?strang=<Kennung> oder main): diesen Strang ansehen und darin schreiben
+    const wanted = new URLSearchParams(window.location.search).get("strang");
+    if (wanted === MAIN || (wanted && all.some((b) => b.id === wanted))) {
+      window.setTimeout(() => {
+        setFilter(wanted);
+        setWriteTo(wanted === MAIN ? null : wanted);
+      }, 0);
+      return;
+    }
     let saved: string | null = null;
     try {
       saved = localStorage.getItem(writeKey);
@@ -129,7 +138,7 @@ export function SceneBranchProvider({
       const id = saved;
       window.setTimeout(() => setWriteToState(id), 0);
     }
-  }, [all, writeKey]);
+  }, [all, writeKey, setWriteTo]);
 
   useEffect(() => {
     const supabase = createClient();

@@ -78,7 +78,7 @@ export default async function StoryPostDetailPage({
   searchParams,
 }: PageProps<"/story/[id]">) {
   const { id } = await params;
-  const { as: asCharacterId, ziel, zusammenfassung, chat: chatParam, sitzung } = await searchParams;
+  const { as: asCharacterId, ziel, zusammenfassung, chat: chatParam, sitzung, strang } = await searchParams;
   // Aus einer Benachrichtigung ("… wartet auf dich"): direkt zum letzten Beitrag springen.
   const jumpToLast = ziel === "ende" || typeof asCharacterId === "string";
   const supabase = await createClient();
@@ -119,7 +119,7 @@ export default async function StoryPostDetailPage({
       .eq("owner_id", user.id)
       .maybeSingle();
     if (wanted) {
-      return redirectToRoute(`/switch-character?character=${wanted.id}&next=${encodeURIComponent(`/story/${id}?ziel=ende`)}`);
+      return redirectToRoute(`/switch-character?character=${wanted.id}&next=${encodeURIComponent(`/story/${id}?ziel=ende${typeof strang === "string" ? `&strang=${encodeURIComponent(strang)}` : ""}`)}`);
     }
   }
 
