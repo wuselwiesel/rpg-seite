@@ -15,7 +15,7 @@ import { getActiveWorld } from "@/lib/worlds";
 import { sanitizePostHtml } from "@/lib/sanitize";
 import { stripHtml } from "@/lib/strip-html";
 import { buildSegments, segmentCharacterIds } from "@/lib/segments";
-import { getOwnCharacters } from "@/lib/active-character";
+import { getOwnCharacters, getOwnNpcs } from "@/lib/active-character";
 import { isEmptyRecap, recapToHtml } from "@/lib/recap-html";
 import { extractHashtags } from "@/lib/hashtags";
 import { notifyMentionedCharacterIds, createNotification } from "@/lib/notifications";
@@ -395,6 +395,8 @@ async function bundleFromForm(
   openIds: ReadonlySet<string> = new Set(),
   // Beim Bearbeiten: Profil, dem die ganze Nachricht gehört (null: offene Nachricht)
   editing: { maskId: string | null } | null = null,
+  // Neu angelegte oder wiederverwendete NPCs dieser Nachricht (Erzähler-Modus): Kennung → Name
+  npcs: ReadonlyMap<string, string> = new Map(),
 ): Promise<{ error: string } | { content: string; firstId: string; ids: string[]; maskIds: string[] } | null> {
   const raw = formData.get("segments");
   if (typeof raw !== "string" || !raw) return null;
@@ -405,11 +407,11 @@ async function bundleFromForm(
     return { error: "Die gebündelte Nachricht konnte nicht gelesen werden." };
   }
   if (!Array.isArray(parsed) || parsed.length === 0 || parsed.length > 8) return { error: "Eine gebündelte Nachricht hat 1 bis 8 Abschnitte." };
-  const own = await getOwnCharacters(userId, worldId);
+  const own = [...(await getOwnCharacters(userId, worldId)), ...(await getOwnNpcs(userId, worldId))];
   const parts: { id: string; name: string; html: string; characterId: string; maskId: string | null }[] = [];
   for (const p of parsed) {
     const chosen = masks.find((m) => m.id === p.character_id);
-    const character = own.find((c) => c.id === (chosen?.characterId ?? p.character_id));
+    const character = own.find((c) => c.id === (chosen?.characterId ?? p.character_id)) ?? (typeof p.character_id === "string" && npcs.has(p.character_id) ? { id: p.character_id, name: npcs.get(p.character_id) as string } : undefined);
     if (!character) return { error: "Du kannst nur mit deinen eigenen Charakteren schreiben." };
     const mask = chosen ?? (openIds.has(character.id) ? undefined : masks.find((m) => m.characterId === character.id));
     const html = sanitizePostHtml(String(p.html ?? "").trim());
@@ -503,8 +505,30 @@ export async function createStoryEntry(
   let bundledIds: string[] = [];
   let bundledMaskIds: string[] = [];
   const ownMasks = await getOwnMasks(supabase, storyPostId);
-  if (isBundle && !narrator) {
-    const bundle = await bundleFromForm(formData, user.id, worldId, ownMasks);
+  // Erzähler-Modus gebündelt: jeder Abschnitt ist eine Rolle mit Namen, die als eigener NPC gespeichert wird (neu oder gleichnamig wiederverwendet)
+  const bundleNpcs = new Map<string, string>();
+  if (isBundle && narrator) {
+    let rows: { character_id?: unknown; html?: unknown; npc_name?: unknown; npc_avatar_url?: unknown }[];
+    try {
+      rows = JSON.parse(String(formData.get("segments")));
+    } catch {
+      return "Die gebündelte Nachricht konnte nicht gelesen werden.";
+    }
+    if (!Array.isArray(rows)) return "Die gebündelte Nachricht konnte nicht gelesen werden.";
+    for (const r of rows) {
+      if (!stripHtml(String(r.html ?? "")) && !String(r.html ?? "").includes("<img")) continue;
+      const name = String(r.npc_name ?? "").replace(/\s+/g, " ").trim().slice(0, NPC_NAME_MAX);
+      if (!name) return "Gib jedem Abschnitt einen Namen (Name der Rolle).";
+      const made = await ensureOwnNpc(supabase, user.id, worldId, name, String(r.npc_avatar_url ?? "").trim());
+      if ("error" in made) return made.error;
+      bundleNpcs.set(made.id, name);
+      r.character_id = made.id;
+    }
+    formData.set("segments", JSON.stringify(rows));
+    asNpc = true;
+  }
+  if (isBundle) {
+    const bundle = await bundleFromForm(formData, user.id, worldId, ownMasks, new Set(), null, bundleNpcs);
     if (bundle && "error" in bundle) return bundle.error;
     if (bundle) {
       content = bundle.content;

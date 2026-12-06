@@ -73,6 +73,7 @@ export function StoryEntryForm({
   const [bundling, setBundling] = useState(false);
   // Erzähler-Modus: optional Name und Bild, dann wird der Beitrag als (neuer oder eigener, gleichnamiger) NPC gespeichert
   const [npcName, setNpcName] = useState("");
+  const [npcAvatar, setNpcAvatar] = useState("");
   const [npcKey, setNpcKey] = useState(0);
   const [bundleKey, setBundleKey] = useState(0);
   // Text, der beim Einschalten von „Bündeln“ schon im Schreibfeld stand: wandert in den ersten Abschnitt
@@ -109,7 +110,8 @@ export function StoryEntryForm({
   function stashBundle(segs: BundleSegment[]) {
     bundleSegs.current = segs;
     const hasText = segs.some((sg) => sg.html.replace(/<[^>]*>/g, "").trim());
-    saveBundleDraft({ segments: hasText ? JSON.stringify(segs) : "" });
+    // Rollen aus dem Erzähler-Modus werden nicht als Entwurf gesichert (der Entwurf gehört zu den eigenen Charakteren)
+    if (!narrator) saveBundleDraft({ segments: hasText ? JSON.stringify(segs) : "" });
   }
 
   // Wie im Chat: Nach dem Senden bleibt das Schreibfeld an derselben Stelle auf dem Bildschirm (die neue Nachricht schiebt sich darüber),
@@ -248,6 +250,7 @@ export function StoryEntryForm({
       setBundleRestore(null);
       // Rolle gespeichert: das nächste Erzähl-Stück startet wieder ohne Namen
       setNpcName("");
+      setNpcAvatar("");
       setNpcKey((k) => k + 1);
       // Gesendet: Schreibfeld im Bild halten (das Sicherheitsnetz oben)
       try {
@@ -266,9 +269,9 @@ export function StoryEntryForm({
       <input type="hidden" name="character_id" value={writerId} />
       <BranchField />
       {narrator && <input type="hidden" name="narrator" value="on" />}
-      {narrator && (
+      {narrator && !bundling && (
         <div className="flex items-center gap-3 rounded-lg bg-surface-2 px-3 py-2">
-          <AvatarUpload key={npcKey} name="npc_avatar_url" displayName={npcName || "?"} initialUrl={DEFAULT_AVATAR_URL} placeholderUrl={DEFAULT_AVATAR_URL} />
+          <AvatarUpload key={npcKey} name="npc_avatar_url" displayName={npcName || "?"} initialUrl={DEFAULT_AVATAR_URL} placeholderUrl={DEFAULT_AVATAR_URL} onChange={setNpcAvatar} />
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <input
               type="text"
@@ -284,7 +287,7 @@ export function StoryEntryForm({
           </div>
         </div>
       )}
-      {!narrator && ownCharacters.length > 1 && (
+      {(narrator || ownCharacters.length > 1) && (
         <button
           type="button"
           onClick={() => {
@@ -292,10 +295,15 @@ export function StoryEntryForm({
               const carried = latestHtml.current || (resetKey > 0 ? restoreText : draft.content);
               setCarryOver(carried);
               setBundleRestore(null);
-              bundleSegs.current = [
-                { characterId: writerId, html: carried },
-                { characterId: suggestBundleCharacter(ownCharacters, [writerId], recentCharacterIds) ?? writerId, html: "" },
-              ];
+              bundleSegs.current = narrator
+                ? [
+                    { characterId: "", html: carried, npcName, npcAvatarUrl: npcAvatar },
+                    { characterId: "", html: "", npcName: "" },
+                  ]
+                : [
+                    { characterId: writerId, html: carried },
+                    { characterId: suggestBundleCharacter(ownCharacters, [writerId], recentCharacterIds) ?? writerId, html: "" },
+                  ];
             } else {
               // Zurück zum normalen Schreibfeld: die Texte der Abschnitte wandern zusammen hinein
               const merged = bundleSegs.current.map((sg) => sg.html).filter((h) => h.replace(/<[^>]*>/g, "").trim()).join("");
@@ -316,18 +324,25 @@ export function StoryEntryForm({
           Bündeln
         </button>
       )}
-      {bundling && !narrator && ownCharacters.length > 1 ? (
+      {bundling && (narrator || ownCharacters.length > 1) ? (
         <BundleBuilder
           key={bundleKey}
           ownCharacters={ownCharacters}
           recentCharacterIds={recentCharacterIds}
           mentionCharacters={characters}
           showHidden
+          npc={narrator}
           initial={
-            bundleRestore ?? [
-              { characterId: writerId, html: carryOver },
-              { characterId: suggestBundleCharacter(ownCharacters, [writerId], recentCharacterIds) ?? writerId, html: "" },
-            ]
+            bundleRestore ??
+            (narrator
+              ? [
+                  { characterId: "", html: carryOver, npcName, npcAvatarUrl: npcAvatar },
+                  { characterId: "", html: "", npcName: "" },
+                ]
+              : [
+                  { characterId: writerId, html: carryOver },
+                  { characterId: suggestBundleCharacter(ownCharacters, [writerId], recentCharacterIds) ?? writerId, html: "" },
+                ])
           }
           showToolbar={showToolbar}
           onTyping={onTyping}
@@ -364,7 +379,7 @@ export function StoryEntryForm({
           disabled={pending}
           className="rounded-md bg-accent-strong px-4 py-1.5 text-sm font-medium text-on-accent-strong transition hover:opacity-90 disabled:opacity-50"
         >
-          {pending ? "Sende..." : narrator ? (npcName.trim() ? `Als ${npcName.trim()} senden` : "Als Erzähler:in senden") : "Weiterschreiben"}
+          {pending ? "Sende..." : narrator ? (bundling ? "Gebündelt senden" : npcName.trim() ? `Als ${npcName.trim()} senden` : "Als Erzähler:in senden") : "Weiterschreiben"}
         </button>
         {selectable.length + foreignMasks.length > 0 && (
           <label className="flex items-center gap-1.5 text-xs text-muted">

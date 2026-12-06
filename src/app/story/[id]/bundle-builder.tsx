@@ -8,8 +8,11 @@ import { hasContent } from "@/lib/has-content";
 import type { Character } from "@/lib/types";
 import { suggestBundleCharacter } from "@/lib/bundle-suggest";
 import { useSceneMasks } from "./scene-masks";
+import { AvatarUpload } from "@/components/avatar-upload";
+import { DEFAULT_AVATAR_URL } from "@/lib/default-avatar";
 
-export type BundleSegment = { characterId: string; html: string };
+// npcName/npcAvatarUrl: nur im Erzähler-Modus (Abschnitt = Rolle, die als NPC gespeichert wird)
+export type BundleSegment = { characterId: string; html: string; npcName?: string; npcAvatarUrl?: string };
 type Row = BundleSegment & { key: number };
 
 // Wie die Aktions-Symbole in den Nachrichten: mit Maus erst beim Darüberfahren, am Handy erst nach Antippen der Zeile
@@ -27,6 +30,7 @@ export function BundleBuilder({
   onTyping,
   onChange,
   showHidden = false,
+  npc = false,
 }: {
   ownCharacters: Character[];
   mentionCharacters: Character[];
@@ -38,6 +42,8 @@ export function BundleBuilder({
   onChange?: (segments: BundleSegment[]) => void;
   // Beim Neuschreiben: bei verborgenen Charakteren anzeigen, unter welcher Bezeichnung der Abschnitt erscheint
   showHidden?: boolean;
+  // Erzähler-Modus: je Abschnitt Name und Bild einer Rolle statt eines eigenen Charakters
+  npc?: boolean;
 }) {
   const { own: ownMasks } = useSceneMasks();
   const counter = useRef(initial.length);
@@ -49,12 +55,17 @@ export function BundleBuilder({
   function commit(next: Row[]) {
     rowsRef.current = next;
     setRows(next);
-    onChange?.(next.map(({ characterId, html }) => ({ characterId, html })));
+    onChange?.(next.map(({ characterId, html, npcName, npcAvatarUrl }) => ({ characterId, html, ...(npc ? { npcName, npcAvatarUrl } : {}) })));
   }
 
   function addRow() {
     // Als Nächstes einen der zuletzt benutzten Charaktere vorschlagen (einen, der noch nicht in der Nachricht steht)
     const current = rowsRef.current;
+    if (npc) {
+      counter.current += 1;
+      commit([...current, { key: counter.current, characterId: "", html: "", npcName: "" }]);
+      return;
+    }
     const next = suggestBundleCharacter(ownCharacters, current.map((r) => r.characterId), recentCharacterIds) ?? ownCharacters[0].id;
     counter.current += 1;
     commit([...current, { key: counter.current, characterId: next, html: "" }]);
@@ -62,10 +73,10 @@ export function BundleBuilder({
 
   return (
     <div className="flex flex-col gap-3">
-      <input type="hidden" name="segments" value={JSON.stringify(rows.map((r) => ({ character_id: r.characterId, html: r.html })))} />
+      <input type="hidden" name="segments" value={JSON.stringify(rows.map((r) => ({ character_id: r.characterId, html: r.html, ...(npc ? { npc_name: r.npcName ?? "", npc_avatar_url: r.npcAvatarUrl ?? "" } : {}) })))} />
       {rows.map((row) => {
-        const character = ownCharacters.find((c) => c.id === row.characterId) ?? ownCharacters[0];
-        const hidden = showHidden ? ownMasks.find((m) => m.characterId === character.id) : undefined;
+        const character = npc ? undefined : (ownCharacters.find((c) => c.id === row.characterId) ?? ownCharacters[0]);
+        const hidden = showHidden && character ? ownMasks.find((m) => m.characterId === character.id) : undefined;
         return (
           <div
             key={row.key}
@@ -79,12 +90,35 @@ export function BundleBuilder({
           >
             <div className="mb-2 flex items-center gap-2">
               <div className="min-w-0 flex-1">
-                <WriterSelect
-                  label=""
-                  characters={ownCharacters}
-                  value={row.characterId}
-                  onChange={(id) => commit(rowsRef.current.map((r) => (r.key === row.key ? { ...r, characterId: id } : r)))}
-                />
+                {npc ? (
+                  <div className="flex items-center gap-3">
+                    <AvatarUpload
+                      key={`${row.key}-${row.npcAvatarUrl ?? ""}`}
+                      name={`bundle-avatar-${row.key}`}
+                      displayName={row.npcName || "?"}
+                      initialUrl={row.npcAvatarUrl || DEFAULT_AVATAR_URL}
+                      placeholderUrl={DEFAULT_AVATAR_URL}
+                      onChange={(url) => commit(rowsRef.current.map((r) => (r.key === row.key ? { ...r, npcAvatarUrl: url } : r)))}
+                    />
+                    <input
+                      type="text"
+                      list="eigene-npcs"
+                      value={row.npcName ?? ""}
+                      onChange={(e) => commit(rowsRef.current.map((r) => (r.key === row.key ? { ...r, npcName: e.target.value } : r)))}
+                      maxLength={60}
+                      placeholder="Name der Rolle"
+                      aria-label="Name oder Bezeichnung der Rolle"
+                      className="min-w-0 flex-1 rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm text-fg outline-none focus:border-accent"
+                    />
+                  </div>
+                ) : (
+                  <WriterSelect
+                    label=""
+                    characters={ownCharacters}
+                    value={row.characterId}
+                    onChange={(id) => commit(rowsRef.current.map((r) => (r.key === row.key ? { ...r, characterId: id } : r)))}
+                  />
+                )}
               </div>
               {rows.length > 1 && (
                 <button
@@ -114,11 +148,18 @@ export function BundleBuilder({
               minHeight={70}
               showToolbar={showToolbar}
               allowFontSelection
-              placeholder={`${character.name} …`}
+              placeholder={`${character ? character.name : row.npcName?.trim() || "Rolle"} …`}
             />
           </div>
         );
       })}
+      {npc && (
+        <datalist id="eigene-npcs">
+          {ownCharacters.filter((c) => c.is_npc).map((c) => (
+            <option key={c.id} value={c.name} />
+          ))}
+        </datalist>
+      )}
       {rows.length < 8 && (
         <button
           type="button"
@@ -126,7 +167,7 @@ export function BundleBuilder({
           className="inline-flex w-fit items-center gap-1 rounded-full border border-dashed border-line px-3 py-1.5 text-sm text-muted transition hover:border-accent hover:text-accent"
         >
           <Plus className="h-3.5 w-3.5" strokeWidth={2.25} />
-          Weitere Figur
+          {npc ? "Weitere Rolle" : "Weitere Figur"}
         </button>
       )}
     </div>
