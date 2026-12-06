@@ -426,7 +426,7 @@ export function EntryList({
 
   // Trenner „+ Kapitel beginnt hier“ zwischen den Nachrichten (nur mit Maus sichtbar; Formular erscheint an dieser Stelle)
   const [insertBefore, setInsertBefore] = useState<string | null>(null);
-  // Beiträge eines Strangs: farbiger Rand links; der Name steht nur am ersten Beitrag einer Folge (und gar nicht, wenn man nur diesen Strang liest)
+  // Beiträge eines Strangs: farbiger Rand rechts, so hoch wie die Nachricht; der Name steht nur am ersten Beitrag einer Folge (und gar nicht, wenn man nur diesen Strang liest)
   const nameFirst = new Set<string>();
   {
     let prev: string | null = null;
@@ -469,9 +469,11 @@ export function EntryList({
       );
     return (
       <>
-        <div className="border-l-[3px] pl-2" style={{ borderColor: branch.color }}>
+        <div>
           {nameFirst.has(item.id) && <BranchTag id={item.branchId} />}
-          {item.node}
+          <div className="border-r-[3px] pr-2" style={{ borderColor: branch.color }}>
+            {item.node}
+          </div>
         </div>
         {marks}
       </>
