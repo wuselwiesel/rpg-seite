@@ -1042,3 +1042,7 @@ Abzweigungen innerhalb einer Szene für mehrere Handlungsstränge; Wunsch der Nu
 - Wer die Szene besitzt (`isAuthor` in `story/[id]/page.tsx`, deckt sich mit der Zeilenregel), sieht in der Strang-Leiste bei gewähltem Strang eine Zeile „Umbenennen / Löschen“ (`ManageBranch` in `scene-branches.tsx`). Löschen mit Rückfrage; die Beiträge bleiben im Hauptstrang.
 - Aktionen `renameSceneBranch` und `deleteSceneBranch` in `story/branch-actions.ts` melden einen Fehler, wenn die Datenbank nichts ändert (keine Berechtigung). Mit Rollback geprüft: Fremde 0 Zeilen, Besitzer:in 1 Zeile.
 - Noch nicht im Browser durchgeklickt.
+
+## Sprungknopf nur Pfeil (6. Dezember)
+
+Der schwebende Knopf „Zur letzten Nachricht“ in Szenen (`jump-to-last.tsx`, Variante floating) ist jetzt ein runder Knopf nur mit Pfeil nach unten (gleiche Größe wie der Pfeil nach oben); Name bleibt als Tooltip und für Screenreader. Der Textknopf in der Szenen-Überschrift (Variante inline) ist unverändert.
