@@ -30,6 +30,8 @@ import { StoryComposer } from "./story-composer";
 import { StoryEntryItem } from "./story-entry-item";
 import { EntryList } from "./entry-list";
 import { SceneMaskProvider } from "./scene-masks";
+import { SceneBranchProvider, BranchPicker } from "./scene-branches";
+import type { SceneBranch } from "@/lib/scene-branch";
 import { ENTRIES_SELECT, maskCharacter, maskKey, realCharacterIds, withMask, type SceneMask } from "@/lib/scene-mask";
 import { getOwnMasks } from "@/lib/scene-mask-server";
 import { TurnTitle } from "@/components/turn-title";
@@ -154,6 +156,7 @@ export default async function StoryPostDetailPage({
     supabase.from("scene_masks").select("id, label, color").eq("story_post_id", id).order("created_at").returns<SceneMask[]>(),
     getOwnMasks(supabase, id),
   ]);
+  const { data: branchRows } = await supabase.from("scene_branches").select("id, name, color").eq("story_post_id", id).order("created_at").returns<SceneBranch[]>();
   const sceneMasks = maskRows ?? [];
   const ownMaskIds = new Set(ownMasks.map((m) => m.id));
   const foreignMasks = sceneMasks.filter((m) => !ownMaskIds.has(m.id));
@@ -431,6 +434,7 @@ export default async function StoryPostDetailPage({
 
   return (
     <SceneMaskProvider storyPostId={storyPost.id} masks={sceneMasks} own={ownMasks}>
+    <SceneBranchProvider storyPostId={storyPost.id} branches={branchRows ?? []} canCreate={!storyPost.locked && myCharacterIds.size > 0}>
     <div className="relative isolate">
     {storyPost.ambience_image_url && (
       <div
@@ -656,6 +660,7 @@ export default async function StoryPostDetailPage({
             kind: entry.kind ?? "entry",
             createdAt: entry.created_at,
             authorId: entry.character_id,
+            branchId: entry.branch_id ?? null,
             mentionedIds: entry.kind === "chapter" ? [] : parseMentionedCharacterIdsFromHtml(entry.content),
             node: (
               <StoryEntryItem
@@ -749,6 +754,7 @@ export default async function StoryPostDetailPage({
             activeId={activeCharacter?.id ?? null}
             diceEnabled={world?.dice_enabled !== false}
           />
+          <BranchPicker />
           <StoryComposer
             storyPostId={storyPost.id}
             worldId={storyPost.world_id}
@@ -773,6 +779,7 @@ export default async function StoryPostDetailPage({
       </ClipSelectionProvider>
     </div>
     </div>
+    </SceneBranchProvider>
     </SceneMaskProvider>
   );
 }

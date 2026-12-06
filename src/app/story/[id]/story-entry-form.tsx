@@ -11,6 +11,7 @@ import { useDraft } from "@/lib/use-draft";
 import { ACTION_FAILED_EVENT } from "@/components/update-notice";
 import type { Character } from "@/lib/types";
 import { SearchSelect } from "@/components/search-select";
+import { BranchField } from "./scene-branches";
 
 export function StoryEntryForm({
   storyPostId,
@@ -255,6 +256,7 @@ export function StoryEntryForm({
   return (
     <form ref={formRef} action={formAction} onSubmit={handleSubmit} className="flex flex-col gap-2">
       <input type="hidden" name="character_id" value={writerId} />
+      <BranchField />
       {narrator && <input type="hidden" name="narrator" value="on" />}
       {!narrator && ownCharacters.length > 1 && (
         <button
