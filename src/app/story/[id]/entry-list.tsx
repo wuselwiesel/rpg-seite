@@ -8,6 +8,7 @@ import { parseMentionedCharacterIdsFromHtml } from "@/lib/mentions";
 import type { Character, StoryEntry } from "@/lib/types";
 import { HIGHLIGHT_EVENT, flashEntries, highlightEntries } from "@/lib/scene-quote";
 import { EarlierEntries } from "./earlier-entries";
+import { BranchBar, BranchTag, MAIN, useSceneBranches } from "./scene-branches";
 import { ChapterForm } from "./chapter-form";
 import type { WikiCalendar } from "@/lib/wiki-calendar";
 import type { DayAnchor } from "@/lib/story-calendar";
@@ -24,6 +25,8 @@ export type EntryListItem = {
   kind: string;
   createdAt: string;
   authorId: string;
+  // Strang (null = Hauptstrang)
+  branchId?: string | null;
   mentionedIds: string[];
   node: React.ReactNode;
 };
@@ -71,6 +74,7 @@ export function EntryList({
   recentCharacterIds?: string[];
 }) {
   const { own: ownMasks, lookup: lookupMask } = useSceneMasks();
+  const { filter: branchFilter, branches } = useSceneBranches();
   // Für den Realtime-Kanal, der nur einmal aufgebaut wird
   const mine = useRef({ ids: myCharacterIds, characters: mentionCharacters, ownMaskIds: new Set<string>() });
   useEffect(() => {
@@ -186,7 +190,7 @@ export function EntryList({
         // Beitrag in der live-Liste aktualisieren (falls er dort liegt, ansonsten reicht router.refresh)
         const apply = (e: StoryEntry): StoryEntry => {
           if (e.id !== row.id) return e;
-          const next = { ...e, content: row.content, updated_at: row.updated_at };
+          const next = { ...e, content: row.content, updated_at: row.updated_at, branch_id: row.branch_id ?? null };
           // Enttarnt: ab jetzt steht der Charakter an der Nachricht
           if (!e.mask_id || row.mask_id) return next;
           return { ...next, mask_id: null, mask: null, character_id: row.character_id, characters: mine.current.characters.find((c) => c.id === row.character_id) ?? null };
@@ -323,6 +327,7 @@ export function EntryList({
     kind: entry.kind ?? "entry",
     createdAt: entry.created_at,
     authorId: entry.character_id,
+    branchId: entry.branch_id ?? null,
     mentionedIds: parseMentionedCharacterIdsFromHtml(entry.content),
     node: (
       <StoryEntryItem
@@ -343,6 +348,7 @@ export function EntryList({
     kind: entry.kind ?? "entry",
     createdAt: entry.created_at,
     authorId: entry.character_id,
+    branchId: entry.branch_id ?? null,
     mentionedIds: entry.kind === "chapter" ? [] : parseMentionedCharacterIdsFromHtml(entry.content),
     node: (
       <StoryEntryItem
@@ -365,8 +371,21 @@ export function EntryList({
   const mergedItems = liveEntries.length > 0 ? [...baseItems, ...liveListItems] : baseItems;
   const allItems = deletedIds.size > 0 ? mergedItems.filter((i) => !deletedIds.has(i.id)) : mergedItems;
 
+  // Strang: nur dessen Beiträge (Kapitel-Marken bleiben stehen); ein Strang, den es nicht mehr gibt, filtert nichts
+  const knownBranchIds = new Set(branches.map((b) => b.id));
+  const branchCounts: Record<string, number> = {};
+  for (const i of allItems) {
+    if (i.kind === "chapter") continue;
+    const key = i.branchId && knownBranchIds.has(i.branchId) ? i.branchId : MAIN;
+    branchCounts[key] = (branchCounts[key] ?? 0) + 1;
+  }
+  const activeBranch = branchFilter && (branchFilter === MAIN || knownBranchIds.has(branchFilter)) ? branchFilter : null;
+  const inBranch = (i: EntryListItem) =>
+    !activeBranch || i.kind === "chapter" || (activeBranch === MAIN ? !i.branchId || !knownBranchIds.has(i.branchId) : i.branchId === activeBranch);
+  const inScene = activeBranch ? allItems.filter(inBranch) : allItems;
+
   const filter = filterId ? characters.find((c) => c.id === filterId) ?? null : null;
-  const shown = filter ? allItems.filter((i) => matches(i, filter.id, mode)) : allItems;
+  const shown = filter ? inScene.filter((i) => matches(i, filter.id, mode)) : inScene;
   const showFilterBar = allItems.length >= 3 && characters.length > 0;
   // Direkt sichtbar: wer in der Szene selbst geschrieben hat. Alle anderen (eigene Charaktere,
   // die hier noch nicht dran waren, oder nur Erwähnte) landen im "weitere"-Button, damit die
@@ -378,6 +397,15 @@ export function EntryList({
   // „In Kapitel einteilen“: vor jeder Nachricht erscheint eine Zeile „+ Hier beginnt ein Kapitel“ (Formular erscheint an dieser Stelle)
   const [dividing, setDividing] = useState(false);
   const [insertBefore, setInsertBefore] = useState<string | null>(null);
+  const tagged = (item: EntryListItem) =>
+    item.branchId && item.kind !== "chapter" ? (
+      <>
+        <BranchTag id={item.branchId} />
+        {item.node}
+      </>
+    ) : (
+      item.node
+    );
   const withDivider = (item: EntryListItem) =>
     dividing && chapterTools?.canInsert && item.kind !== "chapter" ? (
       <>
@@ -408,10 +436,10 @@ export function EntryList({
             <span className="h-px flex-1 border-t border-dashed border-line group-hover/div:border-accent" />
           </button>
         )}
-        {item.node}
+        {tagged(item)}
       </>
     ) : (
-      item.node
+      tagged(item)
     );
 
   const mark = (list: EntryListItem[], offset: number) =>
@@ -429,6 +457,7 @@ export function EntryList({
 
   return (
     <>
+      <BranchBar counts={branchCounts} />
       {showFilterBar && (
         <div className="mb-3 flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Beiträge filtern">
@@ -562,6 +591,11 @@ export function EntryList({
       )}
 
       <div id="beitragsliste" className="mb-6 flex scroll-mt-24 flex-col gap-4">
+        {!filter && activeBranch && shown.length === 0 && (
+          <p className="rounded-xl bg-surface-2 px-4 py-3 text-sm text-muted">
+            {remaining > 0 ? "In den geladenen Beiträgen ist hier nichts. Frühere Beiträge nachladen, um weiter zu suchen." : "In diesem Strang steht noch nichts."}
+          </p>
+        )}
         {filter && shown.length === 0 && (
           <p className="rounded-xl bg-surface-2 px-4 py-3 text-sm text-muted">
             Keine Beiträge{" "}

@@ -12,6 +12,7 @@ import { attrsForStat, CONDITIONS_EVENT, conditionText, formatModifier, rollModi
 import { createClient } from "@/lib/supabase/client";
 import type { Character } from "@/lib/types";
 import { SearchSelect } from "@/components/search-select";
+import { BranchField, useSceneBranches } from "./scene-branches";
 
 const DICE_SIZES = [4, 6, 8, 10, 12, 20, 100];
 const INITIAL_STATE: DiceRollState = { error: null, luckRemaining: null };
@@ -68,6 +69,7 @@ export function DiceRollForm({
 
   const [luckRemaining, setLuckRemaining] = useState<number | null>(null);
   const [lastRoll, setLastRoll] = useState<LastRoll | null>(null);
+  const { writeTo } = useSceneBranches();
   const [rerolling, startReroll] = useTransition();
   const [rerollError, setRerollError] = useState<string | null>(null);
   // Ergebnis des letzten Wurfs (null = freier Wurf) und ob die Frage „Glückspunkt nutzen?“ weggeklickt wurde
@@ -183,6 +185,7 @@ export function DiceRollForm({
       const result = await rerollWithLuck(storyPostId, worldId, {
         ...lastRoll,
         characterId: writerId,
+        branchId: writeTo,
         luckMax,
       });
       if (result.error) setRerollError(result.error);
@@ -194,6 +197,7 @@ export function DiceRollForm({
   return (
     <form action={formAction} className="flex flex-col gap-3 rounded-xl bg-surface-2 p-4">
       <input type="hidden" name="character_id" value={writerId} />
+      <BranchField />
       {glueckOption && luckMax > 0 && <input type="hidden" name="luck_max" value={luckMax} />}
 
       {luckRemaining !== null && (

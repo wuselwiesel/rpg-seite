@@ -1015,3 +1015,11 @@ Alle auf Wunsch der Nutzerin („setze alles davon um“), ohne Datenbankänderu
 
 - `components/swipe-to-reply.tsx`: Nachricht nach rechts wischen löst „Antworten“ aus (Zug ab ca. 56 px, kurzes Vibrieren, Pfeil als Hinweis). Verwendet in Charakter-Chats (`message-bubble.tsx`), Redaktions-Chat (`account-chat-room.tsx`) und Raum-Chats (`bubble-rooms.tsx`).
 - Am echten Handy noch nicht getestet; Werte (Schwelle, Neigung) ggf. nachjustieren.
+
+## Stränge in Szenen (6. Dezember)
+
+Abzweigungen innerhalb einer Szene für mehrere Handlungsstränge; Wunsch der Nutzerin, inklusive „in einer Szene neuen Strang erstellen“.
+
+- **Datenbank:** `scene_branches` (Name, Farbe) und `story_entries.branch_id` (leer = Hauptstrang), `supabase/migration_scene_branches.sql`. Anlegen darf, wer die Szene sehen kann (nicht in abgeschlossenen); Umbenennen/Löschen nur die Szenen-Besitzer:in (noch ohne Oberfläche). Ein Trigger lässt nur Stränge der eigenen Szene zu; ein gelöschter Strang schickt seine Beiträge zurück in den Hauptstrang. Mit Rollback getestet, Realtime an.
+- **Oberfläche:** `story/[id]/scene-branches.tsx` (Provider, Leiste, Auswahl beim Schreiben, Marke am Beitrag, Auswahl beim Bearbeiten). Über der Beitragsliste: Alle / Hauptstrang / Stränge mit Zahl und „+ Neuer Strang“. Beim Schreiben wählt „Strang:“ das Ziel; Würfe, Ja/Nein und Wiege gehen mit. Beim Bearbeiten lässt sich ein Beitrag umhängen (Würfe nicht, wie bisher). Wer eine Strang-Ansicht wählt, schreibt danach auch dort hinein.
+- **Hinweis:** Ältere, noch nicht geladene Beiträge erscheinen in der Strang-Ansicht erst nach „Frühere Beiträge laden“.

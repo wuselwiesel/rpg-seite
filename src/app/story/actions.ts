@@ -419,6 +419,13 @@ async function bundleFromForm(
   };
 }
 
+// Strang aus dem Formular (leer = Hauptstrang); die Datenbank prüft, dass er zur Szene gehört
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function branchIdFrom(formData: FormData): string | null {
+  const v = String(formData.get("branch_id") ?? "").trim();
+  return UUID.test(v) ? v : null;
+}
+
 export async function createStoryEntry(
   storyPostId: string,
   worldId: string,
@@ -464,7 +471,7 @@ export async function createStoryEntry(
 
   const { error } = await supabase
     .from("story_entries")
-    .insert({ story_post_id: storyPostId, character_id: characterId, content, kind: narrator ? "narrator" : "entry" });
+    .insert({ story_post_id: storyPostId, character_id: characterId, content, kind: narrator ? "narrator" : "entry", branch_id: branchIdFrom(formData) });
 
   if (error) return error.message;
 
@@ -1129,7 +1136,7 @@ export async function updateStoryEntry(
 
   const { error } = await supabase
     .from("story_entries")
-    .update({ content, updated_at: new Date().toISOString() })
+    .update({ content, updated_at: new Date().toISOString(), ...(formData.has("branch_id") ? { branch_id: branchIdFrom(formData) } : {}) })
     .eq("id", entryId);
 
   if (error) return error.message;
@@ -1185,6 +1192,7 @@ type RollParams = {
   bonus: number;
   die: number;
   targetCharacterId: string | null;
+  branchId?: string | null;
 };
 
 // Wurde ein Wert aus dem Charakterbogen übernommen (statName), zählt immer der Bogen des schreibenden Charakters,
@@ -1346,6 +1354,7 @@ async function performDiceRoll(
     ...(target?.maskId ? { roll_target_mask_id: target.maskId } : {}),
     roll_luck_remaining: luckRemaining,
     roll_condition: condition,
+    branch_id: params.branchId ?? null,
   });
 
   if (error) return { error: error.message, luckRemaining: null };
@@ -1421,7 +1430,7 @@ export async function createDiceRoll(
     supabase,
     user.id,
     storyPostId,
-    { characterId, label, statName, value: rollValue, bonus, die, targetCharacterId },
+    { characterId, label, statName, value: rollValue, bonus, die, targetCharacterId, branchId: branchIdFrom(formData) },
     luckRemaining,
     false,
   );
@@ -1501,6 +1510,7 @@ async function postYesNoRoll(
     roll_success: answer,
     roll_target_character_id: target?.characterId ?? null,
     ...(target?.maskId ? { roll_target_mask_id: target.maskId } : {}),
+    branch_id: branchIdFrom(formData),
   });
   if (error) return { error: error.message };
 

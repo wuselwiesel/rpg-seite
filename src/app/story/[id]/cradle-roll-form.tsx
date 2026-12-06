@@ -6,6 +6,7 @@ import { SearchSelect, type SearchSelectOption } from "@/components/search-selec
 import { cradleAnswer } from "@/lib/cradle";
 import type { Character } from "@/lib/types";
 import { createCradleRoll, type YesNoRollState } from "../actions";
+import { BranchField } from "./scene-branches";
 
 const INITIAL_STATE: YesNoRollState = { error: null };
 
@@ -46,6 +47,7 @@ export function CradleRollForm({
   return (
     <form action={formAction} className="flex flex-col gap-3 rounded-xl bg-surface-2 p-4">
       <input type="hidden" name="character_id" value={writerId} />
+      <BranchField />
       <p className="text-sm text-muted">Schwangerschaft: Das Schicksal entscheidet, ob ein Kind unterwegs ist.</p>
       <div className="flex max-w-xs flex-col gap-1 text-sm text-fg-soft">
         Wer könnte schwanger werden?

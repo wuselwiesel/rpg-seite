@@ -32,6 +32,7 @@ import type { Character, StoryEntry } from "@/lib/types";
 import { effectiveRollValue } from "@/lib/roll-rules";
 import { MaskAvatar, useSceneMasks } from "./scene-masks";
 import { confirmReveal } from "./mask-control";
+import { BranchSelect } from "./scene-branches";
 
 // Flagge, Stift und Papierkorb: mit Maus erst beim Darüberfahren, am Handy erst nach einmal Antippen der Nachricht
 const REVEAL =
@@ -586,6 +587,7 @@ export function StoryEntryItem({
                 allowFontSelection
               />
             )}
+            <BranchSelect current={entry.branch_id} />
             {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
             <div className="flex items-center gap-2">
               <button

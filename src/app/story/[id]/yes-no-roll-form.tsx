@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { Dices, EyeOff } from "lucide-react";
 import { createYesNoRoll, type YesNoRollState } from "../actions";
+import { BranchField } from "./scene-branches";
 
 const INITIAL_STATE: YesNoRollState = { error: null };
 
@@ -34,6 +35,7 @@ export function YesNoRollForm({
   return (
     <form action={formAction} className="flex flex-col gap-3 rounded-xl bg-surface-2 p-4">
       <input type="hidden" name="character_id" value={writerId} />
+      <BranchField />
       <label className="flex flex-col gap-1 text-sm text-fg-soft">
         Frage
         <input

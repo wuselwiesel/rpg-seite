@@ -246,6 +246,8 @@ export type StoryEntry = {
   // Verborgen geschrieben: statt eines Charakters das anonyme Schreibprofil (lib/scene-mask.ts)
   mask_id?: string | null;
   mask?: { id: string; label: string; color: string } | null;
+  // Strang innerhalb der Szene (null = Hauptstrang)
+  branch_id?: string | null;
   // Wurf auf ein verborgenes Profil
   roll_target_mask_id?: string | null;
   roll_target_mask?: { label: string } | null;
