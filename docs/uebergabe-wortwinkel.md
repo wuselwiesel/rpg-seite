@@ -1011,6 +1011,19 @@ Alle auf Wunsch der Nutzerin („setze alles davon um“), ohne Datenbankänderu
 - **Tag wandert mit:** Das Widget zeigt den Tag des neuesten datierten Kapitels; „Zeit stellen“ ändert dann nur die Uhrzeit und verweist auf „Kapitel bearbeiten“. Die Zeit-Marke unter dem Titel bleibt der Anfangstag.
 
 
+### Kalender: drei Fehler aus dem Testdurchlauf (6. Dezember, `6dd626e`)
+
+- Geburtstage in eigenen Kalendern mit mehrwortigen oder gebundenen Monatsnamen (z. B. „Monat des Raben“) wurden gespeichert, aber nicht wieder gelesen (`parseBirthday`/`monthNumber`).
+- Ein Kapitel nur mit Jahr verdrängte den genauen Tag der Szene (Widget zeigte „?“): `currentSceneDay` zählt nur Kapitel mit vollständigem Tag.
+- Monats-/Jahresformular im Kalender verlor den Charakter-Filter (verstecktes Feld `charakter`).
+- Geprüft: 737 Tests, Build, Browser (gewöhnlicher und eigener Kalender, mehrere Paletten, Handy/Desktop), Rechte per zurückgerolltem SQL. **Nicht geprüft:** Bedienung mit Konto ohne Adminrechte, tatsächliches Anlegen einer neuen Szene, die Live-Seite (Anmeldung nötig).
+- Kleinigkeiten offen: Nach „Tag wählen“ ohne URL-Parameter springt die Ansicht in den Monat des neuesten Eintrags; im leeren eigenen Kalender ist das Jahr mit 1 vorbelegt; 29. Februar als Geburtstag geht nicht.
+
+## Kapitel-Sprung und Browser-Tests (6. Dezember)
+
+- **Schwebende Knöpfe in Szenen** (`story/[id]/page.tsx`): untereinander am rechten Rand, oben Pfeil nach oben (nur beim Hochscrollen in langen Szenen), darunter der Kapitel-Knopf (`chapter-jump.tsx`), ganz unten „Zur letzten Nachricht“ (`e2110b4`; vorher standen Kapitel und „Zur letzten Nachricht“ nebeneinander). Im Browser geprüft (Testkapitel angelegt und wieder gelöscht).
+- **E2E wieder grün** (`8d1262e`): `npm run test:e2e` läuft ohne Fehler. Ursachen waren Test-Gerüst, nicht die Oberfläche: `wiki-form` (Zeitpunkt gibt es nur bei Ereignis, Wichtiger Moment, Ritual, Zeremonie), `dice-writer` (dritter Reiter „Schicksalswiege“), `chabo-random` (bei Werwolf/Vampir ersetzt die Rang-Auswahl das freie Feld „Rang“) und eine Schrift-Attrappe für `next/font/google` in `e2e/_shared/generic-stubs.mjs`. Start: `PLAYWRIGHT_CHROMIUM=~/Library/Caches/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-mac-arm64/chrome-headless-shell npm run test:e2e`.
+
 ## Wischen zum Antworten (6. Dezember)
 
 - `components/swipe-to-reply.tsx`: Nachricht nach rechts wischen löst „Antworten“ aus (Zug ab ca. 56 px, kurzes Vibrieren, Pfeil als Hinweis). Verwendet in Charakter-Chats (`message-bubble.tsx`), Redaktions-Chat (`account-chat-room.tsx`) und Raum-Chats (`bubble-rooms.tsx`).
