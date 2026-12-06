@@ -117,6 +117,8 @@ export default async function WikiCalendarPage({ searchParams }: PageProps<"/wik
   const startAt = today ?? latest ?? time.date;
 
   const n = calendar.months.length;
+  // Unten: alles im Jahr in einer Liste oder nach Monaten geordnet (?liste=monate)
+  const byMonth = first(sp.liste) === "monate";
   const yearRaw = readInt(first(sp.jahr));
   const monthRaw = readInt(first(sp.monat));
   const year = yearRaw != null && Math.abs(yearRaw) <= 1_000_000 ? yearRaw : (startAt?.year ?? 1);
@@ -127,7 +129,7 @@ export default async function WikiCalendarPage({ searchParams }: PageProps<"/wik
 
   const prev = month === 1 ? { jahr: year - 1, monat: n } : { jahr: year, monat: month - 1 };
   const next = month === n ? { jahr: year + 1, monat: 1 } : { jahr: year, monat: month + 1 };
-  const href = (t: { jahr: number; monat: number; tag?: number | null }) => `/wiki/kalender?jahr=${t.jahr}&monat=${t.monat}${t.tag ? `&tag=${t.tag}` : ""}${chosen ? `&charakter=${chosen.id}` : ""}`;
+  const href = (t: { jahr: number; monat: number; tag?: number | null }) => `/wiki/kalender?jahr=${t.jahr}&monat=${t.monat}${t.tag ? `&tag=${t.tag}` : ""}${chosen ? `&charakter=${chosen.id}` : ""}${byMonth ? "&liste=monate" : ""}`;
   const here = href({ jahr: year, monat: month, tag: day });
   // Geburtstage kommen jedes Jahr wieder: im gezeigten Jahr stehen sie neben allem anderen
   const shownBirthdays = birthdays
@@ -156,6 +158,7 @@ export default async function WikiCalendarPage({ searchParams }: PageProps<"/wik
 
   // Unten: alles aus dem gezeigten Jahr auf einen Blick, und wohin es sonst noch Einträge gibt
   const yearEntries = all.filter((e) => e.dates.start!.year === year).sort((a, b) => sortKey(a.dates.start!) - sortKey(b.dates.start!) || a.title.localeCompare(b.title, "de"));
+  const monthGroups = [...new Set(yearEntries.map((e) => e.dates.start!.month ?? 0))].map((m) => ({ month: m, entries: yearEntries.filter((e) => (e.dates.start!.month ?? 0) === m) }));
   const otherYears = [...new Set(dated.map((e) => e.dates.start!.year))].filter((y) => y !== year).sort((a, b) => a - b);
   const firstMonthOf = (y: number) => Math.min(n, Math.max(1, Math.min(...dated.filter((e) => e.dates.start!.year === y).map((e) => e.dates.start!.month ?? 1))));
   const shortDate = (e: Dated<Entry>) => {
@@ -164,6 +167,19 @@ export default async function WikiCalendarPage({ searchParams }: PageProps<"/wik
     if (start.month === null) return "ohne Monat";
     return `${start.day === null ? "" : `${start.day}. `}${monthName(calendar, start.month)}`;
   };
+
+  const listHref = (months: boolean) => `${href({ jahr: year, monat: month, tag: day }).replace("&liste=monate", "")}${months ? "&liste=monate" : ""}`;
+  const entryRow = (e: Dated<Entry>) => (
+    <li key={`${e.kind}-${e.id}`} className="break-inside-avoid">
+      <Link href={hrefOf(e)} className={`flex items-baseline gap-3 px-4 py-2.5 transition hover:bg-surface-2/60 ${FOCUS}`}>
+        <span className="w-28 shrink-0 text-sm font-bold text-accent">{shortDate(e)}</span>
+        <span className="min-w-0 flex-1">
+          <span className={`block text-base font-bold leading-snug ${HEADING}`}>{e.title}</span>
+          <span className="block text-[13px]">{e.labels.start || KIND[e.kind]}</span>
+        </span>
+      </Link>
+    </li>
+  );
 
   const fullMoon = [...moons].find(([, phase]) => phase === 2)?.[0] ?? null;
 
@@ -218,7 +234,7 @@ export default async function WikiCalendarPage({ searchParams }: PageProps<"/wik
           </h1>
           <WorldClockButton worldId={world.id} initial={clock.row} calendar={calendar} isAdmin={rights.isAdmin} serverNow={clock.now} />
         </div>
-        <CharacterFilter characters={characters.map((c) => ({ id: c.id, name: c.name }))} selected={chosen?.id ?? ""} year={year} month={month} />
+        <CharacterFilter characters={characters.map((c) => ({ id: c.id, name: c.name }))} selected={chosen?.id ?? ""} year={year} month={month} byMonth={byMonth} />
         {chosen && <p className="hidden text-muted print:block">Nur mit {chosen.name}</p>}
       </header>
 
@@ -388,26 +404,33 @@ export default async function WikiCalendarPage({ searchParams }: PageProps<"/wik
       )}
 
       <section aria-label={`Alle Einträge ${year}`} className={`${bodoni.className} flex flex-col gap-2.5 text-fg-soft`}>
-        <h2 className={`text-xl font-bold ${HEADING}`}>
-          Alle Einträge {year}
-          {era}
-        </h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 className={`text-xl font-bold ${HEADING}`}>
+            {byMonth ? "Einträge" : "Alle Einträge"} {year}
+            {era}
+          </h2>
+          <p className="flex items-center gap-3 text-sm print:hidden">
+            <Link href={listHref(false)} scroll={false} aria-current={byMonth ? undefined : "true"} className={`${byMonth ? QUIET_LINK : "font-bold text-fg"} ${FOCUS} flex items-center`}>
+              Ganzes Jahr
+            </Link>
+            <Link href={listHref(true)} scroll={false} aria-current={byMonth ? "true" : undefined} className={`${byMonth ? "font-bold text-fg" : QUIET_LINK} ${FOCUS} flex items-center`}>
+              Nach Monat
+            </Link>
+          </p>
+        </div>
         {yearEntries.length === 0 ? (
           <p className="text-[15px]">In diesem Jahr ist noch nichts eingetragen.</p>
-        ) : (
-          <ul className={`${SHEET} ${SHEET_SHADOW} divide-y divide-line overflow-hidden rounded-[24px] print:shadow-none`}>
-            {yearEntries.map((e) => (
-              <li key={`${e.kind}-${e.id}`} className="break-inside-avoid">
-                <Link href={hrefOf(e)} className={`flex items-baseline gap-3 px-4 py-2.5 transition hover:bg-surface-2/60 ${FOCUS}`}>
-                  <span className="w-28 shrink-0 text-sm font-bold text-accent">{shortDate(e)}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className={`block text-base font-bold leading-snug ${HEADING}`}>{e.title}</span>
-                    <span className="block text-[13px]">{e.labels.start || KIND[e.kind]}</span>
-                  </span>
-                </Link>
-              </li>
+        ) : byMonth ? (
+          <div className="flex flex-col gap-4">
+            {monthGroups.map((g) => (
+              <div key={g.month} className="flex flex-col gap-1.5">
+                <h3 className={`text-lg font-bold ${HEADING}`}>{g.month === 0 ? "Ohne Monat" : monthName(calendar, g.month)}</h3>
+                <ul className={`${SHEET} ${SHEET_SHADOW} divide-y divide-line overflow-hidden rounded-[24px] print:shadow-none`}>{g.entries.map(entryRow)}</ul>
+              </div>
             ))}
-          </ul>
+          </div>
+        ) : (
+          <ul className={`${SHEET} ${SHEET_SHADOW} divide-y divide-line overflow-hidden rounded-[24px] print:shadow-none`}>{yearEntries.map(entryRow)}</ul>
         )}
         {otherYears.length > 0 && (
           <p className="flex flex-wrap items-center gap-x-1 text-sm print:hidden">
