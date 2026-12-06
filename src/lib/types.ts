@@ -208,6 +208,7 @@ export type StoryPost = {
   // Kapitel 1 = Szenenanfang: eigener Name und eigene Bezeichnung (leer = „Anfang“)
   chapter_one_title?: string | null;
   chapter_one_label?: string | null;
+  main_branch_name?: string | null;
   created_at: string;
   characters: Character | null;
   story_entries?: { count: number }[];

@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, useActionState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { highlightEntries } from "@/lib/scene-quote";
-import { BookMarked, Bookmark, Check, Clover, Copy, Dices, EyeOff, Flag, Pencil, Play, ShieldAlert, Trash2, Type } from "lucide-react";
+import { GitBranch, BookMarked, Bookmark, Check, Clover, Copy, Dices, EyeOff, Flag, Pencil, Play, ShieldAlert, Trash2, Type } from "lucide-react";
 import { copyEntries } from "@/lib/entry-copy";
 import { useClipSelection } from "./clip-selection";
 import { MarkEventForm } from "./mark-event-form";
@@ -31,6 +31,7 @@ import { useDraft } from "@/lib/use-draft";
 import type { Character, StoryEntry } from "@/lib/types";
 import { effectiveRollValue } from "@/lib/roll-rules";
 import { MaskAvatar, useSceneMasks } from "./scene-masks";
+import { useSceneBranches } from "./scene-branches";
 import { confirmReveal } from "./mask-control";
 import { BranchSelect } from "./scene-branches";
 
@@ -84,6 +85,7 @@ export function StoryEntryItem({
   // Wann das davor spielte (beim Datum eines Kapitels)
   dayAnchor?: DayAnchor | null;
 }) {
+  const { canCreate: canFork, forkHere } = useSceneBranches();
   const isRoll = !!entry.roll_label;
   const isNarrator = entry.kind === "narrator";
   // Gebündelte Nachricht (mehrere Figuren): Abschnitte mit Bild und Namen
@@ -477,6 +479,17 @@ export function StoryEntryItem({
                     <Flag className="h-3.5 w-3.5" strokeWidth={2} />
                   </button>
                 ))}
+              {canFork && (
+                <button
+                  type="button"
+                  onClick={() => forkHere(entry.characters?.name?.split(" ")[0] || "diesem Charakter")}
+                  title="Hier abzweigen"
+                  aria-label="Hier abzweigen"
+                  className={`rounded p-1 text-muted transition hover:bg-surface-2 hover:text-fg ${REVEAL}`}
+                >
+                  <GitBranch className="h-3.5 w-3.5" strokeWidth={2} />
+                </button>
+              )}
               {canInsertChapter && calendar && (
                 <button
                   type="button"

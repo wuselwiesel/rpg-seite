@@ -39,7 +39,7 @@ import { ClipSelectionProvider } from "./clip-selection";
 import { SelectionToWiki } from "./selection-to-wiki";
 import { ScrollToLast } from "./scroll-to-last";
 import { ScrollToEntry } from "./scroll-to-entry";
-import { JumpToLast, JumpToStart, JumpToStartFloating } from "./jump-to-last";
+import { JumpToLast, JumpToStartFloating } from "./jump-to-last";
 import { SceneSearch } from "./scene-search";
 import { SceneNote } from "./scene-note";
 import { TargetNotesButton } from "@/components/target-notes-button";
@@ -434,7 +434,7 @@ export default async function StoryPostDetailPage({
 
   return (
     <SceneMaskProvider storyPostId={storyPost.id} masks={sceneMasks} own={ownMasks}>
-    <SceneBranchProvider storyPostId={storyPost.id} branches={branchRows ?? []} canCreate={!storyPost.locked && myCharacterIds.size > 0} canManage={isAuthor}>
+    <SceneBranchProvider storyPostId={storyPost.id} branches={branchRows ?? []} mainName={storyPost.main_branch_name ?? null} canCreate={!storyPost.locked && myCharacterIds.size > 0} canManage={isAuthor}>
     <div className="relative isolate">
     {storyPost.ambience_image_url && (
       <div
@@ -626,8 +626,6 @@ export default async function StoryPostDetailPage({
         </h2>
         <div className="flex items-center gap-1">
           {(totalCount ?? 0) >= 6 && <SceneSearch storyPostId={storyPost.id} />}
-          {(entries?.length ?? 0) > 5 && <JumpToStart />}
-          {(entries?.length ?? 0) > 1 && <JumpToLast variant="inline" />}
         </div>
       </div>
       {/* Schwebende Sprungknöpfe untereinander: Pfeil nach oben, Kapitel (nur Symbol), ganz unten Pfeil nach unten (zur letzten Nachricht) */}

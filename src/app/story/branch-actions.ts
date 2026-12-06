@@ -68,3 +68,22 @@ export async function deleteSceneBranch(storyPostId: string, branchId: string): 
   revalidatePath(`/story/${storyPostId}`);
   return null;
 }
+
+// Hauptstrang umbenennen (leer = wieder der Standardname); darf, wer die Szene ändern darf (RLS), eine Änderung ohne Treffer wird gemeldet.
+export async function renameMainBranch(storyPostId: string, name: string): Promise<{ error: string } | { name: string | null }> {
+  const clean = name.trim().replace(/\s+/g, " ");
+  if (clean.length > BRANCH_NAME_MAX) return { error: `Der Name darf höchstens ${BRANCH_NAME_MAX} Zeichen haben.` };
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Nicht angemeldet." };
+
+  const { data, error } = await supabase.from("story_posts").update({ main_branch_name: clean || null }).eq("id", storyPostId).select("id");
+  if (error) return { error: "Name konnte nicht geändert werden." };
+  if (!data || data.length === 0) return { error: "Nur die Besitzer:in der Szene darf den Hauptstrang umbenennen." };
+
+  revalidatePath(`/story/${storyPostId}`);
+  return { name: clean || null };
+}

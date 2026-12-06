@@ -10266,3 +10266,6 @@ create trigger story_entries_check_branch before insert or update of branch_id o
   for each row execute function public.check_entry_branch();
 
 alter publication supabase_realtime add table public.scene_branches;
+
+-- Name des Hauptstrangs je Szene (migration_scene_main_branch_name.sql)
+alter table public.story_posts add column if not exists main_branch_name text check (main_branch_name is null or length(btrim(main_branch_name)) between 1 and 40);

@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AtSign, ChevronDown, VenetianMask } from "lucide-react";
+import { AtSign, ListFilter, VenetianMask } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { parseMentionedCharacterIdsFromHtml } from "@/lib/mentions";
 import type { Character, StoryEntry } from "@/lib/types";
@@ -74,7 +74,7 @@ export function EntryList({
   recentCharacterIds?: string[];
 }) {
   const { own: ownMasks, lookup: lookupMask } = useSceneMasks();
-  const { filter: branchFilter, branches } = useSceneBranches();
+  const { filter: branchFilter, branches, find: findBranch } = useSceneBranches();
   // Für den Realtime-Kanal, der nur einmal aufgebaut wird
   const mine = useRef({ ids: myCharacterIds, characters: mentionCharacters, ownMaskIds: new Set<string>() });
   useEffect(() => {
@@ -82,8 +82,8 @@ export function EntryList({
   }, [myCharacterIds, mentionCharacters, ownMasks]);
   const [filterId, setFilterId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("mentions");
-  const [moreOpen, setMoreOpen] = useState(false);
-  const moreRef = useRef<HTMLDivElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
   // Neue Beiträge anderer, die diese Szene offen haben, kommen per Realtime dazu – kein Neuladen nötig.
   const [live, setLive] = useState<StoryEntry[]>([]);
   const seenIds = useRef<Set<string>>(new Set(items.map((i) => i.id)));
@@ -287,12 +287,12 @@ export function EntryList({
   }, []);
 
   useEffect(() => {
-    if (!moreOpen) return;
+    if (!menuOpen) return;
     function onDown(e: PointerEvent) {
-      if (moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false);
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
     }
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setMoreOpen(false);
+      if (e.key === "Escape") setMenuOpen(false);
     }
     document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey);
@@ -300,7 +300,7 @@ export function EntryList({
       document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [moreOpen]);
+  }, [menuOpen]);
 
   function matches(item: EntryListItem, id: string, m: Mode) {
     if (item.kind === "chapter") return false;
@@ -384,6 +384,36 @@ export function EntryList({
     !activeBranch || i.kind === "chapter" || (activeBranch === MAIN ? !i.branchId || !knownBranchIds.has(i.branchId) : i.branchId === activeBranch);
   const inScene = activeBranch ? allItems.filter(inBranch) : allItems;
 
+  // Neues in anderen Strängen: Punkt am Strang, solange man nicht dort (oder in „Alle“) liest. Gemerkt wird nur auf diesem Gerät.
+  const seenKey = `strang-gesehen-${storyPostId}`;
+  const [seen, setSeen] = useState<Record<string, string>>({});
+  const branchIdsKey = branches.map((b) => b.id).join(",");
+  useEffect(() => {
+    let base: Record<string, string> = {};
+    try {
+      base = JSON.parse(localStorage.getItem(seenKey) || "{}");
+    } catch {}
+    const now = new Date().toISOString();
+    const next = { ...base };
+    for (const id of [MAIN, ...(branchIdsKey ? branchIdsKey.split(",") : [])]) {
+      if (!activeBranch || activeBranch === id || !next[id]) next[id] = now;
+    }
+    try {
+      localStorage.setItem(seenKey, JSON.stringify(next));
+    } catch {}
+    window.setTimeout(() => setSeen(next), 0);
+  }, [activeBranch, allItems.length, branchIdsKey, seenKey]);
+  const unreadBranches = new Set<string>();
+  if (activeBranch) {
+    const mine = new Set(myCharacterIds);
+    for (const i of allItems) {
+      if (i.kind === "chapter") continue;
+      const key = i.branchId && knownBranchIds.has(i.branchId) ? i.branchId : MAIN;
+      if (key === activeBranch || !seen[key]) continue;
+      if (Date.parse(i.createdAt) > Date.parse(seen[key]) && !(i.authorId && mine.has(i.authorId))) unreadBranches.add(key);
+    }
+  }
+
   const filter = filterId ? characters.find((c) => c.id === filterId) ?? null : null;
   const shown = filter ? inScene.filter((i) => matches(i, filter.id, mode)) : inScene;
   const showFilterBar = allItems.length >= 3 && characters.length > 0;
@@ -392,20 +422,31 @@ export function EntryList({
   // Leiste nicht überläuft und man am Desktop nicht scrollen muss, um sie zu sehen.
   const primary = characters.filter((c) => c.wrote);
   const secondary = characters.filter((c) => !c.wrote);
-  const filterInSecondary = !!filter && !filter.wrote;
 
   // „In Kapitel einteilen“: vor jeder Nachricht erscheint eine Zeile „+ Hier beginnt ein Kapitel“ (Formular erscheint an dieser Stelle)
   const [dividing, setDividing] = useState(false);
   const [insertBefore, setInsertBefore] = useState<string | null>(null);
-  const tagged = (item: EntryListItem) =>
-    item.branchId && item.kind !== "chapter" ? (
-      <>
-        <BranchTag id={item.branchId} />
+  // Beiträge eines Strangs: farbiger Rand links; der Name steht nur am ersten Beitrag einer Folge (und gar nicht, wenn man nur diesen Strang liest)
+  const nameFirst = new Set<string>();
+  {
+    let prev: string | null = null;
+    for (const i of shown) {
+      if (i.kind === "chapter") continue;
+      const key = i.branchId && knownBranchIds.has(i.branchId) ? i.branchId : null;
+      if (key && key !== prev && activeBranch !== key) nameFirst.add(i.id);
+      prev = key;
+    }
+  }
+  const tagged = (item: EntryListItem) => {
+    const branch = item.kind !== "chapter" && item.branchId ? findBranch(item.branchId) : undefined;
+    if (!branch) return item.node;
+    return (
+      <div className="border-l-[3px] pl-2" style={{ borderColor: branch.color }}>
+        {nameFirst.has(item.id) && <BranchTag id={item.branchId} />}
         {item.node}
-      </>
-    ) : (
-      item.node
+      </div>
     );
+  };
   const withDivider = (item: EntryListItem) =>
     dividing && chapterTools?.canInsert && item.kind !== "chapter" ? (
       <>
@@ -453,139 +494,95 @@ export function EntryList({
       ),
     );
 
+  // Ein Filterknopf rechts in der Strang-Leiste: Charaktere (wer schrieb oder wird erwähnt) und „In Kapitel einteilen“
+  const canDivide = !!chapterTools?.canInsert && allItems.length > 0;
+  const filterMenu =
+    showFilterBar || canDivide ? (
+      <div ref={menuRef} className="relative">
+        <button
+          type="button"
+          onClick={() => setMenuOpen((v) => !v)}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-xs transition active:scale-95 ${
+            filter || dividing ? "bg-accent-strong text-on-accent-strong" : "text-fg-soft hover:bg-surface-2 hover:text-fg"
+          }`}
+        >
+          <ListFilter className="h-3 w-3" strokeWidth={2.5} />
+          Filter
+        </button>
+        {menuOpen && (
+          <div role="menu" aria-label="Filter" className="menu-pop absolute right-0 top-full z-30 mt-1 max-h-80 w-64 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-1.5 shadow-lg">
+            {showFilterBar &&
+              [...primary, ...secondary].map((c) => {
+                const count = allItems.filter((i) => matches(i, c.id, mode)).length;
+                const active = filterId === c.id;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={active}
+                    onClick={() => {
+                      setFilterId(active ? null : c.id);
+                      setMenuOpen(false);
+                    }}
+                    className={`flex w-full items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-left text-sm transition ${active ? "bg-accent-strong/15 text-accent" : "text-fg-soft hover:bg-surface-2 hover:text-fg"}`}
+                  >
+                    {c.color ? <VenetianMask className="h-3.5 w-3.5 shrink-0" strokeWidth={2.5} style={{ color: c.color }} /> : <AtSign className="h-3.5 w-3.5 shrink-0" strokeWidth={2.5} />}
+                    <span className="min-w-0 flex-1 truncate">{c.color ? c.name : c.name.split(" ")[0]}</span>
+                    {c.own && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-label="dein Charakter" />}
+                    <span className="shrink-0 text-xs text-muted">{count}</span>
+                  </button>
+                );
+              })}
+            {showFilterBar && canDivide && <div className="my-1 border-t border-line" />}
+            {canDivide && (
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={dividing}
+                onClick={() => {
+                  setInsertBefore(null);
+                  if (!dividing) window.dispatchEvent(new Event(EXPAND_EARLIER_EVENT));
+                  setDividing((v) => !v);
+                  setMenuOpen(false);
+                }}
+                className={`flex w-full items-center rounded-xl px-2.5 py-1.5 text-left text-sm transition ${dividing ? "bg-accent-strong/15 text-accent" : "text-fg-soft hover:bg-surface-2 hover:text-fg"}`}
+              >
+                {dividing ? "Einteilen beenden" : "In Kapitel einteilen"}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    ) : null;
+
   const earlierCount = filter ? 0 : Math.max(0, shown.length - KEEP_VISIBLE);
 
   return (
     <>
-      <BranchBar counts={branchCounts} />
-      {showFilterBar && (
-        <div className="mb-3 flex flex-col gap-2">
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Beiträge filtern">
-            <button
-              type="button"
-              onClick={() => setFilterId(null)}
-              aria-pressed={!filter}
-              className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition active:scale-95 ${
-                !filter ? "bg-accent-strong text-on-accent-strong" : "bg-surface-2 text-fg-soft hover:text-fg"
-              }`}
-            >
-              Alle
-            </button>
-            {primary.map((c) => {
-              const count = allItems.filter((i) => matches(i, c.id, mode)).length;
-              const active = filterId === c.id;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setFilterId(active ? null : c.id)}
-                  aria-pressed={active}
-                  className={`flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition active:scale-95 ${
-                    active ? "bg-accent-strong text-on-accent-strong" : "bg-surface-2 text-fg-soft hover:text-fg"
-                  }`}
-                >
-                  {c.color ? <VenetianMask className="h-3 w-3" strokeWidth={2.5} style={{ color: active ? undefined : c.color }} /> : <AtSign className="h-3 w-3" strokeWidth={2.5} />}
-                  {c.color ? c.name : c.name.split(" ")[0]}
-                  {c.own && !active && <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-label="dein Charakter" />}
-                  <span className={active ? "opacity-80" : "text-muted"}>{count}</span>
-                </button>
-              );
-            })}
-            {secondary.length > 0 && (
-              <div ref={moreRef} className="relative shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setMoreOpen((v) => !v)}
-                  aria-haspopup="listbox"
-                  aria-expanded={moreOpen}
-                  className={`flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition active:scale-95 ${
-                    filterInSecondary ? "bg-accent-strong text-on-accent-strong" : "bg-surface-2 text-fg-soft hover:text-fg"
-                  }`}
-                >
-                  {filterInSecondary ? (
-                    <>
-                      <AtSign className="h-3 w-3" strokeWidth={2.5} />
-                      {filter!.name.split(" ")[0]}
-                    </>
-                  ) : (
-                    `+${secondary.length} weitere`
-                  )}
-                  <ChevronDown className={`h-3 w-3 transition-transform ${moreOpen ? "rotate-180" : ""}`} strokeWidth={2.5} />
-                </button>
-                {moreOpen && (
-                  <div
-                    role="listbox"
-                    aria-label="Weitere Charaktere"
-                    className="menu-pop absolute left-0 top-full z-30 mt-1 max-h-64 w-56 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-1.5 shadow-lg"
-                  >
-                    {secondary.map((c) => {
-                      const count = allItems.filter((i) => matches(i, c.id, mode)).length;
-                      const active = filterId === c.id;
-                      return (
-                        <button
-                          key={c.id}
-                          type="button"
-                          onClick={() => {
-                            setFilterId(active ? null : c.id);
-                            setMoreOpen(false);
-                          }}
-                          aria-pressed={active}
-                          className={`flex w-full items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-medium transition ${
-                            active ? "bg-accent-strong/15 text-accent" : "text-fg-soft hover:bg-surface-2"
-                          }`}
-                        >
-                          <AtSign className="h-3 w-3 shrink-0" strokeWidth={2.5} />
-                          <span className="min-w-0 flex-1 truncate">{c.name}</span>
-                          {c.own && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-label="dein Charakter" />}
-                          <span className="shrink-0 text-muted">{count}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
+      <BranchBar counts={branchCounts} unread={unreadBranches} trailing={filterMenu} />
+      {filter && (
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-muted">
+          <div className={`rounded-full border border-line bg-surface p-0.5 ${isMaskKey(filter.id) ? "hidden" : "flex"}`} role="group" aria-label="Filterart">
+            {MODES.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setMode(m.id)}
+                aria-pressed={mode === m.id}
+                className={`rounded-full px-2.5 py-1 transition ${mode === m.id ? "bg-surface-3 font-medium text-fg" : "hover:text-fg"}`}
+              >
+                {m.label}
+              </button>
+            ))}
           </div>
-          {filter && (
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-              <div className={`rounded-full border border-line bg-surface p-0.5 ${isMaskKey(filter.id) ? "hidden" : "flex"}`} role="group" aria-label="Filterart">
-                {MODES.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setMode(m.id)}
-                    aria-pressed={mode === m.id}
-                    className={`rounded-full px-2.5 py-1 transition ${
-                      mode === m.id ? "bg-surface-3 font-medium text-fg" : "hover:text-fg"
-                    }`}
-                  >
-                    {m.label}
-                  </button>
-                ))}
-              </div>
-              <span>
-                {shown.length} {shown.length === 1 ? "Beitrag" : "Beiträge"} für {isMaskKey(filter.id) ? filter.name : filter.name.split(" ")[0]}
-              </span>
-            </div>
-          )}
-        </div>
-      )}
-
-      {chapterTools?.canInsert && allItems.length > 0 && (
-        <div className="mb-3 flex justify-end">
-          <button
-            type="button"
-            aria-pressed={dividing}
-            onClick={() => {
-              setInsertBefore(null);
-              if (!dividing) window.dispatchEvent(new Event(EXPAND_EARLIER_EVENT));
-              setDividing((v) => !v);
-            }}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
-              dividing ? "border-accent bg-accent/15 text-accent" : "border-line text-fg-soft hover:bg-surface-3 hover:text-fg"
-            }`}
-          >
-            {dividing ? "Einteilen beenden" : "In Kapitel einteilen"}
+          <span>
+            {shown.length} {shown.length === 1 ? "Beitrag" : "Beiträge"} für {isMaskKey(filter.id) ? filter.name : filter.name.split(" ")[0]}
+          </span>
+          <button type="button" onClick={() => setFilterId(null)} className="rounded-full px-2 py-0.5 text-fg-soft transition hover:bg-surface-2 hover:text-fg">
+            Filter aufheben
           </button>
         </div>
       )}

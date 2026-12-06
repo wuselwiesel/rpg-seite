@@ -1046,3 +1046,13 @@ Abzweigungen innerhalb einer Szene für mehrere Handlungsstränge; Wunsch der Nu
 ## Sprungknopf nur Pfeil (6. Dezember)
 
 Der schwebende Knopf „Zur letzten Nachricht“ in Szenen (`jump-to-last.tsx`, Variante floating) ist jetzt ein runder Knopf nur mit Pfeil nach unten (gleiche Größe wie der Pfeil nach oben); Name bleibt als Tooltip und für Screenreader. Der Textknopf in der Szenen-Überschrift (Variante inline) ist unverändert.
+
+### Stränge: ruhigere Leiste (6. Dezember)
+
+Auf Wunsch der Nutzerin („praktisch, intuitiv, nicht überladen“).
+
+- **Eine Zeile** über der Beitragsliste (`BranchBar` in `story/[id]/scene-branches.tsx`): Streifen mit Alle · Hauptstrang · Stränge (Farbpunkt, Zahl, Punkt bei Neuem), „+“ für neuen Strang, rechts der Knopf **„Filter“** (Charaktere und „In Kapitel einteilen“, früher eigene Zeilen/Knöpfe, `entry-list.tsx`). Ohne Stränge nur ein kleiner Knopf „Strang abzweigen“. „Zum Anfang“ und „Zur letzten Nachricht“ stehen nicht mehr oben (es gibt die schwebenden Knöpfe).
+- **Hauptstrang hat einen Namen:** Spalte `story_posts.main_branch_name` (`supabase/migration_scene_main_branch_name.sql`, am 6. Dezember in Produktion angewendet), Standard „Haupthandlung“; umbenennen über das „…“ am gewählten Strang (`renameMainBranch`). Strang umbenennen/löschen ebenfalls nur dort, nur für Besitzer:innen.
+- **Schreiben:** kleiner Knopf „Schreibt in: …“ über dem Schreibfeld (nur wenn es Stränge gibt); die Wahl wechselt auch die Ansicht und wird je Szene auf dem Gerät gemerkt. Beiträge eines Strangs haben links einen farbigen Rand, der Name steht nur am ersten Beitrag einer Folge.
+- **Neues:** Punkt am Strang, wenn dort andere schreiben, während man woanders liest; gemerkt nur im Browser (`strang-gesehen-<Szene>`), keine Datenbank. **„Hier abzweigen“** (Symbol am Beitrag) öffnet „Neuer Strang“ mit Hinweis; der Strang beginnt leer und bekommt die nächsten eigenen Beiträge.
+- Fehler beim Anlegen/Umbenennen/Löschen (z. B. Seite nach einer Aktualisierung veraltet) werden angezeigt statt stumm zu hängen. Den gemeldeten „Strang anlegen geht nicht“-Fall konnte ich nicht nachstellen (im Browser und auf dem Server kam nichts an); wahrscheinlichste Ursache: veraltete Seite nach einer Veröffentlichung.
