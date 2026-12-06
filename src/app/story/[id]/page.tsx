@@ -434,7 +434,7 @@ export default async function StoryPostDetailPage({
 
   return (
     <SceneMaskProvider storyPostId={storyPost.id} masks={sceneMasks} own={ownMasks}>
-    <SceneBranchProvider storyPostId={storyPost.id} branches={branchRows ?? []} canCreate={!storyPost.locked && myCharacterIds.size > 0}>
+    <SceneBranchProvider storyPostId={storyPost.id} branches={branchRows ?? []} canCreate={!storyPost.locked && myCharacterIds.size > 0} canManage={isAuthor}>
     <div className="relative isolate">
     {storyPost.ambience_image_url && (
       <div

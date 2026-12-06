@@ -1020,6 +1020,12 @@ Alle auf Wunsch der Nutzerin („setze alles davon um“), ohne Datenbankänderu
 
 Abzweigungen innerhalb einer Szene für mehrere Handlungsstränge; Wunsch der Nutzerin, inklusive „in einer Szene neuen Strang erstellen“.
 
-- **Datenbank:** `scene_branches` (Name, Farbe) und `story_entries.branch_id` (leer = Hauptstrang), `supabase/migration_scene_branches.sql`. Anlegen darf, wer die Szene sehen kann (nicht in abgeschlossenen); Umbenennen/Löschen nur die Szenen-Besitzer:in (noch ohne Oberfläche). Ein Trigger lässt nur Stränge der eigenen Szene zu; ein gelöschter Strang schickt seine Beiträge zurück in den Hauptstrang. Mit Rollback getestet, Realtime an.
+- **Datenbank:** `scene_branches` (Name, Farbe) und `story_entries.branch_id` (leer = Hauptstrang), `supabase/migration_scene_branches.sql`. Anlegen darf, wer die Szene sehen kann (nicht in abgeschlossenen); Umbenennen/Löschen nur die Szenen-Besitzer:in. Ein Trigger lässt nur Stränge der eigenen Szene zu; ein gelöschter Strang schickt seine Beiträge zurück in den Hauptstrang. Mit Rollback getestet, Realtime an.
 - **Oberfläche:** `story/[id]/scene-branches.tsx` (Provider, Leiste, Auswahl beim Schreiben, Marke am Beitrag, Auswahl beim Bearbeiten). Über der Beitragsliste: Alle / Hauptstrang / Stränge mit Zahl und „+ Neuer Strang“. Beim Schreiben wählt „Strang:“ das Ziel; Würfe, Ja/Nein und Wiege gehen mit. Beim Bearbeiten lässt sich ein Beitrag umhängen (Würfe nicht, wie bisher). Wer eine Strang-Ansicht wählt, schreibt danach auch dort hinein.
 - **Hinweis:** Ältere, noch nicht geladene Beiträge erscheinen in der Strang-Ansicht erst nach „Frühere Beiträge laden“.
+
+### Stränge: Umbenennen und Löschen (6. Dezember)
+
+- Wer die Szene besitzt (`isAuthor` in `story/[id]/page.tsx`, deckt sich mit der Zeilenregel), sieht in der Strang-Leiste bei gewähltem Strang eine Zeile „Umbenennen / Löschen“ (`ManageBranch` in `scene-branches.tsx`). Löschen mit Rückfrage; die Beiträge bleiben im Hauptstrang.
+- Aktionen `renameSceneBranch` und `deleteSceneBranch` in `story/branch-actions.ts` melden einen Fehler, wenn die Datenbank nichts ändert (keine Berechtigung). Mit Rollback geprüft: Fremde 0 Zeilen, Besitzer:in 1 Zeile.
+- Noch nicht im Browser durchgeklickt.

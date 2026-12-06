@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { GitBranch, Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { BRANCH_COLORS, BRANCH_NAME_MAX, type SceneBranch } from "@/lib/scene-branch";
-import { createSceneBranch } from "../branch-actions";
+import { createSceneBranch, deleteSceneBranch, renameSceneBranch } from "../branch-actions";
 
 // Filter: null = alle, MAIN = nur Hauptstrang, sonst die Kennung eines Strangs
 export const MAIN = "main";
@@ -13,6 +13,8 @@ export const MAIN = "main";
 type Value = {
   branches: SceneBranch[];
   canCreate: boolean;
+  // Umbenennen und Löschen: nur die Besitzer:in der Szene
+  canManage: boolean;
   find: (id: string | null | undefined) => SceneBranch | undefined;
   // In welchen Strang das nächste Geschrieben/Gewürfelte geht (null = Hauptstrang)
   writeTo: string | null;
@@ -20,17 +22,22 @@ type Value = {
   filter: string | null;
   setFilter: (id: string | null) => void;
   create: (name: string, color: string) => Promise<string | null>;
+  rename: (id: string, name: string) => Promise<string | null>;
+  remove: (id: string) => Promise<string | null>;
 };
 
 const Context = createContext<Value>({
   branches: [],
   canCreate: false,
+  canManage: false,
   find: () => undefined,
   writeTo: null,
   setWriteTo: () => {},
   filter: null,
   setFilter: () => {},
   create: async () => "Nicht verfügbar.",
+  rename: async () => "Nicht verfügbar.",
+  remove: async () => "Nicht verfügbar.",
 });
 export const useSceneBranches = () => useContext(Context);
 
@@ -38,22 +45,25 @@ export function SceneBranchProvider({
   storyPostId,
   branches,
   canCreate,
+  canManage,
   children,
 }: {
   storyPostId: string;
   branches: SceneBranch[];
   canCreate: boolean;
+  canManage: boolean;
   children: React.ReactNode;
 }) {
   const router = useRouter();
   const [fresh, setFresh] = useState<SceneBranch[]>([]);
+  const [removed, setRemoved] = useState<Set<string>>(new Set());
   const [writeTo, setWriteTo] = useState<string | null>(null);
   const [filter, setFilter] = useState<string | null>(null);
   const all = useMemo(() => {
     const byId = new Map(branches.map((b) => [b.id, b]));
     for (const b of fresh) byId.set(b.id, b);
-    return [...byId.values()];
-  }, [branches, fresh]);
+    return [...byId.values()].filter((b) => !removed.has(b.id));
+  }, [branches, fresh, removed]);
   const find = useCallback((id: string | null | undefined) => (id ? all.find((b) => b.id === id) : undefined), [all]);
 
   useEffect(() => {
@@ -63,6 +73,7 @@ export function SceneBranchProvider({
       .on("postgres_changes", { event: "*", schema: "public", table: "scene_branches", filter: `story_post_id=eq.${storyPostId}` }, (payload) => {
         if (payload.eventType === "DELETE") {
           const id = (payload.old as { id?: string }).id;
+          if (id) setRemoved((prev) => new Set(prev).add(id));
           setFresh((prev) => prev.filter((b) => b.id !== id));
           setWriteTo((cur) => (cur === id ? null : cur));
           setFilter((cur) => (cur === id ? null : cur));
@@ -89,7 +100,32 @@ export function SceneBranchProvider({
     [storyPostId],
   );
 
-  const value = useMemo(() => ({ branches: all, canCreate, find, writeTo, setWriteTo, filter, setFilter, create }), [all, canCreate, find, writeTo, filter, create]);
+  const rename = useCallback(
+    async (id: string, name: string) => {
+      const res = await renameSceneBranch(storyPostId, id, name);
+      if ("error" in res) return res.error;
+      setFresh((prev) => [...prev.filter((b) => b.id !== id), res.branch]);
+      return null;
+    },
+    [storyPostId],
+  );
+  const remove = useCallback(
+    async (id: string) => {
+      const err = await deleteSceneBranch(storyPostId, id);
+      if (err) return err;
+      setRemoved((prev) => new Set(prev).add(id));
+      setWriteTo((cur) => (cur === id ? null : cur));
+      setFilter((cur) => (cur === id ? null : cur));
+      router.refresh();
+      return null;
+    },
+    [storyPostId, router],
+  );
+
+  const value = useMemo(
+    () => ({ branches: all, canCreate, canManage, find, writeTo, setWriteTo, filter, setFilter, create, rename, remove }),
+    [all, canCreate, canManage, find, writeTo, filter, create, rename, remove],
+  );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 
@@ -202,6 +238,92 @@ export function NewBranchForm({ onDone }: { onDone: () => void }) {
   );
 }
 
+// Gewählten Strang umbenennen oder löschen (nur Besitzer:in der Szene)
+function ManageBranch({ branch }: { branch: SceneBranch }) {
+  const { rename, remove } = useSceneBranches();
+  const [name, setName] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function run(fn: () => Promise<string | null>, after?: () => void) {
+    setBusy(true);
+    const err = await fn();
+    setBusy(false);
+    setError(err);
+    if (!err) after?.();
+  }
+
+  return (
+    <div className="flex flex-col gap-1.5 rounded-xl bg-surface-2 px-3 py-2 text-xs">
+      {name !== null ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                void run(() => rename(branch.id, name), () => setName(null));
+              }
+              if (e.key === "Escape") setName(null);
+            }}
+            maxLength={BRANCH_NAME_MAX}
+            autoFocus
+            aria-label="Neuer Name des Strangs"
+            className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 py-1 text-sm text-fg"
+          />
+          <button type="button" onClick={() => setName(null)} className="rounded-full px-3 py-1 text-fg-soft hover:text-fg">
+            Abbrechen
+          </button>
+          <button
+            type="button"
+            disabled={busy || !name.trim()}
+            onClick={() => void run(() => rename(branch.id, name), () => setName(null))}
+            className="rounded-full bg-accent-strong px-3 py-1 font-medium text-on-accent-strong disabled:opacity-50"
+          >
+            Speichern
+          </button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2 text-muted">
+          <span>
+            Strang „<span className="text-fg">{branch.name}</span>“
+          </span>
+          <button type="button" onClick={() => setName(branch.name)} className="rounded-full px-2.5 py-1 text-fg-soft hover:bg-surface-3 hover:text-fg">
+            Umbenennen
+          </button>
+          {confirm ? (
+            <>
+              <span>Beiträge bleiben im Hauptstrang.</span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void run(() => remove(branch.id))}
+                className="rounded-full bg-red-600 px-2.5 py-1 font-medium text-white disabled:opacity-50"
+              >
+                Wirklich löschen
+              </button>
+              <button type="button" onClick={() => setConfirm(false)} className="rounded-full px-2.5 py-1 text-fg-soft hover:text-fg">
+                Abbrechen
+              </button>
+            </>
+          ) : (
+            <button type="button" onClick={() => setConfirm(true)} className="rounded-full px-2.5 py-1 text-fg-soft hover:bg-surface-3 hover:text-red-600">
+              Löschen
+            </button>
+          )}
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="text-red-600 dark:text-red-400">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 const chip = (active: boolean) =>
   `flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition active:scale-95 ${
     active ? "bg-accent-strong text-on-accent-strong" : "bg-surface-2 text-fg-soft hover:text-fg"
@@ -209,9 +331,10 @@ const chip = (active: boolean) =>
 
 // Über der Beitragsliste: nur einen Strang anzeigen und neue Stränge anlegen
 export function BranchBar({ counts }: { counts: Record<string, number> }) {
-  const { branches, canCreate, filter, setFilter, setWriteTo } = useSceneBranches();
+  const { branches, canCreate, canManage, filter, setFilter, setWriteTo, find } = useSceneBranches();
   const [adding, setAdding] = useState(false);
   if (branches.length === 0 && !canCreate) return null;
+  const managed = canManage && filter && filter !== MAIN ? find(filter) : undefined;
 
   function pick(id: string | null) {
     setFilter(id);
@@ -249,6 +372,7 @@ export function BranchBar({ counts }: { counts: Record<string, number> }) {
         )}
       </div>
       {adding && <NewBranchForm onDone={() => setAdding(false)} />}
+      {managed && <ManageBranch key={managed.id} branch={managed} />}
     </div>
   );
 }
