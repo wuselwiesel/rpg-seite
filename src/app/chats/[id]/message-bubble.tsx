@@ -1,12 +1,13 @@
 "use client";
 
 import { SpoilerText } from "@/components/spoiler-text";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { CornerUpLeft, Pencil, Play, Trash2 } from "lucide-react";
 import { CharacterAvatar } from "@/components/character-avatar";
 import { ZoomAvatar } from "@/components/zoom-avatar";
 import { DoubleTapLike } from "@/components/double-tap-like";
+import { SwipeToReply } from "@/components/swipe-to-reply";
 import { ReactionBar } from "@/components/reaction-bar";
 import { formatDateTime } from "@/lib/format";
 import { firstImageSrc, stripHtml } from "@/lib/strip-html";
@@ -17,7 +18,6 @@ import type { Character, Message } from "@/lib/types";
 import { isVideoUrl } from "@/lib/chat-media-url";
 import { SENDER_COLOR_CLASS, senderColorStyle } from "@/lib/sender-color";
 
-const SWIPE_TRIGGER = 56;
 
 function SharedPostCard({ post, onDark }: { post: NonNullable<Message["shared_post"]>; onDark: boolean }) {
   const thumb =
@@ -101,50 +101,17 @@ export function MessageBubble({
   onDelete: () => void;
   onReply: () => void;
 }) {
-  const rowRef = useRef<HTMLDivElement>(null);
   // Die Reaktions-Auswahl erscheint erst, wenn man die Nachricht antippt (vorhandene Reaktionen sind immer zu sehen)
   const [showAdd, setShowAdd] = useState(false);
-  const swipe = useRef<{ x: number; y: number; active: boolean } | null>(null);
   // Nur die Akzentfarbe, nicht die Profil-Schriftart übernehmen - sonst wirkt der Chat
   // mit vielen Charakteren/Fonts schnell chaotisch, siehe Nutzerfeedback.
   const accent = message.characters?.theme_accent;
 
-  function resetRow() {
-    if (rowRef.current) {
-      rowRef.current.style.transition = "transform 0.2s ease-out";
-      rowRef.current.style.transform = "";
-    }
-  }
-
   return (
-    <div
-      ref={rowRef}
+    <SwipeToReply
+      onReply={onReply}
+      disabled={editing || !!message.pending}
       className={`flex gap-2 ${isOwn ? "flex-row-reverse" : ""} ${message.pending ? "opacity-70" : ""}`}
-      onTouchStart={(e) => {
-        swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, active: false };
-        if (rowRef.current) rowRef.current.style.transition = "";
-      }}
-      onTouchMove={(e) => {
-        const s = swipe.current;
-        if (!s || !rowRef.current) return;
-        const dx = e.touches[0].clientX - s.x;
-        const dy = e.touches[0].clientY - s.y;
-        if (!s.active && (Math.abs(dy) > 14 || dx < 0)) {
-          swipe.current = null;
-          return;
-        }
-        if (dx > 10 && dx > Math.abs(dy) * 2) s.active = true;
-        if (s.active) rowRef.current.style.transform = `translateX(${Math.min(dx, 84) * 0.8}px)`;
-      }}
-      onTouchEnd={(e) => {
-        const s = swipe.current;
-        swipe.current = null;
-        if (s?.active && e.changedTouches[0].clientX - s.x > SWIPE_TRIGGER) {
-          navigator.vibrate?.(10);
-          onReply();
-        }
-        resetRow();
-      }}
     >
       <ZoomAvatar name={message.characters?.name ?? "?"} avatarUrl={message.characters?.avatar_url} size={28} />
       <DoubleTapLike
@@ -269,6 +236,6 @@ export function MessageBubble({
           )}
         </div>
       </DoubleTapLike>
-    </div>
+    </SwipeToReply>
   );
 }
