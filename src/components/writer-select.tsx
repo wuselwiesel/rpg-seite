@@ -33,7 +33,7 @@ export function WriterSelect({
   onChange: (id: string) => void;
   label?: string;
   // Tastenkürzel (Mac: ⌥ statt Alt, ⌘ statt Strg):
-  // Alt+0 = der davor Benutzte, Strg+K = Schnellsuche, Alt+, / Alt+. = vorheriger/nächster Charakter (zusätzlich Strg+Alt+↑/↓)
+  // Alt+0 = der davor Benutzte, Strg+K = Schnellsuche, Alt+, / Alt+Plus = vorheriger/nächster Charakter (zusätzlich Strg+Alt+↑/↓)
   shortcuts?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -111,11 +111,12 @@ export function WriterSelect({
         setQuickOpen(true);
         return;
       }
-      // Alt+, (zurück) und Alt+. (weiter): durch die Charaktere schalten; zusätzlich Strg+Alt+↑/↓ (Mac: ⌃⌥ oder ⌘⌥)
+      // Alt+, (zurück) und Alt+Plus (weiter): durch die Charaktere schalten (Mac: Option+„+“ liefert das Zeichen „±“, deshalb wird auch darauf geprüft); zusätzlich Strg+Alt+↑/↓ (Mac: ⌃⌥ oder ⌘⌥)
       const arrow = (e.ctrlKey || e.metaKey) && e.altKey && !(e.ctrlKey && e.metaKey) && !e.shiftKey && (e.code === "ArrowUp" || e.code === "ArrowDown");
-      const comma = e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.code === "Comma" || e.code === "Period");
+      const plus = e.key === "+" || e.key === "±" || e.code === "NumpadAdd";
+      const comma = e.altKey && !e.ctrlKey && !e.metaKey && ((!e.shiftKey && e.code === "Comma") || plus);
       if (arrow || comma) {
-        const forward = e.code === "ArrowDown" || e.code === "Period";
+        const forward = e.code === "ArrowDown" || plus;
         const target = cycleId(fixedOrder.map((c) => c.id), selected?.id, forward ? 1 : -1);
         if (target && target !== selected?.id) {
           e.preventDefault();

@@ -26,7 +26,7 @@ check("Ayla: Wert 15 wird übernommen", (await page.locator('input[name="value"]
 await page.locator('input[name="label"]').fill("Mutprobe");
 
 // Wechsel zu Ben mit Alt+. : das Formular beginnt neu, nichts von Ayla bleibt stehen
-await page.keyboard.press("Alt+Period");
+await page.keyboard.press("Alt+NumpadAdd");
 await page.waitForTimeout(250);
 const sel2 = page.locator("select").filter({ hasText: "Aus Charakterbogen wählen" });
 await sel2.waitFor();
@@ -49,7 +49,7 @@ await page.locator('input[name="value"]').fill("12");
 check("Eigener Wert: Bindung an den Stat entfällt", (await page.locator('input[name="stat_name"]').count()) === 0);
 
 // Ja/Nein-Wurf: Umschalter im Reiter, Frage, Geheim, Antwort; der normale Wurf bleibt unverändert
-await page.keyboard.press("Alt+Period");
+await page.keyboard.press("Alt+NumpadAdd");
 await page.waitForTimeout(250);
 const toggle = page.getByRole("radiogroup", { name: "Art des Wurfs" });
 check("Umschalter Würfel / Ja / Nein / Schicksalswiege ist da", (await toggle.getByRole("radio").allTextContents()).join("|") === "Würfel|Ja / Nein|Schicksalswiege");

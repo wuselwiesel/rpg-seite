@@ -55,7 +55,7 @@ const SHORTCUTS: { keys: [string, string]; what: string }[] = [
   { keys: ["Strg + K", "⌘ K"], what: "Charakter suchen und wechseln (beim Schreiben in der Story)" },
   { keys: ["Alt + 0", "⌥ 0"], what: "Zurück zum Charakter, mit dem du davor geschrieben hast" },
   { keys: ["Alt + ,", "⌥ ,"], what: "Vorheriger Charakter" },
-  { keys: ["Alt + .", "⌥ ."], what: "Nächster Charakter" },
+  { keys: ["Alt + +", "⌥ +"], what: "Nächster Charakter" },
   { keys: ["Strg + Alt + ↑ / ↓", "⌃ ⌥ ↑ / ↓  oder  ⌘ ⌥ ↑ / ↓"], what: "Vorheriger / nächster Charakter (zusätzliche Variante)" },
 ];
 
