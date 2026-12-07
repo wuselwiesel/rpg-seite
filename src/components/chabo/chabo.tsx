@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, CircleHelp, Clover, Dices, Eye, EyeOff, Pencil, Plus, Undo2, X } from "lucide-react";
 import { AvatarUpload } from "@/components/avatar-upload";
+import { Silhouette } from "@/components/character-avatar";
+import { DEFAULT_AVATAR_URL } from "@/lib/default-avatar";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { EmojiHtml } from "@/components/custom-emoji-provider";
 import { MentionInput, MentionText } from "./mention-input";
@@ -261,6 +263,9 @@ export function Chabo({
   const activeAttrs = new Set(talents.find((t) => t.slug === activeTalent)?.attrs ?? []);
   const raceChoices = raceOptions(data.natureDefs);
   const raceLabel = raceChoices.find((r) => r.id === data.race)?.label;
+  // Eigenes Porträt (sonst Profilbild); das gespeicherte Standardbild zählt wie „kein Bild“
+  const portraitSource = data.portraitUrl || profileImageUrl;
+  const ownPortrait = portraitSource && portraitSource !== DEFAULT_AVATAR_URL ? portraitSource : null;
   const staged = stagedNature(data.race);
   const statusDef = natureStatus(data.race, data.natureStatus);
   const rankDef = natureRank(data.race, data.natureRank);
@@ -375,14 +380,14 @@ export function Chabo({
         </div>
         {editing ? (
           <div key={portraitKey} className="shrink-0">
-            <AvatarUpload name="portrait_url" initialUrl={data.portraitUrl ?? profileImageUrl} displayName={characterName} variant="portrait" onChange={(url) => commit({ ...data, portraitUrl: url || null })} />
+            <AvatarUpload name="portrait_url" initialUrl={data.portraitUrl ?? profileImageUrl} displayName={characterName} variant="portrait" silhouette placeholderUrl={DEFAULT_AVATAR_URL} onChange={(url) => commit({ ...data, portraitUrl: url || null })} />
           </div>
-        ) : data.portraitUrl ?? profileImageUrl ? (
+        ) : ownPortrait ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={data.portraitUrl ?? profileImageUrl ?? ""} alt="" className="h-40 w-32 shrink-0 rounded-2xl object-cover" />
+          <img src={ownPortrait} alt="" className="h-40 w-32 shrink-0 rounded-2xl object-cover" />
         ) : (
-          <span aria-hidden className="flex h-40 w-32 shrink-0 items-center justify-center rounded-2xl bg-surface-2 font-serif text-5xl text-accent">
-            {characterName.charAt(0).toUpperCase()}
+          <span aria-hidden className="h-40 w-32 shrink-0 overflow-hidden rounded-2xl">
+            <Silhouette />
           </span>
         )}
         <div className="flex min-w-0 flex-1 flex-col gap-3">

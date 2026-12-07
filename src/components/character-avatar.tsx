@@ -1,9 +1,10 @@
 import { DEFAULT_AVATAR_URL } from "@/lib/default-avatar";
 
 // Standard-Silhouette (gleiche Grafik wie public/avatar-standard.svg), direkt eingebettet: kein Nachladen, kein Flackern
-function Silhouette() {
+// slice: füllt auch hochformatige Rahmen (ChaBo-Porträt), die Seiten werden angeschnitten
+export function Silhouette() {
   return (
-    <svg viewBox="0 0 736 736" aria-hidden className="h-full w-full">
+    <svg viewBox="0 0 736 736" preserveAspectRatio="xMidYMid slice" aria-hidden className="h-full w-full">
       <rect width="736" height="736" fill="#e6e1f0" />
       <circle cx="369" cy="301" r="148" fill="#b3abcd" />
       <circle cx="366" cy="773" r="278" fill="#b3abcd" />

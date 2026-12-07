@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { resizeImage } from "@/lib/image-resize";
-import { CharacterAvatar } from "./character-avatar";
+import { CharacterAvatar, Silhouette } from "./character-avatar";
 import { ASPECTS, ImageCropper, canCrop } from "./image-cropper";
 import { WorldCover, isIconCover } from "./world-cover";
 import { UPLOAD_CACHE } from "@/lib/upload-cache";
@@ -18,6 +18,7 @@ export function AvatarUpload({
   variant = "circle",
   onChange,
   placeholderUrl,
+  silhouette = false,
 }: {
   name: string;
   initialUrl?: string | null;
@@ -30,6 +31,8 @@ export function AvatarUpload({
   onChange?: (url: string) => void;
   // Standardbild, das schon als Vorschau dasteht: zählt nicht als gewähltes Bild (Knopf heißt weiter „Bild hochladen“)
   placeholderUrl?: string;
+  // Hochformat eines Charakters: ohne Bild die Silhouette statt des Anfangsbuchstabens
+  silhouette?: boolean;
 }) {
   const [url, setUrl] = useState(initialUrl ?? "");
   const [uploading, setUploading] = useState(false);
@@ -171,7 +174,11 @@ export function AvatarUpload({
           </span>
         )
       ) : variant === "portrait" ? (
-        url ? (
+        silhouette && (!url || url === placeholderUrl) ? (
+          <span aria-hidden className="h-28 w-[5.6rem] shrink-0 overflow-hidden rounded-xl">
+            <Silhouette />
+          </span>
+        ) : url ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={url} alt="" className="h-28 w-[5.6rem] rounded-xl bg-surface-2 object-cover" />
         ) : (
