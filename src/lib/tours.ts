@@ -150,8 +150,8 @@ export const TOURS: Tour[] = [
         match: { attr: "story-composer" },
       },
       {
-        title: "Mehrere Figuren in einer Nachricht",
-        text: "Hast du mehrere Figuren in der Welt, schaltest du über dem Schreibfeld „Bündeln“ ein. Je Abschnitt tippst du eine deiner Figuren an und schreibst ihren Text; mit „Weitere Figur“ kommt der nächste dazu. Beim Senden wird daraus eine Nachricht, die aussieht wie mehrere: jede Figur mit Bild und Namen.",
+        title: "Mehrere Charaktere in einer Nachricht",
+        text: "Über dem Schreibfeld schaltest du „Bündeln“ ein. Je Abschnitt wählst du einen deiner Charaktere oder tippst auf die Feder für Erzähler:in bzw. eine Rolle; mit „Weiterer Abschnitt“ kommt der nächste dazu. Beim Senden wird daraus eine Nachricht, die aussieht wie mehrere.",
         route: "@thread|/story",
         match: { attr: "story-composer" },
       },

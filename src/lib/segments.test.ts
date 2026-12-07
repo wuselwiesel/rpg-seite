@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSegments, plainWithNames, segmentCharacterIds, segmentsToPlain, splitSegments } from "./segments";
+import { buildSegments, NARRATOR_SEGMENT_ID, plainWithNames, segmentCharacterIds, segmentsToPlain, splitSegments } from "./segments";
 
 const A = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
@@ -16,6 +16,15 @@ describe("segments", () => {
       { id: B, name: "Nick", html: "<p>Er sah auf.</p><p>„Hey“</p>" },
     ]);
     expect(segmentCharacterIds(html)).toEqual([A, B]);
+  });
+  it("Erzähl-Abschnitte bleiben Abschnitte, zählen aber nicht als Charakter", () => {
+    const html = buildSegments([
+      { id: NARRATOR_SEGMENT_ID, name: "Erzähler:in", html: "<p>Es regnet.</p>" },
+      { id: A, name: "Nick", html: "<p>Er sah auf.</p>" },
+    ]);
+    expect(splitSegments(html)?.map((s) => s.id)).toEqual([NARRATOR_SEGMENT_ID, A]);
+    expect(segmentCharacterIds(html)).toEqual([A]);
+    expect(plainWithNames(html)).toBe("Erzähler:in: Es regnet. Nick: Er sah auf.");
   });
   it("normale Nachrichten sind nicht gebündelt", () => {
     expect(splitSegments("<p>Hallo</p>")).toBeNull();

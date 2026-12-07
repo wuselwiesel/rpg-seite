@@ -25,7 +25,7 @@ import { CharacterAvatar } from "@/components/character-avatar";
 import { NarratorAvatar } from "@/components/narrator-avatar";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { formatDateTime } from "@/lib/format";
-import { plainWithNames, splitSegments } from "@/lib/segments";
+import { NARRATOR_NAME, NARRATOR_SEGMENT_ID, plainWithNames, splitSegments } from "@/lib/segments";
 import { BundleBuilder, type BundleSegment } from "./bundle-builder";
 import { useDraft } from "@/lib/use-draft";
 import type { Character, StoryEntry } from "@/lib/types";
@@ -349,7 +349,9 @@ export function StoryEntryItem({
   const firstId = first?.id ?? entry.character_id;
   const firstName = first ? (firstChar?.name ?? first.name) : headerName;
   const firstAvatar = first ? firstChar?.avatar_url : entry.characters?.avatar_url;
-  const headMask = isNarrator ? undefined : maskFor(first ? first.id : entry.mask_id);
+  // Ganzer Beitrag oder erster Abschnitt „als Erzähler:in“
+  const headNarrator = isNarrator || first?.id === NARRATOR_SEGMENT_ID;
+  const headMask = headNarrator ? undefined : maskFor(first ? first.id : entry.mask_id);
   const shownName = headMask?.label ?? firstName;
   // Meine verborgenen Profile in dieser Nachricht: nur ich sehe, wer dahintersteckt, und kann enttarnen
   const myHidden = ownMasks.filter((m) => m.id === entry.mask_id || segments?.some((sg) => sg.id === m.id));
@@ -387,7 +389,9 @@ export function StoryEntryItem({
         <NarratorAvatar size={32} />
       ) : (
         <div className="flex shrink-0 flex-col items-center">
-          {headMask ? (
+          {headNarrator ? (
+            <NarratorAvatar size={32} />
+          ) : headMask ? (
             <MaskAvatar color={headMask.color} />
           ) : (
             <Link href={`/characters/${firstId}/chabo`} aria-label={`ChaBo von ${firstName || "Charakter"}`} className="h-fit shrink-0">
@@ -401,7 +405,7 @@ export function StoryEntryItem({
         id={`beitrag-${entry.id}`}
         ref={cardRef}
         data-tapped={tapped ? "" : undefined}
-        data-author={isNarrator ? "Erzähler:in" : shownName}
+        data-author={headNarrator ? NARRATOR_NAME : shownName}
         onClick={(e) => {
           // Läuft gerade eine Auswahl, wählt ein Klick auf die Nachricht (Links und Knöpfe darin bleiben unberührt)
           if (clipSelection?.picking && !(e.target as HTMLElement).closest("a, button, input, textarea, select, form, [contenteditable]")) {
@@ -416,8 +420,8 @@ export function StoryEntryItem({
       >
         <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-            {isNarrator ? (
-              <p className="whitespace-nowrap text-sm font-medium text-fg">Erzähler:in</p>
+            {headNarrator ? (
+              <p className="whitespace-nowrap text-sm font-medium text-fg">{NARRATOR_NAME}</p>
             ) : headMask ? (
               <p className="shrink-0 whitespace-nowrap text-sm font-semibold" style={{ color: headMask.color }}>
                 {headMask.label}
@@ -616,10 +620,12 @@ export function StoryEntryItem({
                 ownCharacters={ownCharacters}
                 recentCharacterIds={recentCharacterIds}
                 mentionCharacters={mentionCharacters}
-                initial={draftSegments ?? editSegments.map((sg) => ({ characterId: builderId(sg.id), html: sg.html }))}
+                initial={draftSegments ?? editSegments.map((sg) => (sg.id === NARRATOR_SEGMENT_ID ? { characterId: ownCharacters[0].id, html: sg.html, narrator: true } : { characterId: builderId(sg.id), html: sg.html }))}
                 showToolbar={showToolbar}
                 onChange={(segs) => {
-                  const same = segs.length === editSegments.length && segs.every((sg, i) => sg.characterId === builderId(editSegments[i].id) && sg.html === editSegments[i].html);
+                  const same =
+                    segs.length === editSegments.length &&
+                    segs.every((sg, i) => sg.html === editSegments[i].html && (sg.narrator ? editSegments[i].id === NARRATOR_SEGMENT_ID && !sg.npcName : sg.characterId === builderId(editSegments[i].id)));
                   editDraft.update({ content: "", segments: same ? "" : JSON.stringify(segs) });
                 }}
               />
@@ -750,10 +756,13 @@ export function StoryEntryItem({
       const c = mentionCharacters.find((x) => x.id === seg.id);
       const mask = maskFor(seg.id);
       const name = mask?.label ?? c?.name ?? seg.name;
+      const narration = seg.id === NARRATOR_SEGMENT_ID;
       return (
         <div key={i} className="flex gap-3">
           <div className="flex shrink-0 flex-col items-center">
-            {mask ? (
+            {narration ? (
+              <NarratorAvatar size={32} />
+            ) : mask ? (
               <MaskAvatar color={mask.color} />
             ) : (
               <Link href={`/characters/${seg.id}/chabo`} aria-label={`ChaBo von ${name}`} className="h-fit shrink-0">
@@ -764,7 +773,9 @@ export function StoryEntryItem({
           </div>
           <div className={`min-w-0 flex-1 border border-t-0 border-line bg-surface px-4 py-2 ${isLast ? "rounded-b-lg" : ""}`}>
             <div className="mb-1 flex min-w-0 flex-wrap items-baseline gap-x-2">
-              {mask ? (
+              {narration ? (
+                <p className="shrink-0 whitespace-nowrap text-sm font-medium text-fg">{NARRATOR_NAME}</p>
+              ) : mask ? (
                 <p className="shrink-0 whitespace-nowrap text-sm font-semibold" style={{ color: mask.color }}>
                   {name}
                 </p>

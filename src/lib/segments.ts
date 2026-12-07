@@ -3,6 +3,10 @@
 // Angezeigt werden sie wie einzelne Nachrichten mit Bild und Namen. Abschnitte enthalten nur Absatztext (keine verschachtelten div).
 export type Segment = { id: string; name: string; html: string };
 
+// Abschnitt ohne Charakter (reine Erzählung zwischen den Abschnitten): feste Kennung statt eines Charakters
+export const NARRATOR_SEGMENT_ID = "00000000-0000-0000-0000-000000000000";
+export const NARRATOR_NAME = "Erzähler:in";
+
 const SEGMENT = /<div\b[^>]*data-type="segment"[^>]*>([\s\S]*?)<\/div>/g;
 const attr = (tag: string, name: string) => new RegExp(`${name}="([^"]*)"`).exec(tag)?.[1] ?? "";
 
@@ -31,7 +35,7 @@ export function buildSegments(segments: Segment[]): string {
 }
 
 export function segmentCharacterIds(html: string): string[] {
-  return Array.from(new Set((splitSegments(html) ?? []).map((s) => s.id)));
+  return Array.from(new Set((splitSegments(html) ?? []).map((s) => s.id).filter((id) => id !== NARRATOR_SEGMENT_ID)));
 }
 
 const plain = (html: string) =>

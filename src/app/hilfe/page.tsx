@@ -447,15 +447,16 @@ export default async function HelpPage() {
         </ul>
       </Section>
 
-      <Section id="mehrere-figuren" title="14. Mehrere Figuren in einer Nachricht (Bündeln)">
+      <Section id="mehrere-figuren" title="14. Mehrere Charaktere in einer Nachricht (Bündeln)">
         <p className={p}>
-          Hast du in einer Welt mindestens zwei Figuren, siehst du über dem Schreibfeld der Szene den Knopf <strong>Bündeln</strong>. Damit schreibst du mit mehreren deiner Figuren in <strong>einer</strong> Nachricht.
+          Über dem Schreibfeld der Szene steht der Knopf <strong>Bündeln</strong>. Damit schreibst du mehrere Abschnitte in <strong>einer</strong> Nachricht, auch gemischt: deine Charaktere, Rollen und Erzählung.
         </p>
         <ul className="flex list-disc flex-col gap-2 pl-5">
-          <li>Je Abschnitt wählst du die Figur per Klick und schreibst ihren Text. Mit „Weitere Figur“ kommt ein neuer Abschnitt dazu (bis zu 8). Das Entfernen-Kreuz erscheint am Handy nach Antippen des Abschnitts, am Laptop beim Darüberfahren.</li>
-          <li>Nach dem Senden sieht die Nachricht aus wie mehrere Nachrichten: jede Figur mit Profilbild, Namen und eigenem Text, durch eine Linie getrennt. Ein Klick auf Bild oder Namen öffnet den ChaBo.</li>
-          <li>Oben an der Nachricht steht die erste Figur. Danach ist keine deiner eigenen Figuren als Nächstes dran.</li>
-          <li>Das funktioniert nur mit deinen eigenen Figuren und nicht als Erzähler:in. Beim Bearbeiten bleiben die Abschnitte erhalten.</li>
+          <li>Je Abschnitt wählst du den Charakter per Klick und schreibst seinen Text. Mit „Weiterer Abschnitt“ kommt ein neuer dazu (bis zu 8). Das Entfernen-Kreuz erscheint am Handy nach Antippen des Abschnitts, am Laptop beim Darüberfahren.</li>
+          <li>Die <strong>Feder</strong> macht aus einem Abschnitt eine Erzählung. Trägst du dort einen Namen ein (dann auch ein Bild), ist es eine Rolle und wird als NPC gespeichert.</li>
+          <li>Mit dem <strong>Masken-Symbol</strong> verbirgst du den Charakter eines Abschnitts. Stehen verborgene und offene Abschnitte in derselben Nachricht, sehen alle, dass sie von derselben Person kommen.</li>
+          <li>Nach dem Senden sieht die Nachricht aus wie mehrere Nachrichten: jeder Abschnitt mit Profilbild, Namen und eigenem Text, durch eine Linie getrennt. Ein Klick auf Bild oder Namen öffnet den ChaBo.</li>
+          <li>Danach ist keiner deiner eigenen Charaktere als Nächstes dran. Beim Bearbeiten bleiben die Abschnitte erhalten.</li>
         </ul>
       </Section>
       <Section id="welten" title="15. Welten entdecken, Übungswelt und Rechte">

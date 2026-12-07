@@ -40,7 +40,7 @@ export function StoryEntryForm({
   narrator: boolean;
   showToolbar: boolean;
   writerId: string;
-  // Eigene Charaktere in dieser Welt: ab zwei lässt sich „Bündeln“ (mehrere Figuren in einer Nachricht) einschalten
+  // Eigene Charaktere in dieser Welt, für „Bündeln“ (mehrere Abschnitte in einer Nachricht)
   ownCharacters?: Character[];
   // Zuletzt benutzte eigene Charaktere (neueste zuerst) für den Vorschlag beim Bündeln
   recentCharacterIds?: string[];
@@ -89,13 +89,17 @@ export function StoryEntryForm({
   useEffect(() => {
     if (!bundleDraft.restored || bundleRestored.current) return;
     bundleRestored.current = true;
-    if (narrator || ownCharacters.length < 2 || !bundleDraft.draft.segments) return;
+    if (narrator || ownCharacters.length === 0 || !bundleDraft.draft.segments) return;
     try {
-      const parsed = JSON.parse(bundleDraft.draft.segments) as { characterId?: unknown; html?: unknown }[];
+      const parsed = JSON.parse(bundleDraft.draft.segments) as { characterId?: unknown; html?: unknown; narrator?: unknown; npcName?: unknown; npcAvatarUrl?: unknown }[];
       const known = new Set(ownCharacters.map((c) => c.id));
       const segs: BundleSegment[] = (Array.isArray(parsed) ? parsed : [])
         .filter((sg) => typeof sg?.html === "string")
-        .map((sg) => ({ characterId: typeof sg.characterId === "string" && known.has(sg.characterId) ? sg.characterId : writerId, html: sg.html as string }));
+        .map((sg) => ({
+          characterId: typeof sg.characterId === "string" && known.has(sg.characterId) ? sg.characterId : writerId,
+          html: sg.html as string,
+          ...(sg.narrator ? { narrator: true, npcName: typeof sg.npcName === "string" ? sg.npcName : "", npcAvatarUrl: typeof sg.npcAvatarUrl === "string" ? sg.npcAvatarUrl : "" } : {}),
+        }));
       if (!segs.some((sg) => sg.html.replace(/<[^>]*>/g, "").trim())) return;
       bundleSegs.current = segs;
       // eslint-disable-next-line react-hooks/set-state-in-effect -- gesicherten Entwurf einmalig nach dem Laden einsetzen
@@ -110,8 +114,24 @@ export function StoryEntryForm({
   function stashBundle(segs: BundleSegment[]) {
     bundleSegs.current = segs;
     const hasText = segs.some((sg) => sg.html.replace(/<[^>]*>/g, "").trim());
-    // Rollen aus dem Erzähler-Modus werden nicht als Entwurf gesichert (der Entwurf gehört zu den eigenen Charakteren)
+    // Im Erzähler-Modus wird kein Bündel-Entwurf gesichert (er würde im normalen Schreibfeld wieder auftauchen)
     if (!narrator) saveBundleDraft({ segments: hasText ? JSON.stringify(segs) : "" });
+  }
+
+  // Startabschnitte beim Einschalten: im Erzähler-Modus Erzählung/Rolle, sonst der gewählte und ein weiterer Charakter
+  // (bei nur einem Charakter ist der zweite Abschnitt eine Erzählung)
+  function startSegments(carried: string): BundleSegment[] {
+    if (narrator) {
+      return [
+        { characterId: writerId, html: carried, narrator: true, npcName, npcAvatarUrl: npcAvatar },
+        { characterId: writerId, html: "", narrator: true },
+      ];
+    }
+    const second = suggestBundleCharacter(ownCharacters, [writerId], recentCharacterIds);
+    return [
+      { characterId: writerId, html: carried },
+      second && second !== writerId ? { characterId: second, html: "" } : { characterId: writerId, html: "", narrator: true },
+    ];
   }
 
   // Wie im Chat: Nach dem Senden bleibt das Schreibfeld an derselben Stelle auf dem Bildschirm (die neue Nachricht schiebt sich darüber),
@@ -287,7 +307,7 @@ export function StoryEntryForm({
           </div>
         </div>
       )}
-      {(narrator || ownCharacters.length > 1) && (
+      {ownCharacters.length > 0 && (
         <button
           type="button"
           onClick={() => {
@@ -295,15 +315,7 @@ export function StoryEntryForm({
               const carried = latestHtml.current || (resetKey > 0 ? restoreText : draft.content);
               setCarryOver(carried);
               setBundleRestore(null);
-              bundleSegs.current = narrator
-                ? [
-                    { characterId: "", html: carried, npcName, npcAvatarUrl: npcAvatar },
-                    { characterId: "", html: "", npcName: "" },
-                  ]
-                : [
-                    { characterId: writerId, html: carried },
-                    { characterId: suggestBundleCharacter(ownCharacters, [writerId], recentCharacterIds) ?? writerId, html: "" },
-                  ];
+              bundleSegs.current = startSegments(carried);
             } else {
               // Zurück zum normalen Schreibfeld: die Texte der Abschnitte wandern zusammen hinein
               const merged = bundleSegs.current.map((sg) => sg.html).filter((h) => h.replace(/<[^>]*>/g, "").trim()).join("");
@@ -324,26 +336,15 @@ export function StoryEntryForm({
           Bündeln
         </button>
       )}
-      {bundling && (narrator || ownCharacters.length > 1) ? (
+      {bundling && ownCharacters.length > 0 ? (
         <BundleBuilder
           key={bundleKey}
           ownCharacters={ownCharacters}
           recentCharacterIds={recentCharacterIds}
           mentionCharacters={characters}
-          showHidden
-          npc={narrator}
-          initial={
-            bundleRestore ??
-            (narrator
-              ? [
-                  { characterId: "", html: carryOver, npcName, npcAvatarUrl: npcAvatar },
-                  { characterId: "", html: "", npcName: "" },
-                ]
-              : [
-                  { characterId: writerId, html: carryOver },
-                  { characterId: suggestBundleCharacter(ownCharacters, [writerId], recentCharacterIds) ?? writerId, html: "" },
-                ])
-          }
+          maskStoryId={storyPostId}
+          narratorDefault={narrator}
+          initial={bundleRestore ?? startSegments(carryOver)}
           showToolbar={showToolbar}
           onTyping={onTyping}
           onChange={stashBundle}
@@ -379,7 +380,7 @@ export function StoryEntryForm({
           disabled={pending}
           className="rounded-md bg-accent-strong px-4 py-1.5 text-sm font-medium text-on-accent-strong transition hover:opacity-90 disabled:opacity-50"
         >
-          {pending ? "Sende..." : narrator ? (bundling ? "Gebündelt senden" : npcName.trim() ? `Als ${npcName.trim()} senden` : "Als Erzähler:in senden") : "Weiterschreiben"}
+          {pending ? "Sende..." : bundling ? "Gebündelt senden" : !narrator ? "Weiterschreiben" : npcName.trim() ? `Als ${npcName.trim()} senden` : "Als Erzähler:in senden"}
         </button>
         {selectable.length + foreignMasks.length > 0 && (
           <label className="flex items-center gap-1.5 text-xs text-muted">
@@ -399,7 +400,8 @@ export function StoryEntryForm({
             />
           </label>
         )}
-        {actions}
+        {/* Beim Bündeln wird je Abschnitt verborgen */}
+        {!bundling && actions}
       </div>
     </form>
   );

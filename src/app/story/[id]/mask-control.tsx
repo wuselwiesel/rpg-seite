@@ -93,7 +93,7 @@ export function MaskControl({ storyPostId, characterId, characterName, mask }: {
       </button>
 
       {open && mask && !editing && (
-        <div ref={bringIntoView} className="flex basis-full scroll-mb-28 flex-wrap items-center gap-2 rounded-xl bg-surface-2 p-3">
+        <div ref={bringIntoView} className="order-last flex basis-full scroll-mb-28 flex-wrap items-center gap-2 rounded-xl bg-surface-2 p-3">
           <span className="mr-auto text-xs text-muted">
             {characterName} erscheint als <span className="font-semibold" style={{ color: mask.color }}>{mask.label}</span>
           </span>
@@ -107,7 +107,7 @@ export function MaskControl({ storyPostId, characterId, characterName, mask }: {
       )}
 
       {open && editing && (
-        <div ref={bringIntoView} className="flex basis-full scroll-mb-28 flex-col gap-2 rounded-xl bg-surface-2 p-3">
+        <div ref={bringIntoView} className="order-last flex basis-full scroll-mb-28 flex-col gap-2 rounded-xl bg-surface-2 p-3">
           <p className="text-sm font-medium text-fg">{mask ? "Verborgenes Profil ändern" : `${characterName} verbergen`}</p>
           <label className="flex flex-col gap-1 text-sm text-fg-soft">
             Bezeichnung, die alle sehen
@@ -154,7 +154,7 @@ export function MaskControl({ storyPostId, characterId, characterName, mask }: {
           </div>
         </div>
       )}
-      {error && <p role="alert" className="basis-full text-xs text-red-600 dark:text-red-400">{error}</p>}
+      {error && <p role="alert" className="order-last basis-full text-xs text-red-600 dark:text-red-400">{error}</p>}
     </>
   );
 }

@@ -14,7 +14,7 @@ import { ACTIVE_CHARACTER_COOKIE } from "@/lib/types";
 import { getActiveWorld } from "@/lib/worlds";
 import { sanitizePostHtml } from "@/lib/sanitize";
 import { stripHtml } from "@/lib/strip-html";
-import { buildSegments, segmentCharacterIds } from "@/lib/segments";
+import { buildSegments, NARRATOR_NAME, NARRATOR_SEGMENT_ID, segmentCharacterIds } from "@/lib/segments";
 import { getOwnCharacters, getOwnNpcs } from "@/lib/active-character";
 import { isEmptyRecap, recapToHtml } from "@/lib/recap-html";
 import { extractHashtags } from "@/lib/hashtags";
@@ -383,8 +383,8 @@ async function notifyTurn(
   });
 }
 
-// Gebündelte Nachricht (mehrere eigene Figuren): Abschnitte aus dem Formular prüfen und zu einem Text zusammensetzen.
-// Nur eigene Figuren dieser Welt, jeder Abschnitt braucht Text; bei nur einem Abschnitt entsteht eine normale Nachricht.
+// Gebündelte Nachricht (eigene Charaktere, Rollen und Erzählung gemischt): Abschnitte aus dem Formular prüfen und zu einem Text zusammensetzen.
+// Nur eigene Charaktere dieser Welt, jeder Abschnitt braucht Text; bei nur einem Abschnitt entsteht eine normale Nachricht.
 // Verborgene Charaktere stehen nur mit Kennung und Bezeichnung ihres Profils im Text, nie mit dem echten Namen.
 async function bundleFromForm(
   formData: FormData,
@@ -393,11 +393,12 @@ async function bundleFromForm(
   masks: OwnMask[],
   // Beim Bearbeiten: Charaktere, die in dieser Nachricht schon offen stehen (bleiben offen)
   openIds: ReadonlySet<string> = new Set(),
-  // Beim Bearbeiten: Profil, dem die ganze Nachricht gehört (null: offene Nachricht)
-  editing: { maskId: string | null } | null = null,
+  // Beim Bearbeiten: wem die ganze Nachricht gehört (verborgenes Profil oder Charakter)
+  editing: { maskId: string | null; characterId: string | null } | null = null,
   // Neu angelegte oder wiederverwendete NPCs dieser Nachricht (Erzähler-Modus): Kennung → Name
   npcs: ReadonlyMap<string, string> = new Map(),
-): Promise<{ error: string } | { content: string; firstId: string; ids: string[]; maskIds: string[] } | null> {
+  // firstId null: die Nachricht besteht nur aus Erzählung
+): Promise<{ error: string } | { content: string; firstId: string | null; ids: string[]; maskIds: string[] } | null> {
   const raw = formData.get("segments");
   if (typeof raw !== "string" || !raw) return null;
   let parsed: { character_id?: unknown; html?: unknown }[];
@@ -408,8 +409,13 @@ async function bundleFromForm(
   }
   if (!Array.isArray(parsed) || parsed.length === 0 || parsed.length > 8) return { error: "Eine gebündelte Nachricht hat 1 bis 8 Abschnitte." };
   const own = [...(await getOwnCharacters(userId, worldId)), ...(await getOwnNpcs(userId, worldId))];
-  const parts: { id: string; name: string; html: string; characterId: string; maskId: string | null }[] = [];
+  const parts: { id: string; name: string; html: string; characterId: string | null; maskId: string | null }[] = [];
   for (const p of parsed) {
+    if (p.character_id === NARRATOR_SEGMENT_ID) {
+      const html = sanitizePostHtml(String(p.html ?? "").trim());
+      if (stripHtml(html) || html.includes("<img")) parts.push({ id: NARRATOR_SEGMENT_ID, name: NARRATOR_NAME, html, characterId: null, maskId: null });
+      continue;
+    }
     const chosen = masks.find((m) => m.id === p.character_id);
     const character = own.find((c) => c.id === (chosen?.characterId ?? p.character_id)) ?? (typeof p.character_id === "string" && npcs.has(p.character_id) ? { id: p.character_id, name: npcs.get(p.character_id) as string } : undefined);
     if (!character) return { error: "Du kannst nur mit deinen eigenen Charakteren schreiben." };
@@ -419,13 +425,21 @@ async function bundleFromForm(
     parts.push({ id: mask?.id ?? character.id, name: mask?.label ?? character.name, html, characterId: character.id, maskId: mask?.id ?? null });
   }
   if (parts.length === 0) return { error: "Text darf nicht leer sein." };
-  // Neu geschrieben macht die Datenbank eine einzelne Nachricht selbst anonym; beim Bearbeiten muss die Bezeichnung im Text bleiben
-  const plainSingle = parts.length === 1 && (!editing || !parts[0].maskId || parts[0].maskId === editing.maskId);
-  const content = plainSingle ? parts[0].html : sanitizePostHtml(buildSegments(parts.map(({ id, name, html }) => ({ id, name, html }))));
+  const firstId = parts.find((p) => p.characterId)?.characterId ?? null;
+  // Neu geschrieben macht die Datenbank eine einzelne Nachricht selbst anonym. Beim Bearbeiten bleibt die Abschnitts-Form,
+  // wenn der übrige Abschnitt nicht dem gehört, dem die Nachricht gehört (sonst stünde er unter falschem Namen).
+  const plainSingle =
+    parts.length === 1 && (!editing || (parts[0].maskId ? parts[0].maskId === editing.maskId : parts[0].characterId === editing.characterId));
+  const content =
+    firstId === null
+      ? parts.map((p) => p.html).join("")
+      : plainSingle
+        ? parts[0].html
+        : sanitizePostHtml(buildSegments(parts.map(({ id, name, html }) => ({ id, name, html }))));
   return {
     content,
-    firstId: parts[0].characterId,
-    ids: Array.from(new Set(parts.map((p) => p.characterId))),
+    firstId,
+    ids: Array.from(new Set(parts.flatMap((p) => (p.characterId ? [p.characterId] : [])))),
     maskIds: Array.from(new Set(parts.flatMap((p) => (p.maskId ? [p.maskId] : [])))),
   };
 }
@@ -469,6 +483,34 @@ async function ensureOwnNpc(supabase: SupabaseClient, userId: string, worldId: s
   return { id: data.id };
 }
 
+// Abschnitte „als Erzähler:in“: mit Namen wird die Rolle als eigener NPC gespeichert (neu oder gleichnamig wiederverwendet),
+// ohne Namen ist es reine Erzählung. Schreibt die Kennungen in die Abschnitte im Formular zurück.
+async function prepareNarratorRows(supabase: SupabaseClient, userId: string, worldId: string, formData: FormData): Promise<{ error: string } | { npcs: Map<string, string> }> {
+  const unreadable = { error: "Die gebündelte Nachricht konnte nicht gelesen werden." };
+  let rows: { character_id?: unknown; html?: unknown; narrator?: unknown; npc_name?: unknown; npc_avatar_url?: unknown }[];
+  try {
+    rows = JSON.parse(String(formData.get("segments")));
+  } catch {
+    return unreadable;
+  }
+  if (!Array.isArray(rows)) return unreadable;
+  // Vor dem Anlegen prüfen, damit eine überlange Anfrage keine NPCs hinterlässt
+  if (rows.length === 0 || rows.length > 8) return { error: "Eine gebündelte Nachricht hat 1 bis 8 Abschnitte." };
+  const npcs = new Map<string, string>();
+  for (const r of rows) {
+    if (!r?.narrator) continue;
+    r.character_id = NARRATOR_SEGMENT_ID;
+    const name = String(r.npc_name ?? "").replace(/\s+/g, " ").trim().slice(0, NPC_NAME_MAX);
+    if (!name || (!stripHtml(String(r.html ?? "")) && !String(r.html ?? "").includes("<img"))) continue;
+    const made = await ensureOwnNpc(supabase, userId, worldId, name, String(r.npc_avatar_url ?? "").trim());
+    if ("error" in made) return made;
+    npcs.set(made.id, name);
+    r.character_id = made.id;
+  }
+  formData.set("segments", JSON.stringify(rows));
+  return { npcs };
+}
+
 export async function createStoryEntry(
   storyPostId: string,
   worldId: string,
@@ -501,38 +543,21 @@ export async function createStoryEntry(
     asNpc = true;
   }
 
-  // Gebündelt: mehrere eigene Figuren in einer Nachricht; sie gehört der ersten Figur
+  // Gebündelt: mehrere Abschnitte in einer Nachricht; sie gehört dem ersten Abschnitt mit Charakter oder Rolle
   let bundledIds: string[] = [];
   let bundledMaskIds: string[] = [];
+  // Reine Erzählung (kein Charakter, keine benannte Rolle): wird als Erzähler:in-Beitrag gespeichert
+  let narration = narrator && !asNpc;
   const ownMasks = await getOwnMasks(supabase, storyPostId);
-  // Erzähler-Modus gebündelt: jeder Abschnitt ist eine Rolle mit Namen, die als eigener NPC gespeichert wird (neu oder gleichnamig wiederverwendet)
-  const bundleNpcs = new Map<string, string>();
-  if (isBundle && narrator) {
-    let rows: { character_id?: unknown; html?: unknown; npc_name?: unknown; npc_avatar_url?: unknown }[];
-    try {
-      rows = JSON.parse(String(formData.get("segments")));
-    } catch {
-      return "Die gebündelte Nachricht konnte nicht gelesen werden.";
-    }
-    if (!Array.isArray(rows)) return "Die gebündelte Nachricht konnte nicht gelesen werden.";
-    for (const r of rows) {
-      if (!stripHtml(String(r.html ?? "")) && !String(r.html ?? "").includes("<img")) continue;
-      const name = String(r.npc_name ?? "").replace(/\s+/g, " ").trim().slice(0, NPC_NAME_MAX);
-      if (!name) return "Gib jedem Abschnitt einen Namen (Name der Rolle).";
-      const made = await ensureOwnNpc(supabase, user.id, worldId, name, String(r.npc_avatar_url ?? "").trim());
-      if ("error" in made) return made.error;
-      bundleNpcs.set(made.id, name);
-      r.character_id = made.id;
-    }
-    formData.set("segments", JSON.stringify(rows));
-    asNpc = true;
-  }
   if (isBundle) {
-    const bundle = await bundleFromForm(formData, user.id, worldId, ownMasks, new Set(), null, bundleNpcs);
+    const prepared = await prepareNarratorRows(supabase, user.id, worldId, formData);
+    if ("error" in prepared) return prepared.error;
+    const bundle = await bundleFromForm(formData, user.id, worldId, ownMasks, new Set(), null, prepared.npcs);
     if (bundle && "error" in bundle) return bundle.error;
     if (bundle) {
       content = bundle.content;
-      characterId = bundle.firstId;
+      characterId = bundle.firstId ?? characterId;
+      narration = bundle.firstId === null;
       bundledIds = bundle.ids;
       bundledMaskIds = bundle.maskIds;
     }
@@ -546,7 +571,7 @@ export async function createStoryEntry(
 
   const { error } = await supabase
     .from("story_entries")
-    .insert({ story_post_id: storyPostId, character_id: characterId, content, kind: narrator && !asNpc ? "narrator" : "entry", branch_id: branchIdFrom(formData) });
+    .insert({ story_post_id: storyPostId, character_id: characterId, content, kind: narration ? "narrator" : "entry", branch_id: branchIdFrom(formData) });
 
   if (error) return error.message;
 
@@ -556,11 +581,11 @@ export async function createStoryEntry(
     characterId,
     `/story/${storyPostId}`,
     "hat dich in der Story erwähnt",
-    narrator && !asNpc,
+    narration,
     mask?.label ?? null,
   );
 
-  await afterWriting(supabase, storyPostId, user.id, characterId, nextChoice, true, narrator && !asNpc, [...bundledIds, ...bundledMaskIds.map(maskKey)], branchIdFrom(formData));
+  await afterWriting(supabase, storyPostId, user.id, characterId, nextChoice, true, narration, [...bundledIds, ...bundledMaskIds.map(maskKey)], branchIdFrom(formData));
 
   after(() => {
     // Verborgene Beiträge zählen erst nach dem Enttarnen (sonst verriete ein neues Badge den Charakter)
@@ -1212,6 +1237,7 @@ export async function updateStoryEntry(
   if (!user) return "Nicht angemeldet.";
 
   // Gebündelte Nachricht bearbeiten: Abschnitte neu zusammensetzen
+  let onlyNarration = false;
   if (isBundle) {
     const { data: entryRow } = await supabase
       .from("story_entries")
@@ -1220,15 +1246,18 @@ export async function updateStoryEntry(
       .maybeSingle<{ content: string; character_id: string | null; mask_id: string | null; story_posts: { world_id: string } | null }>();
     if (!entryRow?.story_posts?.world_id) return "Nachricht nicht gefunden.";
     const openIds = new Set([...segmentCharacterIds(entryRow.content), ...(entryRow.character_id ? [entryRow.character_id] : [])]);
-    const bundle = await bundleFromForm(formData, user.id, entryRow.story_posts.world_id, await getOwnMasks(supabase, storyPostId), openIds, { maskId: entryRow.mask_id });
+    const prepared = await prepareNarratorRows(supabase, user.id, entryRow.story_posts.world_id, formData);
+    if ("error" in prepared) return prepared.error;
+    const bundle = await bundleFromForm(formData, user.id, entryRow.story_posts.world_id, await getOwnMasks(supabase, storyPostId), openIds, { maskId: entryRow.mask_id, characterId: entryRow.character_id }, prepared.npcs);
     if (!bundle) return "Text darf nicht leer sein.";
     if ("error" in bundle) return bundle.error;
     content = bundle.content;
+    onlyNarration = bundle.firstId === null;
   }
 
   const { error } = await supabase
     .from("story_entries")
-    .update({ content, updated_at: new Date().toISOString(), ...(formData.has("branch_id") ? { branch_id: branchIdFrom(formData) } : {}) })
+    .update({ content, updated_at: new Date().toISOString(), ...(onlyNarration ? { kind: "narrator" } : {}), ...(formData.has("branch_id") ? { branch_id: branchIdFrom(formData) } : {}) })
     .eq("id", entryId);
 
   if (error) return error.message;
