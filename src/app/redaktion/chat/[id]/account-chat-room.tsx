@@ -1,5 +1,6 @@
 "use client";
 
+import { useStoredText } from "@/lib/use-stored-text";
 import { alertDialog, confirmDialog } from "@/components/confirm-dialog";
 import { EmojiText } from "@/components/custom-emoji-provider";
 import { CustomEmojiPicker } from "@/components/custom-emoji-picker";
@@ -86,7 +87,7 @@ export function AccountChatRoom({
     initialReactions,
     olderBefore,
   );
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useStoredText(`draft:account-chat:${chatId}`);
   const image = useImageDraft();
   const typing = useTyping(`account-typing-${chatId}`, userId, selfName);
   const isDirect = kind === "direct";

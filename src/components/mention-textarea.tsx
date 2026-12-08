@@ -100,18 +100,19 @@ export function MentionTextarea({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftKey]);
 
+  // Sofort speichern (ein verzögertes Speichern ginge beim Neuladen verloren). Gelöscht wird nur, was in diesem Feld auch
+  // gestanden hat, damit das leere Feld beim Start den Entwurf nicht entfernt.
+  const hadText = useRef(false);
   useEffect(() => {
     if (!draftKey || initialText) return;
-    const timer = setTimeout(() => {
-      try {
-        if (text.trim())
-          localStorage.setItem(draftKey, JSON.stringify({ text, mentions }));
-        else localStorage.removeItem(draftKey);
-      } catch {
-        // ignore
-      }
-    }, 400);
-    return () => clearTimeout(timer);
+    try {
+      if (text.trim()) {
+        hadText.current = true;
+        localStorage.setItem(draftKey, JSON.stringify({ text, mentions }));
+      } else if (hadText.current) localStorage.removeItem(draftKey);
+    } catch {
+      // ignore
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text, mentions, draftKey]);
 

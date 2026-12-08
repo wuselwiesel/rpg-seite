@@ -1,5 +1,6 @@
 "use client";
 
+import { useStoredText } from "@/lib/use-stored-text";
 import { confirmDialog } from "@/components/confirm-dialog";
 import { NameBadge } from "@/components/name-badge";
 import { EmojiText } from "./custom-emoji-provider";
@@ -79,6 +80,7 @@ const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🔥"];
 type PickedImage = { file: File; previewUrl: string };
 
 function MiniThread({
+  draftKey,
   items,
   error,
   showNames,
@@ -93,6 +95,8 @@ function MiniThread({
   onClearQuote,
   onRestoreQuote,
 }: {
+  // Unter diesem Schlüssel bleibt Ungesendetes über ein Neuladen erhalten (gemeinsam mit der großen Chatseite)
+  draftKey: string;
   items: ThreadItem[];
   error: string | null;
   showNames: boolean;
@@ -110,7 +114,7 @@ function MiniThread({
   onEdit?: (id: string, text: string) => void;
   onDelete?: (id: string) => void;
 }) {
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useStoredText(draftKey);
   const enterSends = useEnterSends();
   const [activeId, setActiveId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -569,6 +573,7 @@ function AccountThread({
   }));
   return (
     <MiniThread
+      draftKey={`draft:account-chat:${chatId}`}
       items={items}
       error={error}
       showNames={grouped}
@@ -910,6 +915,7 @@ function RpThread({
   }));
   return (
     <MiniThread
+      draftKey={`draft:chat:${chatId}`}
       items={items}
       error={error}
       onEdit={(id, t) => void edit(id, t)}

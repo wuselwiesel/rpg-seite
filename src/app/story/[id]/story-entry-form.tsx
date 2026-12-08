@@ -72,8 +72,9 @@ export function StoryEntryForm({
   const wasPending = useRef(false);
   const [bundling, setBundling] = useState(false);
   // Erzähler-Modus: optional Name und Bild, dann wird der Beitrag als (neuer oder eigener, gleichnamiger) NPC gespeichert
-  const [npcName, setNpcName] = useState("");
-  const [npcAvatar, setNpcAvatar] = useState("");
+  const npc = useDraft(`draft:npc:${storyPostId}`, { name: "", avatar: "" });
+  const npcName = npc.draft.name;
+  const npcAvatar = npc.draft.avatar;
   const [npcKey, setNpcKey] = useState(0);
   const [bundleKey, setBundleKey] = useState(0);
   // Text, der beim Einschalten von „Bündeln“ schon im Schreibfeld stand: wandert in den ersten Abschnitt
@@ -84,12 +85,13 @@ export function StoryEntryForm({
   const [carryOver, setCarryOver] = useState("");
   const { draft, restored, update, clear } = useDraft(`draft:entry:${storyPostId}:${narrator ? "narrator" : writerId}`, { content: "" });
   // Gebündelte Abschnitte werden wie das einfache Schreibfeld als Entwurf im Browser gesichert (je Szene) und nach dem Neuladen wiederhergestellt
-  const bundleDraft = useDraft(`draft:bundle:${storyPostId}`, { segments: "" });
+  // Erzähler:in hat ein eigenes Bündel, damit es nicht im Bündel der Charaktere auftaucht (und umgekehrt)
+  const bundleDraft = useDraft(`draft:bundle:${storyPostId}${narrator ? ":narrator" : ""}`, { segments: "" });
   const bundleRestored = useRef(false);
   useEffect(() => {
     if (!bundleDraft.restored || bundleRestored.current) return;
     bundleRestored.current = true;
-    if (narrator || ownCharacters.length === 0 || !bundleDraft.draft.segments) return;
+    if (ownCharacters.length === 0 || !bundleDraft.draft.segments) return;
     try {
       const parsed = JSON.parse(bundleDraft.draft.segments) as { characterId?: unknown; html?: unknown; narrator?: unknown; npcName?: unknown; npcAvatarUrl?: unknown }[];
       const known = new Set(ownCharacters.map((c) => c.id));
@@ -109,13 +111,12 @@ export function StoryEntryForm({
     } catch {
       /* kaputter Entwurf: ignorieren */
     }
-  }, [bundleDraft.restored, bundleDraft.draft.segments, narrator, ownCharacters, writerId]);
+  }, [bundleDraft.restored, bundleDraft.draft.segments, ownCharacters, writerId]);
   const saveBundleDraft = bundleDraft.update;
   function stashBundle(segs: BundleSegment[]) {
     bundleSegs.current = segs;
     const hasText = segs.some((sg) => sg.html.replace(/<[^>]*>/g, "").trim());
-    // Im Erzähler-Modus wird kein Bündel-Entwurf gesichert (er würde im normalen Schreibfeld wieder auftauchen)
-    if (!narrator) saveBundleDraft({ segments: hasText ? JSON.stringify(segs) : "" });
+    saveBundleDraft({ segments: hasText ? JSON.stringify(segs) : "" });
   }
 
   // Startabschnitte beim Einschalten: im Erzähler-Modus Erzählung/Rolle, sonst der gewählte und ein weiterer Charakter
@@ -248,6 +249,7 @@ export function StoryEntryForm({
       }
       clear();
       bundleDraft.clear();
+      npc.clear();
       update({ content: "" });
       latestHtml.current = "";
       setRestoreText("");
@@ -259,6 +261,7 @@ export function StoryEntryForm({
     if (wasPending.current && !pending && error) {
       setRestoreText(sentHtml.current);
       update({ content: sentHtml.current });
+      npc.update({});
       setResetKey((k) => k + 1);
       if (sentSegs.current.length > 0) {
         setBundleRestore(sentSegs.current);
@@ -269,8 +272,8 @@ export function StoryEntryForm({
       sentSegs.current = [];
       setBundleRestore(null);
       // Rolle gespeichert: das nächste Erzähl-Stück startet wieder ohne Namen
-      setNpcName("");
-      setNpcAvatar("");
+      npc.clear();
+      npc.update({ name: "", avatar: "" });
       setNpcKey((k) => k + 1);
       // Gesendet: Schreibfeld im Bild halten (das Sicherheitsnetz oben)
       try {
@@ -291,13 +294,13 @@ export function StoryEntryForm({
       {narrator && <input type="hidden" name="narrator" value="on" />}
       {narrator && !bundling && (
         <div className="flex items-center gap-3 rounded-lg bg-surface-2 px-3 py-2">
-          <AvatarUpload key={npcKey} name="npc_avatar_url" displayName={npcName || "?"} initialUrl={DEFAULT_AVATAR_URL} placeholderUrl={DEFAULT_AVATAR_URL} onChange={setNpcAvatar} />
+          <AvatarUpload key={`${npcKey}-${npc.restored}`} name="npc_avatar_url" displayName={npcName || "?"} initialUrl={npcAvatar || DEFAULT_AVATAR_URL} placeholderUrl={DEFAULT_AVATAR_URL} onChange={(url) => npc.update({ avatar: url })} />
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <input
               type="text"
               name="npc_name"
               value={npcName}
-              onChange={(e) => setNpcName(e.target.value)}
+              onChange={(e) => npc.update({ name: e.target.value })}
               maxLength={60}
               placeholder="Name der Rolle, z. B. Wirt Harald"
               aria-label="Name oder Bezeichnung der Rolle"

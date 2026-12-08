@@ -1096,3 +1096,13 @@ Wunsch der Nutzerin. **Gilt vor** den älteren Absätzen zur Spieluhr („Es lä
 - **Graph** (Wunsch der Nutzerin, „wie ein Git-Graph“): Reiter „Stränge“ im Story-Bereich (`/story/straenge`), ohne Datenbankänderung. Eine Zeile je Szene, oben die früheste (nach Tag in der Welt), eine Spur je Handlungsstrang; gemeinsame Szenen führen die Linien zusammen, Folgeszenen ohne gemeinsamen Strang sind gestrichelt. Logik in `lib/arc-graph.ts` (getestet), Farben wie bei den Strängen in Szenen. Die Abzweigungen innerhalb einer Szene (`scene_branches`) hängen als Seitenäste darunter (Tipp öffnet die Szene mit `?strang=`). Nicht enthalten: archivierte Szenen.
 - **Suche:** „Alles“ zeigt jetzt auch Nutzer:innen und Welten (vorher nur in ihren Reitern).
 - **Push geprüft (8. Dezember):** Der Hetzner-Server holt beim Verschicken die Abos ab (Supabase-Protokolle), die Schlüssel sind also gesetzt. Ob Apple/Google annehmen, wird nicht protokolliert (`lib/push.ts` schluckt alle Fehler außer 404/410).
+
+## Text bleibt beim Neuladen (8. Dezember)
+
+Meldung der Nutzerin („am Handy verschwindet der geschriebene Text, auch als Web-App“).
+
+- Ohne Entwurf waren: Redaktions-Chat, kleines Chatfenster, Szenen-Chat, Redaktions-Kommentare, Bündel als Erzähler:in, Rollenname/-bild. Der Erzähler-Modus selbst ging aus, dadurch wirkte der Text verschwunden.
+- Chats nutzen jetzt `lib/use-stored-text.ts` (speichert bei jedem Tastendruck, ohne Verzögerung). Kleines Fenster und große Chatseite teilen sich den Entwurf.
+- Die Szene merkt sich Erzähler-Modus (dauerhaft) und Reiter „Chat“ (bis die Sitzung endet).
+- Entwürfe im Schreibfeld sind weiterhin **je Charakter** getrennt (Absicht).
+- Nicht auf einem echten Gerät mit installierter Web-App geprüft, nur im Handy-Format im Browser.

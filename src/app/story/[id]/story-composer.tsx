@@ -117,6 +117,27 @@ export function StoryComposer({
     window.addEventListener(QUOTE_EVENT, onQuote);
     return () => window.removeEventListener(QUOTE_EVENT, onQuote);
   }, []);
+  // Wer beim Neuladen im Chat der Szene war, landet wieder dort (und sieht den begonnenen Satz)
+  const modeKey = `wortwinkel:composer-chat:${storyPostId}`;
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Browser-Speicher ist erst nach dem Hydrieren lesbar
+      if (sessionStorage.getItem(modeKey)) setMode("chat");
+    } catch {
+      /* egal */
+    }
+  }, [modeKey]);
+  const modeSeen = useRef(false);
+  useEffect(() => {
+    try {
+      if (mode === "chat") {
+        modeSeen.current = true;
+        sessionStorage.setItem(modeKey, "1");
+      } else if (modeSeen.current) sessionStorage.removeItem(modeKey);
+    } catch {
+      /* egal */
+    }
+  }, [mode, modeKey]);
   const modeRef = useRef(mode);
   useEffect(() => {
     modeRef.current = mode;
@@ -161,6 +182,25 @@ export function StoryComposer({
   }, [sceneChatId, userId]);
   const [showToolbar, setShowToolbar] = useState(false);
   const [narrator, setNarrator] = useState(false);
+  // Der Erzähler-Modus bleibt über ein Neuladen an, sonst wäre der darin begonnene Text scheinbar verschwunden
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Browser-Speicher ist erst nach dem Hydrieren lesbar
+      if (localStorage.getItem(`wortwinkel:narrator:${storyPostId}`)) setNarrator(true);
+    } catch {
+      /* egal */
+    }
+  }, [storyPostId]);
+  function toggleNarrator() {
+    const next = !narrator;
+    setNarrator(next);
+    try {
+      if (next) localStorage.setItem(`wortwinkel:narrator:${storyPostId}`, "1");
+      else localStorage.removeItem(`wortwinkel:narrator:${storyPostId}`);
+    } catch {
+      /* egal */
+    }
+  }
   // Buch-Symbol: erst wählen („Neues Kapitel in dieser Szene“ oder „Neue Szene beginnen“), dann das passende Formular
   const [chapterStep, setChapterStep] = useState<"closed" | "choose" | "chapter" | "scene">("closed");
   const router = useRouter();
@@ -299,7 +339,7 @@ export function StoryComposer({
             <>
               <button
                 type="button"
-                onClick={() => setNarrator((v) => !v)}
+                onClick={toggleNarrator}
                 aria-pressed={narrator}
                 title={narrator ? "Als Erzähler:in schreiben: an" : "Als Erzähler:in schreiben"}
                 className={`flex h-8 w-8 items-center justify-center rounded-full transition ${

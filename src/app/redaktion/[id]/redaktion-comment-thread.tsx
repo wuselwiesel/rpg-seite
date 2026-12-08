@@ -47,6 +47,11 @@ export function RedaktionCommentThread({
       author: null,
     });
     if (replyTo) setExpanded((prev) => new Set(prev).add(replyTo.rootId));
+    try {
+      localStorage.removeItem(`draft:redaktion-comment:${postId}`);
+    } catch {
+      // ignore
+    }
     setResetKey((k) => k + 1);
     setReplyTo(null);
     setError(null);
@@ -154,7 +159,7 @@ export function RedaktionCommentThread({
         )}
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <MentionTextarea name="content" characters={[]} required rows={1} placeholder="Kommentieren..." />
+            <MentionTextarea name="content" draftKey={`draft:redaktion-comment:${postId}`} characters={[]} required rows={1} placeholder="Kommentieren..." />
           </div>
           <button
             type="submit"

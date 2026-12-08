@@ -1,8 +1,9 @@
 "use client";
 
+import { useStoredText } from "@/lib/use-stored-text";
 import { confirmDialog, alertDialog } from "@/components/confirm-dialog";
 import { CustomEmojiPicker } from "@/components/custom-emoji-picker";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, ChevronLeft, CornerUpLeft, ImagePlus, Pencil, Plus, SendHorizontal, UserPlus, Users, X } from "lucide-react";
@@ -46,6 +47,16 @@ function GroupOnline({ online }: { online: number }) {
       {online} online
     </span>
   );
+}
+
+// Gemerkte Erwähnungen aus dem Browser-Speicher lesen
+function parseMentions(raw: string): { name: string; id: string }[] {
+  try {
+    const list: unknown = JSON.parse(raw || "[]");
+    return Array.isArray(list) ? (list as { name: string; id: string }[]) : [];
+  } catch {
+    return [];
+  }
 }
 
 export function ChatRoom({
@@ -99,7 +110,8 @@ export function ChatRoom({
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [receiptsOpen, setReceiptsOpen] = useState(false);
   const holdScroll = useRef(false);
-  const [draft, setDraft] = useState("");
+  // Entwurf pro Chat im Browser merken (übersteht Tab-Wechsel und Neuladen), samt der darin erwähnten Charaktere
+  const [draft, setDraft] = useStoredText(`draft:chat:${chatId}`);
   const enterSends = useEnterSends();
   const [sending, setSending] = useState(false);
   const [pendingImage, setPendingImage] = useState<{ file: File; previewUrl: string } | null>(null);
@@ -130,33 +142,13 @@ export function ChatRoom({
     document.addEventListener("pointerdown", onDown);
     return () => document.removeEventListener("pointerdown", onDown);
   }, [plusOpen]);
-  const [mentions, setMentions] = useState<{ name: string; id: string }[]>([]);
+  const [storedMentions, setStoredMentions] = useStoredText(`draft:chat-mentions:${chatId}`);
+  const mentions = useMemo(() => parseMentions(storedMentions), [storedMentions]);
   const [editMentions, setEditMentions] = useState<{ name: string; id: string }[]>([]);
   const [mentionQuery, setMentionQuery] = useState<MentionQuery | null>(null);
   const [mentionIndex, setMentionIndex] = useState(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  // Entwurf pro Chat im Browser merken (übersteht Tab-Wechsel und Neuladen).
-  const draftKey = `draft:chat:${chatId}`;
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(draftKey);
-      if (saved) Promise.resolve().then(() => setDraft((d) => d || saved));
-    } catch {
-      // ignore
-    }
-  }, [draftKey]);
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      try {
-        if (draft.trim()) localStorage.setItem(draftKey, draft);
-        else localStorage.removeItem(draftKey);
-      } catch {
-        // ignore
-      }
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [draft, draftKey]);
   const [typing, setTyping] = useState<Record<string, { name: string; until: number }>>({});
   const channelRef = useRef<ReturnType<ReturnType<typeof createClient>["channel"]> | null>(null);
   const lastTypingSent = useRef(0);
@@ -441,7 +433,7 @@ export function ChatRoom({
       },
     ]);
     setDraft("");
-    setMentions([]);
+    setStoredMentions("");
     setMentionQuery(null);
     setReplyTo(null);
     setPendingImage(null);
@@ -567,7 +559,7 @@ export function ChatRoom({
     const inserted = `@${name} `;
     const next = draft.slice(0, mentionQuery.start) + inserted + draft.slice(cursor);
     setDraft(next);
-    setMentions((prev) => [...prev, { name, id: character.id }]);
+    setStoredMentions((prev) => JSON.stringify([...parseMentions(prev), { name, id: character.id }]));
     setMentionQuery(null);
     requestAnimationFrame(() => {
       const pos = mentionQuery.start + inserted.length;
