@@ -1107,3 +1107,10 @@ Meldung der Nutzerin („am Handy verschwindet der geschriebene Text, auch als W
 - **Ein Schreibfeld je Szene** (Wunsch der Nutzerin, ersetzt „Entwurf je Figur“ vom 11. Oktober): Der Text bleibt beim Wechsel des Charakters und in den Erzähler-Modus stehen. Alte getrennte Entwürfe führt `lib/scene-draft.ts` zusammen.
 - Redaktions-Chat am Handy: Emoji, Bild, GIF und Spoiler hinter „+“, das Feld wächst mit.
 - Nicht auf einem echten Gerät mit installierter Web-App geprüft, nur im Handy-Format im Browser.
+
+## Dashboard der Betreiberin und Besuchstage (9. Dezember)
+
+- Private Seite bei claude.ai („Wortwinkel Dashboard“, im Artefakte-Bereich ihres Kontos). Sie liest live über die Supabase-Verbindung der Betreiberin (nur Zahlen und Namen, keine Inhalte). Seite und Abfragen liegen in der Datenbank der Claude-Seite, nicht in diesem Repo.
+- Neue Tabelle `activity_days` (`supabase/migration_activity_days.sql`, in Produktion eingespielt): `touch_last_seen()` zählt je Konto und Tag mit, höchstens alle 4 Minuten, 12 Monate Aufbewahrung, keine Policies.
+- `logotest2` ist jetzt als Testkonto markiert. Datenschutzerklärung ergänzt (Stand 8. Dezember).
+

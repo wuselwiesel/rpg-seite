@@ -10,7 +10,7 @@ export default function PrivacyPage() {
     <div className="mx-auto flex max-w-2xl flex-col gap-8 px-4 py-10 leading-relaxed">
       <header className="flex flex-col gap-2">
         <h1 className="font-serif text-3xl text-fg">Datenschutzerklärung</h1>
-        <p className="text-sm text-muted">Stand: 16. Oktober 2026</p>
+        <p className="text-sm text-muted">Stand: 8. Dezember 2026</p>
       </header>
 
       <section className="flex flex-col gap-2">
@@ -26,7 +26,7 @@ export default function PrivacyPage() {
         <ul className="flex list-disc flex-col gap-1.5 pl-5 text-fg-soft">
           <li><strong>Konto:</strong> E-Mail-Adresse, Benutzername und dein Passwort (nur als nicht umkehrbarer Hash, nie im Klartext).</li>
           <li><strong>Profil und Inhalte:</strong> Spitzname, Bilder, Charaktere samt Steckbrief, Beiträge, Kommentare, Chat-Nachrichten, Stories, Wiki-Seiten, Zeichnungen und Medien, Reaktionen, Beziehungen, Badges, Notizen und Einstellungen.</li>
-          <li><strong>Nutzung:</strong> Wann du zuletzt aktiv warst, dein Online-Status (Punkt, Emoji, Text), Lesestände, wer eine Story gesehen hat und ob du gerade schreibst.</li>
+          <li><strong>Nutzung:</strong> Wann du zuletzt aktiv warst, dein Online-Status (Punkt, Emoji, Text), Lesestände, wer eine Story gesehen hat und ob du gerade schreibst. Außerdem, an welchen Tagen und ungefähr wie lange du da warst (höchstens 12 Monate lang, ohne einzelne Seitenaufrufe, ohne fremden Dienst). Das sieht nur die Betreiberin, um zu erkennen, wie die App genutzt wird.</li>
           <li><strong>Technisches:</strong> Beim Aufruf fallen kurzzeitig technische Daten an (IP-Adresse, Zeitpunkt, Gerät und Browser). Sie dienen dem Betrieb und der Sicherheit.</li>
           <li><strong>Tickets:</strong> Wenn du etwas meldest, speichern wir Art, Titel, Text, Screenshots, Antworten, die angegebene Seite und dein Gerät (Browser-Kennung, Fenstergröße). Die Screenshots liegen in einem privaten Speicher. Nur du und die Betreiberin sehen sie. Sie werden mit deinem Konto gelöscht.</li>
           <li><strong>Push-Benachrichtigungen:</strong> Nur wenn du sie einschaltest, speichern wir die Adresse deines Browsers beim Push-Dienst des Browser-Herstellers.</li>
@@ -38,6 +38,7 @@ export default function PrivacyPage() {
         <ul className="flex list-disc flex-col gap-1.5 pl-5 text-fg-soft">
           <li>Konto, Inhalte und Nutzung, um die Seite bereitzustellen: Art. 6 Abs. 1 lit. b DSGVO (Nutzungsverhältnis).</li>
           <li>Sicherheit, Fehlersuche und Missbrauchsschutz (zum Beispiel Einladungscodes, Prüfung von Passwörtern): Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse).</li>
+          <li>Besuchstage, um zu erkennen, wie die App genutzt wird, und sie zu verbessern: Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse). Du kannst dem widersprechen.</li>
           <li>Push-Benachrichtigungen: Art. 6 Abs. 1 lit. a DSGVO (Einwilligung). Du kannst sie jederzeit in den Einstellungen und im Browser wieder ausschalten.</li>
         </ul>
       </section>
