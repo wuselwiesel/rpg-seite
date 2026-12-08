@@ -10,7 +10,14 @@ import { ArcGraphView } from "./arc-graph-view";
 
 export const metadata = { title: "Handlungsstränge" };
 
-type Row = EventColumns & { id: string; title: string; created_at: string; previous_story_id: string | null; story_post_arcs: { arc_id: string }[] };
+type Row = EventColumns & {
+  id: string;
+  title: string;
+  created_at: string;
+  previous_story_id: string | null;
+  story_post_arcs: { arc_id: string }[];
+  scene_branches: { id: string; name: string; color: string; created_at: string; story_entries: { count: number }[] }[];
+};
 
 export default async function ArcGraphPage() {
   const supabase = await createClient();
@@ -25,7 +32,7 @@ export default async function ArcGraphPage() {
   const [{ data: rows }, { data: arcRows }, calendar] = await Promise.all([
     supabase
       .from("story_posts")
-      .select("id, title, created_at, previous_story_id, event_year, event_month, event_day, story_post_arcs(arc_id)")
+      .select("id, title, created_at, previous_story_id, event_year, event_month, event_day, story_post_arcs(arc_id), scene_branches(id, name, color, created_at, story_entries!story_entries_branch_id_fkey(count))")
       .eq("world_id", world.id)
       .eq("archived", false)
       .order("created_at", { ascending: true })
@@ -49,6 +56,10 @@ export default async function ArcGraphPage() {
         arcIds: r.story_post_arcs.map((a) => a.arc_id).sort((a, b) => (position.get(a) ?? 0) - (position.get(b) ?? 0)),
         dateKey: date ? sortKey(date) : null,
         dateText: date ? formatDate(calendar, date) : null,
+        // Stränge innerhalb der Szene, in der Reihenfolge ihrer Entstehung
+        branches: [...r.scene_branches]
+          .sort((a, b) => a.created_at.localeCompare(b.created_at))
+          .map((b) => ({ id: b.id, name: b.name, color: b.color, count: b.story_entries[0]?.count ?? 0 })),
       };
     }),
   );
@@ -58,7 +69,7 @@ export default async function ArcGraphPage() {
     <div className="mx-auto max-w-2xl xl:max-w-3xl px-4 py-6 sm:py-10">
       <h1 className="mb-4 font-serif text-3xl text-fg">Story</h1>
       <StorySections current="straenge" />
-      {arcs.length === 0 ? (
+      {arcs.length === 0 && !scenes.some((s) => s.branches.length > 0) ? (
         <p className="rounded-xl border border-line bg-surface p-5 text-sm text-muted">
           Noch keine Handlungsstränge. Öffne eine Szene und tippe oben auf „Handlungsstrang“, dann erscheint er hier.
         </p>

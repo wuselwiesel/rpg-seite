@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LANE, layoutGraph, orderScenes, type GraphScene } from "./arc-graph";
+import { LANE, layoutGraph, orderScenes, ROW, TWIG_ROW, type GraphScene } from "./arc-graph";
 
 const scene = (id: string, patch: Partial<GraphScene> = {}): GraphScene => ({ id, dateKey: null, createdAt: "2026-01-01", previousId: null, arcIds: [], ...patch });
 const ids = (list: GraphScene[]) => list.map((s) => s.id);
@@ -39,5 +39,12 @@ describe("layoutGraph", () => {
     const graph = layoutGraph([scene("1"), scene("2", { arcIds: ["a"], previousId: "1" }), scene("3", { arcIds: ["a"], previousId: "2" })]);
     expect(graph.nodes.map((n) => lane(n.x))).toEqual([0, 1, 1]);
     expect(graph.edges.filter((e) => e.dashed).map((e) => [e.from, e.to])).toEqual([["1", "2"]]);
+  });
+  it("hängt Seitenäste unter ihre Szene und schiebt die nächste nach unten", () => {
+    const graph = layoutGraph([scene("1", { arcIds: ["a"], twigs: 2 }), scene("2", { arcIds: ["a"] })]);
+    expect(graph.twigs.map((t) => [t.sceneId, t.index, lane(t.x), t.y])).toEqual([["1", 0, 1, ROW + TWIG_ROW / 2], ["1", 1, 1, ROW + TWIG_ROW * 1.5]]);
+    expect(graph.nodes[1].y).toBe(ROW + 2 * TWIG_ROW + ROW / 2);
+    expect(graph.height).toBe(2 * ROW + 2 * TWIG_ROW);
+    expect(graph.width).toBe(2 * LANE);
   });
 });

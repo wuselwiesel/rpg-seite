@@ -1,13 +1,14 @@
 // Handlungsstränge als Graph wie bei Git: eine Zeile je Szene (oben die früheste), eine Spur je Strang.
 // Gehört eine Szene zu mehreren Strängen, laufen deren Linien in einem Punkt zusammen. Folgeszenen ohne
 // gemeinsamen Strang sind gestrichelt verbunden. Szenen ohne Strang stehen in einer eigenen Spur ganz links.
+// Abzweigungen innerhalb einer Szene (scene_branches) sind Seitenäste in eigenen Zeilen darunter, ganz rechts.
 
-export type GraphScene = { id: string; dateKey: number | null; createdAt: string; previousId: string | null; arcIds: string[] };
+export type GraphScene = { id: string; dateKey: number | null; createdAt: string; previousId: string | null; arcIds: string[]; twigs?: number };
 
 export const ROW = 56; // Höhe einer Zeile
 export const LANE = 22; // Abstand zweier Spuren
+export const TWIG_ROW = 40; // Höhe der Zeile eines Seitenasts
 const x = (lane: number) => lane * LANE + LANE / 2;
-const y = (row: number) => row * ROW + ROW / 2;
 
 // Nach dem Tag in der Welt; ohne Tag direkt nach der vorherigen Szene, sonst nach dem, was bis dahin angelegt war
 export function orderScenes<T extends GraphScene>(scenes: T[]): T[] {
@@ -31,9 +32,16 @@ const bend = (x0: number, y0: number, x1: number, y1: number) => `C${x0} ${(y0 +
 
 export type GraphNode = { x: number; y: number; arcIds: string[] };
 export type GraphEdge = { d: string; arcId: string | null; dashed: boolean; from: string; to: string };
+export type GraphTwig = { sceneId: string; index: number; x: number; y: number; d: string };
 
 // scenes: schon geordnet
-export function layoutGraph(scenes: GraphScene[]): { nodes: GraphNode[]; edges: GraphEdge[]; width: number; height: number } {
+export function layoutGraph(scenes: GraphScene[]): { nodes: GraphNode[]; edges: GraphEdge[]; twigs: GraphTwig[]; width: number; height: number } {
+  const tops: number[] = [];
+  let height = 0;
+  for (const s of scenes) {
+    tops.push(height);
+    height += ROW + (s.twigs ?? 0) * TWIG_ROW;
+  }
   const rows = new Map<string, number[]>();
   scenes.forEach((s, i) => s.arcIds.forEach((a) => rows.set(a, [...(rows.get(a) ?? []), i])));
 
@@ -49,7 +57,7 @@ export function layoutGraph(scenes: GraphScene[]): { nodes: GraphNode[]; edges: 
   }
 
   // Der Punkt einer Szene liegt in der linkesten ihrer Spuren
-  const nodes = scenes.map((s, i) => ({ x: x(s.arcIds.length ? Math.min(...s.arcIds.map((a) => lanes.get(a)!)) : 0), y: y(i), arcIds: s.arcIds }));
+  const nodes = scenes.map((s, i) => ({ x: x(s.arcIds.length ? Math.min(...s.arcIds.map((a) => lanes.get(a)!)) : 0), y: tops[i] + ROW / 2, arcIds: s.arcIds }));
 
   const edges: GraphEdge[] = [];
   for (const [arcId, list] of rows) {
@@ -72,6 +80,15 @@ export function layoutGraph(scenes: GraphScene[]): { nodes: GraphNode[]; edges: 
     edges.push({ d, arcId: s.arcIds[0] ?? null, dashed: true, from: scenes[p].id, to: s.id });
   });
 
+  // Seitenäste: unter ihrer Szene aus deren Spur nach rechts in eine eigene Spalte
   const used = Math.max(first, busyUntil.length + first);
-  return { nodes, edges, width: used * LANE, height: scenes.length * ROW };
+  const twigs = scenes.flatMap((s, i) =>
+    Array.from({ length: s.twigs ?? 0 }, (_, index) => {
+      const n = nodes[i];
+      const ty = tops[i] + ROW + index * TWIG_ROW + TWIG_ROW / 2;
+      const d = `M${n.x} ${n.y}V${ty - 12}Q${n.x} ${ty} ${n.x + 12} ${ty}H${x(used)}`;
+      return { sceneId: s.id, index, x: x(used), y: ty, d };
+    }),
+  );
+  return { nodes, edges, twigs, width: (used + (twigs.length ? 1 : 0)) * LANE, height };
 }

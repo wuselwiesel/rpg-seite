@@ -1093,5 +1093,6 @@ Wunsch der Nutzerin. **Gilt vor** den älteren Absätzen zur Spieluhr („Es lä
 
 ## Handlungsstränge als Graph, Suche „Alles“ (8. Dezember)
 
-- **Graph** (Wunsch der Nutzerin, „wie ein Git-Graph“): Reiter „Stränge“ im Story-Bereich (`/story/straenge`), ohne Datenbankänderung. Eine Zeile je Szene, oben die früheste (nach Tag in der Welt), eine Spur je Handlungsstrang; gemeinsame Szenen führen die Linien zusammen, Folgeszenen ohne gemeinsamen Strang sind gestrichelt. Logik in `lib/arc-graph.ts` (getestet), Farben wie bei den Strängen in Szenen. Nicht enthalten: die Abzweigungen innerhalb einer Szene (`scene_branches`) und archivierte Szenen.
+- **Graph** (Wunsch der Nutzerin, „wie ein Git-Graph“): Reiter „Stränge“ im Story-Bereich (`/story/straenge`), ohne Datenbankänderung. Eine Zeile je Szene, oben die früheste (nach Tag in der Welt), eine Spur je Handlungsstrang; gemeinsame Szenen führen die Linien zusammen, Folgeszenen ohne gemeinsamen Strang sind gestrichelt. Logik in `lib/arc-graph.ts` (getestet), Farben wie bei den Strängen in Szenen. Die Abzweigungen innerhalb einer Szene (`scene_branches`) hängen als Seitenäste darunter (Tipp öffnet die Szene mit `?strang=`). Nicht enthalten: archivierte Szenen.
 - **Suche:** „Alles“ zeigt jetzt auch Nutzer:innen und Welten (vorher nur in ihren Reitern).
+- **Push geprüft (8. Dezember):** Der Hetzner-Server holt beim Verschicken die Abos ab (Supabase-Protokolle), die Schlüssel sind also gesetzt. Ob Apple/Google annehmen, wird nicht protokolliert (`lib/push.ts` schluckt alle Fehler außer 404/410).
