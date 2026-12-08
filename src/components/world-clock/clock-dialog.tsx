@@ -37,6 +37,8 @@ export type ClockActions = {
 // Die große Uhr: ansehen, und wer darf, auch anhalten, Tempo wählen und stellen
 export function ClockDialog({
   title,
+  place,
+  presence,
   time,
   running,
   speed: speedId,
@@ -49,6 +51,10 @@ export function ClockDialog({
   dateNote,
 }: {
   title: string;
+  // „in der Szene“ oder „in der Welt“
+  place: string;
+  // Wann die Zeit läuft
+  presence: string;
   time: ClockTime;
   running: boolean;
   speed: string | null | undefined;
@@ -69,6 +75,9 @@ export function ClockDialog({
   const body = useRef<HTMLDivElement>(null);
 
   const speed = clockSpeed(speedId);
+  // Während man am Regler zieht, zeigt er die gezogene Stufe; gespeichert wird beim Loslassen
+  const [dragged, setDragged] = useState<number | null>(null);
+  const step = dragged ?? CLOCK_SPEEDS.findIndex((s) => s.id === speed.id);
   const preset = editDate === undefined ? time.date : editDate;
   const clock = formatClock(time.minute);
   const detail = [dayPhase(time.minute), time.date ? formatDate(calendar, time.date) : null].filter(Boolean).join(", ");
@@ -90,6 +99,19 @@ export function ClockDialog({
       if (message) return setError(message);
       after?.();
     });
+  }
+
+  function saveSpeed() {
+    if (dragged === null) return;
+    const next = CLOCK_SPEEDS[dragged].id;
+    if (next === speed.id) return setDragged(null);
+    run(
+      async () => {
+        const message = await actions.speed(next);
+        setDragged(null);
+        return message;
+      },
+    );
   }
 
   function save(data: FormData) {
@@ -120,7 +142,7 @@ export function ClockDialog({
           </button>
         </div>
 
-        {face === "wand" ? <WallClock minute={time.minute} seconds={speed.id !== "schnell"} label={label} /> : <SkyDisc minute={time.minute} label={label} />}
+        {face === "wand" ? <WallClock minute={time.minute} seconds={speed.factor <= 6} label={label} /> : <SkyDisc minute={time.minute} label={label} />}
 
         <p className="text-center">
           <span className="block font-serif text-3xl tabular-nums">{clock}</span>
@@ -130,6 +152,8 @@ export function ClockDialog({
           </span>
         </p>
 
+        <p className="text-center text-xs text-muted">{presence}</p>
+
         {canSet ? (
           <div className="flex flex-col gap-3 border-t border-line pt-3">
             <button type="button" disabled={pending} onClick={() => run(() => actions.running(!running))} className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-accent-strong font-medium text-on-accent-strong transition hover:opacity-90 disabled:opacity-60">
@@ -137,14 +161,29 @@ export function ClockDialog({
               {running ? "Zeit anhalten" : "Zeit laufen lassen"}
             </button>
             <div>
-              <div className="flex gap-1.5" role="group" aria-label="Tempo">
-                {CLOCK_SPEEDS.map((s) => (
-                  <button key={s.id} type="button" disabled={pending} aria-pressed={speed.id === s.id} onClick={() => run(() => actions.speed(s.id))} className={choice(speed.id === s.id)}>
-                    {s.label}
-                  </button>
-                ))}
+              <label className="block text-sm">
+                Tempo
+                <input
+                  type="range"
+                  min={0}
+                  max={CLOCK_SPEEDS.length - 1}
+                  step={1}
+                  value={step}
+                  onChange={(e) => setDragged(Number(e.target.value))}
+                  onPointerUp={saveSpeed}
+                  onKeyUp={saveSpeed}
+                  onBlur={saveSpeed}
+                  aria-valuetext={`1 Stunde ${place} dauert ${CLOCK_SPEEDS[step].lasts}`}
+                  className="mt-1 block h-8 w-full accent-[var(--accent-strong)]"
+                />
+              </label>
+              <div aria-hidden="true" className="flex justify-between text-xs text-muted">
+                <span>langsamer</span>
+                <span>schneller</span>
               </div>
-              <p className="mt-1 text-center text-xs text-muted">{speed.hint}</p>
+              <p className="mt-1 text-center text-sm">
+                1 Stunde {place} dauert {CLOCK_SPEEDS[step].lasts}
+              </p>
             </div>
             {setting ? (
               <form action={save} className="flex flex-col gap-2">

@@ -6,7 +6,7 @@ import { columnsFromDates, datesFromRow, sortKey, type EventColumns } from "@/li
 import { loadWikiCalendar } from "@/lib/wiki-calendar-data";
 import { effectiveClock, moveSceneDay, SCENE_CLOCK_COLUMNS, SCENE_DAY_COLUMNS, type SceneClockRow } from "@/lib/scene-clock";
 import { MAX_TEMPERATURE, MIN_TEMPERATURE, weatherById } from "@/lib/weather";
-import { clockAt, CLOCK_COLUMNS, CLOCK_SPEEDS, type ClockDate, type ClockRow, type ClockSpeed } from "@/lib/world-clock";
+import { clockAt, clockSpeed, CLOCK_COLUMNS, CLOCK_SPEEDS, type ClockDate, type ClockRow, type ClockSpeed } from "@/lib/world-clock";
 
 // Wer ändern darf, regelt die Datenbank (scene_clocks): wie bei der Spieluhr der Welt.
 const DENIED = "Zeit und Wetter dürfen hier nur Besitzer:in und Admins ändern.";
@@ -47,7 +47,7 @@ async function changeClock(storyPostId: string, change: Change): Promise<SceneCl
   const now = Date.now();
   const minute = change.minute ?? clockAt(current, state.calendar, now).minute;
   return save(supabase, storyPostId, !!state.own, {
-    speed: change.speed ?? current?.speed ?? "normal",
+    speed: change.speed ?? clockSpeed(current?.speed).id,
     running: change.running ?? current?.running ?? true,
     minute,
     anchor_at: new Date(now).toISOString(),

@@ -1,4 +1,5 @@
-// Zeit und Wetter einer Szene (Tabelle scene_clocks). Ohne eigene Zeit läuft die Szene mit der Spieluhr der Welt.
+// Zeit und Wetter einer Szene (Tabelle scene_clocks). Ohne eigene Zeit zeigt die Szene die Spieluhr
+// der Welt; beim ersten Besuch bekommt sie von dort ihre eigene.
 // Den Tag der Szene gibt es nur einmal: an der Szene selbst (story_posts.event_*), dort lesen ihn auch Kalender und
 // Zeitleiste. Die Uhr der Szene zählt nur die Uhrzeit; ihr Datum wechselt nicht von selbst.
 

@@ -2,7 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { loadWikiCalendar } from "@/lib/wiki-calendar-data";
-import { clockAt, CLOCK_COLUMNS, CLOCK_SPEEDS, type ClockDate, type ClockRow, type ClockSpeed, type ClockTime } from "@/lib/world-clock";
+import { clockAt, clockSpeed, CLOCK_COLUMNS, CLOCK_SPEEDS, type ClockDate, type ClockRow, type ClockSpeed, type ClockTime } from "@/lib/world-clock";
 
 // Wer stellen darf, regelt die Datenbank (world_clocks): Besitzer:in und Admins, je nach Einstellung alle Mitglieder.
 const DENIED = "Die Uhr dürfen hier nur Besitzer:in und Admins stellen.";
@@ -28,7 +28,7 @@ async function changeClock(worldId: string, change: Change): Promise<ClockResult
   const now = Date.now();
   const time = change.time ?? clockAt(current, calendar, now);
   const values = {
-    speed: change.speed ?? current?.speed ?? "normal",
+    speed: change.speed ?? clockSpeed(current?.speed).id,
     running: change.running ?? current?.running ?? true,
     year: time.date?.year ?? null,
     month: time.date?.month ?? null,

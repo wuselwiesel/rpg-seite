@@ -51,7 +51,7 @@ export function WorldClockButton({ worldId, initial, calendar, isAdmin, serverNo
         {formatClock(time.minute)} Uhr in der Welt
       </button>
       {open && (
-        <ClockDialog title="Spieluhr" time={time} running={row?.running ?? true} speed={row?.speed} canSet={isAdmin || !!row?.open_to_all} calendar={calendar} actions={actions} onClose={() => setOpen(false)} />
+        <ClockDialog title="Spieluhr" place="in der Welt" presence="Die Zeit läuft nur, während jemand in einer Szene dieser Welt ist." time={time} running={row?.running ?? true} speed={row?.speed} canSet={isAdmin || !!row?.open_to_all} calendar={calendar} actions={actions} onClose={() => setOpen(false)} />
       )}
     </>
   );

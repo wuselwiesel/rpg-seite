@@ -1,15 +1,30 @@
-// Spieluhr einer Welt: Es läuft nichts mit. Gespeichert ist nur, welche Spielzeit zu welchem echten Zeitpunkt galt;
-// daraus und aus dem Tempo ergibt sich jederzeit die aktuelle Zeit (Tabelle world_clocks).
+// Spieluhr einer Welt (world_clocks) und einer Szene (scene_clocks). Die Zeit läuft nur, während jemand in einer Szene
+// ist: Eine offene Szene meldet sich alle HEARTBEAT_MS (Datenbankfunktion tick_scene_clock), die den Stand festhält.
+// Gespeichert ist, welche Spielzeit zum letzten Lebenszeichen galt; ohne neues bleibt die Uhr nach PRESENCE_MS stehen.
 
 import { isStandardCalendar, todayDate, type WikiCalendar } from "./wiki-calendar";
 
+export const HEARTBEAT_MS = 30_000;
+export const PRESENCE_MS = 45_000; // gleich in tick_scene_clock
+
+// Stufen des Reglers, von langsam nach schnell; lasts: wie lange eine Spielstunde in echt dauert
 export const CLOCK_SPEEDS = [
-  { id: "langsam", label: "Langsam", hint: "1 Spieltag dauert eine Woche", factor: 1 / 7 },
-  { id: "normal", label: "Normal", hint: "wie im echten Leben", factor: 1 },
-  { id: "schnell", label: "Schnell", hint: "1 Spieltag dauert eine Stunde", factor: 24 },
+  { id: "0.5", factor: 0.5, lasts: "2 Stunden" },
+  { id: "1", factor: 1, lasts: "1 Stunde, wie in echt" },
+  { id: "2", factor: 2, lasts: "30 Minuten" },
+  { id: "3", factor: 3, lasts: "20 Minuten" },
+  { id: "4", factor: 4, lasts: "15 Minuten" },
+  { id: "6", factor: 6, lasts: "10 Minuten" },
+  { id: "12", factor: 12, lasts: "5 Minuten" },
+  { id: "24", factor: 24, lasts: "2½ Minuten" },
 ] as const;
 export type ClockSpeed = (typeof CLOCK_SPEEDS)[number]["id"];
-export const clockSpeed = (id: string | null | undefined) => CLOCK_SPEEDS.find((s) => s.id === id) ?? CLOCK_SPEEDS[1];
+export const DEFAULT_SPEED: ClockSpeed = "2";
+// Alte Werte: „schnell“ war 24-fach, „normal“ und „langsam“ zählen als Standard
+export const clockSpeed = (id: string | null | undefined) => {
+  const wanted = id === "schnell" ? "24" : id;
+  return CLOCK_SPEEDS.find((s) => s.id === wanted) ?? CLOCK_SPEEDS.find((s) => s.id === DEFAULT_SPEED)!;
+};
 
 // Zeile der Tabelle. Datum und Uhrzeit sind leer, solange niemand die Uhr gestellt oder angehalten hat.
 export type ClockRow = {
@@ -56,7 +71,8 @@ export function addDays(cal: WikiCalendar, date: ClockDate, days: number): Clock
 // Spielzeit zum Zeitpunkt now (Millisekunden)
 export function clockAt(row: ClockRow | null, cal: WikiCalendar, now: number): ClockTime {
   if (!row || row.minute === null || !row.anchor_at) return realTime(cal, now);
-  const elapsed = row.running ? (Math.max(0, now - Date.parse(row.anchor_at)) / 60_000) * clockSpeed(row.speed).factor : 0;
+  const present = Math.min(Math.max(0, now - Date.parse(row.anchor_at)), PRESENCE_MS);
+  const elapsed = row.running ? (present / 60_000) * clockSpeed(row.speed).factor : 0;
   const total = row.minute + elapsed;
   const days = Math.floor(total / DAY);
   const date = row.year !== null && row.month !== null && row.day !== null ? { year: row.year, month: row.month, day: row.day } : null;

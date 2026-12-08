@@ -12,7 +12,7 @@ import { currentSceneDay, sceneHints, type ChapterDay, type CharacterBirthday, t
 import { effectiveClock, fullDay, SCENE_CLOCK_COLUMNS, SCENE_DAY_COLUMNS, type SceneClockRow } from "@/lib/scene-clock";
 import { formatTemperature, parseTemperature, WEATHER, weatherById } from "@/lib/weather";
 import { datesFromRow, formatDate, isStandardCalendar, monthName, type EventColumns, type EventDate, type WikiCalendar } from "@/lib/wiki-calendar";
-import { clockAt, CLOCK_COLUMNS, dayPhase, formatClock, type ClockRow } from "@/lib/world-clock";
+import { clockAt, CLOCK_COLUMNS, dayPhase, formatClock, HEARTBEAT_MS, type ClockRow } from "@/lib/world-clock";
 import { ClockDialog, type ClockActions } from "./clock-dialog";
 import { MoonDialog } from "./moon-dialog";
 import { MiniClock, MoonDisc, WeatherIcon } from "./pictures";
@@ -91,17 +91,26 @@ export function SceneWidget({
     if (!base.error) setWorld(base.data);
   }, [storyPostId, worldId]);
 
+  // Lebenszeichen: Solange die Szene sichtbar offen ist, läuft ihre Uhr; danach den neuen Stand holen
+  const heartbeat = useCallback(async () => {
+    if (document.visibilityState !== "visible") return;
+    await createClient().rpc("tick_scene_clock", { p_story_post_id: storyPostId });
+    await reload();
+  }, [storyPostId, reload]);
+
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 1000);
-    const poll = setInterval(() => document.visibilityState === "visible" && void reload(), 30_000);
-    const onVisible = () => document.visibilityState === "visible" && void reload();
+    const first = setTimeout(() => void heartbeat(), 0);
+    const beat = setInterval(() => void heartbeat(), HEARTBEAT_MS);
+    const onVisible = () => void heartbeat();
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       clearInterval(tick);
-      clearInterval(poll);
+      clearTimeout(first);
+      clearInterval(beat);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [reload]);
+  }, [heartbeat]);
 
   const clockRow = effectiveClock(row, world);
   // Nur eingetragene Tage, nie von selbst der von heute oder der Welt: der des neuesten datierten Kapitels, sonst der der Szene
@@ -292,6 +301,8 @@ export function SceneWidget({
       {open === "clock" && (
         <ClockDialog
           title="Uhr der Szene"
+          place="in der Szene"
+          presence="Die Zeit läuft nur, während jemand in der Szene ist."
           editDate={fullDay(sceneDay)}
           dateLabel="Datum der Szene"
           dateNote={

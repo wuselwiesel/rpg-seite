@@ -1081,3 +1081,12 @@ Wunsch der Nutzerin: Kapitel in Szenen und Handlungsstränge praktischer. Umgese
 
 - **Profilbilder der Konten (8. Dezember, Wunsch der Nutzerin):** In der Seitenleisten-Karte (Redaktion), im Mini-Chat der Chat-Blase und in der Mitgliederliste einer Welt (ohne Charakter) stand fest „kein Bild“; jetzt wird `profiles.avatar_url` benutzt. Die Mitglieder-Ansicht der Welt-Übersicht zeigt zuerst das Kontobild, sonst das eines Charakters.
 - **Ausführlicher Bewertungs-Beitrag (8. Dezember, Wunsch der Nutzerin):** „In der Redaktion posten“ bei der Szenenbewertung enthält jetzt Durchschnitt, Nachrichten, Wörter, Würfe, Zeitraum, wer wie oft zu Wort kam (Bündel zählen je Stimme, verborgene Profile nur mit Bezeichnung) und jede Bewertung mit Kontoname und Text (`supabase/migration_scene_rating_post_details.sql`, läuft in Produktion). Session-Beiträge enthielten Namen und Texte schon vorher; nur der Hinweistext in der App behauptete das Gegenteil und ist korrigiert. Beim Bewerten steht jetzt, dass Mitspielende die Bewertung mit Namen und Text posten können. Die laufende Funktion `scene_session_post_html` steht so nicht in den SQL-Dateien des Repos.
+
+## Uhr läuft nur bei Besuch, Tempo-Regler (8. Dezember)
+
+Wunsch der Nutzerin. **Gilt vor** den älteren Absätzen zur Spieluhr („Es läuft nichts mit“, drei Tempos).
+
+- Die Uhren laufen nur, während jemand eine Szene sichtbar offen hat: `scene-widget.tsx` ruft alle 30 s `tick_scene_clock` auf (`supabase/migration_clock_presence.sql`, live). `clockAt` zählt höchstens 45 s seit dem letzten Lebenszeichen.
+- Jede Szene bekommt beim ersten Besuch ihre eigene Uhr (Stand der Weltuhr, sonst deutsche Zeit). Späteres Stellen der Weltuhr ändert diese Szenen nicht mehr.
+- Eine gestellte Weltuhr läuft mit, solange jemand in irgendeiner Szene der Welt ist (inkl. Datumswechsel); eine nie gestellte zeigt weiter die echte Zeit.
+- Tempo-Regler mit 8 Stufen; Standard `2` (30 Minuten in echt = 1 Spielstunde). Alte Werte `normal`/`langsam` zählen als Standard, `schnell` als 24.
