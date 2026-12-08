@@ -552,7 +552,7 @@ function AccountThread({
     name: grouped ? (names.get(m.sender_id)?.name ?? "Ehemaliges Mitglied") : "",
     senderId: grouped ? m.sender_id : undefined,
     characterId: grouped ? m.sender_id : undefined,
-    avatarUrl: null,
+    avatarUrl: names.get(m.sender_id)?.avatarUrl ?? null,
     text: m.content,
     imageUrl: m.image_url,
     pending: m.pending,

@@ -31,7 +31,7 @@ export async function Sidebar() {
 
   const [worlds, { data: account }] = await Promise.all([
     getUserWorlds(user.id),
-    supabase.from("profiles").select("username, nickname").eq("id", user.id).maybeSingle<{ username: string; nickname: string | null }>(),
+    supabase.from("profiles").select("username, nickname, avatar_url").eq("id", user.id).maybeSingle<{ username: string; nickname: string | null; avatar_url: string | null }>(),
   ]);
   const accountName = account?.nickname || account?.username || "";
 
@@ -150,7 +150,7 @@ export async function Sidebar() {
             <SidebarMenu appAdmin={appAdmin} altAccount={altAccount} />
           </div>
         </div>
-      <SidebarWhoCard worlds={worlds} activeWorld={activeWorld} canManage={canManage} activeCharacter={activeCharacter} characters={allCharacters} accountName={accountName} />
+      <SidebarWhoCard worlds={worlds} activeWorld={activeWorld} canManage={canManage} activeCharacter={activeCharacter} characters={allCharacters} accountName={accountName} accountAvatarUrl={account?.avatar_url ?? null} />
       <div className="-mx-1 flex min-h-0 flex-1 flex-col overflow-y-auto px-1 pb-3 [mask-image:linear-gradient(to_bottom,black_calc(100%-14px),transparent)]">
       <div className="mb-4">
         <ModeSwitch />

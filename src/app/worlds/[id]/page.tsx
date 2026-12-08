@@ -24,12 +24,12 @@ import { myFriendships } from "@/lib/welcome-data";
 import { getWorldRoles } from "@/lib/character-claims-data";
 import type { Profile, World } from "@/lib/types";
 
-// Bis zu drei Charakterbilder des Mitglieds, jedes führt zum Profil; ohne Charakter ein neutraler Kreis
-function MemberFigures({ figures, fallbackName }: { figures: { id: string; name: string; avatar_url: string | null }[]; fallbackName: string }) {
+// Bis zu drei Charakterbilder des Mitglieds, jedes führt zum Profil; ohne Charakter das Profilbild des Kontos
+function MemberFigures({ figures, fallbackName, fallbackUrl }: { figures: { id: string; name: string; avatar_url: string | null }[]; fallbackName: string; fallbackUrl: string | null }) {
   if (figures.length === 0) {
     return (
       <span className="mr-3">
-        <CharacterAvatar name={fallbackName} avatarUrl={null} size={32} />
+        <CharacterAvatar name={fallbackName} avatarUrl={fallbackUrl} size={32} />
       </span>
     );
   }
@@ -245,7 +245,7 @@ export default async function WorldDetailPage({ params }: PageProps<"/worlds/[id
             key={member.user_id}
             className="flex flex-wrap items-center rounded-lg border border-line bg-surface px-4 py-2 text-sm text-fg"
           >
-            <MemberFigures figures={charactersByOwner.get(member.user_id) ?? []} fallbackName={member.profiles.username} />
+            <MemberFigures figures={charactersByOwner.get(member.user_id) ?? []} fallbackName={member.profiles.username} fallbackUrl={member.profiles.avatar_url} />
             @{member.profiles.username}
             {member.user_id === world.created_by && (
               <span className="ml-2 text-xs text-muted">Erstellt von</span>

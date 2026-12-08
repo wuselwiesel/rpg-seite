@@ -5,6 +5,7 @@ import { WorldAdminTabs } from "@/components/world-admin-tabs";
 import { MembersCharacters, type OChar, type OMember } from "./members-characters";
 import { getWorldChoiceLists } from "@/lib/choice-lists-data";
 import { speciesLabelOf, speciesListOf } from "@/lib/world-species";
+import { getWorldMembers } from "@/lib/world-members";
 
 export const metadata = { title: "Weltübersicht" };
 
@@ -89,7 +90,7 @@ export default async function WorldOverviewPage({ params }: PageProps<"/worlds/[
   const lists = o.characters.lists.filter((l) => l.mode === "dropdown" && l.options.length > 0);
 
   // Alle Charaktere der Welt mit Besitzer:in und Wesen für die Mitglieder-Ansicht
-  const [{ data: charRows }, choiceLists] = await Promise.all([
+  const [{ data: charRows }, choiceLists, accounts] = await Promise.all([
     supabase
       .from("characters")
       .select("id, owner_id, name, avatar_url, is_npc, vacant, claimable, choices, species")
@@ -98,6 +99,7 @@ export default async function WorldOverviewPage({ params }: PageProps<"/worlds/[
       .order("name")
       .returns<{ id: string; owner_id: string; name: string; avatar_url: string | null; is_npc: boolean | null; vacant: boolean | null; claimable: boolean | null; choices: Record<string, unknown> | null; species: string | null }[]>(),
     getWorldChoiceLists(id),
+    getWorldMembers(id),
   ]);
   const speciesList = speciesListOf(choiceLists);
   const chars: OChar[] = (charRows ?? []).map((c) => ({
@@ -110,6 +112,8 @@ export default async function WorldOverviewPage({ params }: PageProps<"/worlds/[
     claimable: Boolean(c.claimable),
     species: speciesLabelOf(c, speciesList),
   }));
+  // Bild des Mitglieds: zuerst das Profilbild des Kontos, sonst das seines ersten Charakters
+  const accountAvatar = new Map(accounts.map((a) => [a.id, a.avatarUrl]));
   const avatarByOwner = new Map<string, string | null>();
   for (const c of chars) if (!c.isNpc && !c.vacant && !avatarByOwner.has(c.ownerId)) avatarByOwner.set(c.ownerId, c.avatarUrl);
   const oMembers: OMember[] = o.members.list.map((m) => ({
@@ -117,7 +121,7 @@ export default async function WorldOverviewPage({ params }: PageProps<"/worlds/[
     name: m.nickname || m.username,
     role: m.role,
     lastWritten: ago(m.last_written_at),
-    avatarUrl: avatarByOwner.get(m.user_id) ?? m.avatar_url ?? null,
+    avatarUrl: accountAvatar.get(m.user_id) || avatarByOwner.get(m.user_id) || m.avatar_url || null,
   }));
 
   return (
