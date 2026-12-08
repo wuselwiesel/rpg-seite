@@ -1,9 +1,10 @@
 import Link from "next/link";
 
-// Umschalter im Story-Bereich: Szenen oder die Liste aller Charaktere der Welt
-export function StorySections({ current }: { current: "szenen" | "charaktere" }) {
+// Umschalter im Story-Bereich: Szenen, Handlungsstränge als Graph oder alle Charaktere der Welt
+export function StorySections({ current }: { current: "szenen" | "straenge" | "charaktere" }) {
   const items = [
     { key: "szenen", href: "/story", label: "Szenen" },
+    { key: "straenge", href: "/story/straenge", label: "Stränge" },
     { key: "charaktere", href: "/story/charaktere", label: "Charaktere" },
   ] as const;
   return (

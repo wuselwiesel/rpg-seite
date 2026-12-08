@@ -1090,3 +1090,8 @@ Wunsch der Nutzerin. **Gilt vor** den älteren Absätzen zur Spieluhr („Es lä
 - Jede Szene bekommt beim ersten Besuch ihre eigene Uhr (Stand der Weltuhr, sonst deutsche Zeit). Späteres Stellen der Weltuhr ändert diese Szenen nicht mehr.
 - Eine gestellte Weltuhr läuft mit, solange jemand in irgendeiner Szene der Welt ist (inkl. Datumswechsel); eine nie gestellte zeigt weiter die echte Zeit.
 - Tempo-Regler mit 8 Stufen; Standard `2` (30 Minuten in echt = 1 Spielstunde). Alte Werte `normal`/`langsam` zählen als Standard, `schnell` als 24.
+
+## Handlungsstränge als Graph, Suche „Alles“ (8. Dezember)
+
+- **Graph** (Wunsch der Nutzerin, „wie ein Git-Graph“): Reiter „Stränge“ im Story-Bereich (`/story/straenge`), ohne Datenbankänderung. Eine Zeile je Szene, oben die früheste (nach Tag in der Welt), eine Spur je Handlungsstrang; gemeinsame Szenen führen die Linien zusammen, Folgeszenen ohne gemeinsamen Strang sind gestrichelt. Logik in `lib/arc-graph.ts` (getestet), Farben wie bei den Strängen in Szenen. Nicht enthalten: die Abzweigungen innerhalb einer Szene (`scene_branches`) und archivierte Szenen.
+- **Suche:** „Alles“ zeigt jetzt auch Nutzer:innen und Welten (vorher nur in ihren Reitern).

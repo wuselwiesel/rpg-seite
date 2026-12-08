@@ -17,6 +17,7 @@ import {
   type SceneHit,
   type WikiHit,
 } from "@/lib/global-search";
+import { escapePostgrestValue } from "@/lib/postgrest";
 import type { Friendship, Profile, World } from "@/lib/types";
 import { AddFriendButton } from "./add-friend-button";
 import { FollowWorldButton } from "./follow-world-button";
@@ -26,7 +27,7 @@ export const metadata = { title: "Suche" };
 type WorldWithCreator = World & { creator: Pick<Profile, "username" | "nickname"> | null };
 type SearchTab = "all" | "characters" | "users" | "worlds" | "scenes" | "wiki" | "posts" | "notes";
 const TABS: { key: SearchTab; label: string; placeholder: string }[] = [
-  { key: "all", label: "Alles", placeholder: "Charaktere, Szenen, Wiki, Beiträge, Notizen durchsuchen..." },
+  { key: "all", label: "Alles", placeholder: "Alles durchsuchen: Namen, Welten, Szenen, Wiki..." },
   { key: "characters", label: "Charaktere", placeholder: "Name oder @nutzername..." },
   { key: "users", label: "Nutzer:innen", placeholder: "Benutzername..." },
   { key: "worlds", label: "Welten", placeholder: "Weltname..." },
@@ -63,77 +64,62 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
   let postResults: PostHit[] = [];
   let noteResults: NoteHit[] = [];
 
-  if (tab === "all") {
-    if (q) {
-      [characterResults, sceneResults, wikiResults, postResults, noteResults] = await Promise.all([
+  async function searchUsers(userId: string, limit: number) {
+    const [{ data: friendships }, { data: profiles }] = await Promise.all([
+      supabase.from("friendships").select("*").or(`requester_id.eq.${userId},addressee_id.eq.${userId}`).returns<Friendship[]>(),
+      supabase
+        .from("profiles")
+        .select("*")
+        .or(`username.ilike.%${escapePostgrestValue(q)}%,nickname.ilike.%${escapePostgrestValue(q)}%`)
+        .neq("id", userId)
+        .order("username")
+        .limit(limit)
+        .returns<Profile[]>(),
+    ]);
+    for (const f of friendships ?? []) {
+      const otherId = f.requester_id === userId ? f.addressee_id : f.requester_id;
+      const direction = f.requester_id === userId ? "outgoing" : "incoming";
+      friendStatus.set(otherId, { status: f.status, direction });
+    }
+    return profiles ?? [];
+  }
+
+  async function searchWorlds(userId: string, limit: number) {
+    const [{ data: memberships }, { data: follows }, { data: worlds }] = await Promise.all([
+      supabase.from("world_members").select("world_id").eq("user_id", userId),
+      supabase.from("world_follows").select("world_id").eq("user_id", userId),
+      supabase.from("worlds").select("*, creator:created_by(username, nickname)").ilike("name", `%${q}%`).order("name").limit(60).returns<WorldWithCreator[]>(),
+    ]);
+    for (const m of memberships ?? []) memberWorldIds.add(m.world_id);
+    for (const f of follows ?? []) followedWorldIds.add(f.world_id);
+    // Private Welten erscheinen nur für ihre Mitglieder und die Besitzer:in (sonst nur über den Einladungslink),
+    // es sei denn, sie erlauben das Erkunden: dann sind sie auch auffindbar
+    return (worlds ?? [])
+      .filter((w) => {
+        const x = w as { is_public?: boolean; is_demo?: boolean; preview?: string | null };
+        return x.is_public || x.is_demo || (x.preview != null && x.preview !== "none") || memberWorldIds.has(w.id) || w.created_by === userId;
+      })
+      .slice(0, limit);
+  }
+
+  if (q) {
+    if (tab === "all") {
+      [characterResults, sceneResults, wikiResults, postResults, noteResults, userResults, worldResults] = await Promise.all([
         searchCharacters(supabase, q, 5),
         searchScenes(supabase, q, 5),
         searchWiki(supabase, q, 5),
         searchPosts(supabase, q, 5),
         searchNotes(supabase, q, 5),
+        searchUsers(user.id, 5),
+        searchWorlds(user.id, 5),
       ]);
-    }
-  } else if (tab === "posts") {
-    if (q) postResults = await searchPosts(supabase, q, 30);
-  } else if (tab === "notes") {
-    if (q) noteResults = await searchNotes(supabase, q, 30);
-  } else if (tab === "characters") {
-
-    if (q) characterResults = await searchCharacters(supabase, q, 30);
-  } else if (tab === "users") {
-    const [{ data: friendships }, { data: profiles }] = await Promise.all([
-      supabase
-        .from("friendships")
-        .select("*")
-        .or(`requester_id.eq.${user.id},addressee_id.eq.${user.id}`)
-        .returns<Friendship[]>(),
-      q
-        ? supabase
-            .from("profiles")
-            .select("*")
-            .or(`username.ilike.%${q}%,nickname.ilike.%${q}%`)
-            .neq("id", user.id)
-            .order("username")
-            .limit(20)
-            .returns<Profile[]>()
-        : Promise.resolve({ data: [] as Profile[] }),
-    ]);
-
-    for (const f of friendships ?? []) {
-      const otherId = f.requester_id === user.id ? f.addressee_id : f.requester_id;
-      const direction = f.requester_id === user.id ? "outgoing" : "incoming";
-      friendStatus.set(otherId, { status: f.status, direction });
-    }
-    userResults = profiles ?? [];
-  } else if (tab === "scenes") {
-    if (q) sceneResults = await searchScenes(supabase, q, 30);
-  } else if (tab === "wiki") {
-    if (q) wikiResults = await searchWiki(supabase, q, 30);
-  } else {
-    const [{ data: memberships }, { data: follows }, { data: worlds }] = await Promise.all([
-      supabase.from("world_members").select("world_id").eq("user_id", user.id),
-      supabase.from("world_follows").select("world_id").eq("user_id", user.id),
-      q
-        ? supabase
-            .from("worlds")
-            .select("*, creator:created_by(username, nickname)")
-            .ilike("name", `%${q}%`)
-            .order("name")
-            .limit(60)
-            .returns<WorldWithCreator[]>()
-        : Promise.resolve({ data: [] as WorldWithCreator[] }),
-    ]);
-
-    for (const m of memberships ?? []) memberWorldIds.add(m.world_id);
-    for (const f of follows ?? []) followedWorldIds.add(f.world_id);
-    // Private Welten erscheinen nur für ihre Mitglieder und die Besitzer:in (sonst nur über den Einladungslink),
-    // es sei denn, sie erlauben das Erkunden: dann sind sie auch auffindbar
-    worldResults = (worlds ?? [])
-      .filter((w) => {
-        const x = w as { is_public?: boolean; is_demo?: boolean; preview?: string | null };
-        return x.is_public || x.is_demo || (x.preview != null && x.preview !== "none") || memberWorldIds.has(w.id) || w.created_by === user.id;
-      })
-      .slice(0, 20);
+    } else if (tab === "posts") postResults = await searchPosts(supabase, q, 30);
+    else if (tab === "notes") noteResults = await searchNotes(supabase, q, 30);
+    else if (tab === "characters") characterResults = await searchCharacters(supabase, q, 30);
+    else if (tab === "users") userResults = await searchUsers(user.id, 20);
+    else if (tab === "scenes") sceneResults = await searchScenes(supabase, q, 30);
+    else if (tab === "wiki") wikiResults = await searchWiki(supabase, q, 30);
+    else worldResults = await searchWorlds(user.id, 20);
   }
 
   // Beliebte Hashtags der letzten Beiträge (nur ohne Suchbegriff).
@@ -160,7 +146,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
       <p className="mb-6 text-sm text-muted">
         {isWelcome
           ? "Tritt einer bestehenden Welt bei, um direkt mit einem Charakter loszulegen."
-          : "Durchsuche Charaktere, Szenen, Wiki und Beiträge auf einmal, finde Freund:innen über ihren Benutzernamen oder entdecke neue Welten."}
+          : "Durchsuche alles auf einmal, finde Freund:innen über ihren Benutzernamen oder entdecke neue Welten."}
       </p>
       {isWelcome && (
         <p className="mb-6 text-sm text-muted">
@@ -226,11 +212,8 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
 
       {!q && <p className="text-sm text-muted">Gib einen Suchbegriff ein.</p>}
 
-      {q && tab === "users" && (
-        <ul className="flex flex-col gap-2">
-          {userResults.length === 0 && (
-            <p className="text-sm text-muted">Niemand mit diesem Namen gefunden.</p>
-          )}
+      {q && (tab === "users" || tab === "all") && (
+        <ResultSection title={tab === "all" ? "Nutzer:innen" : undefined} moreHref={tab === "all" && userResults.length >= 5 ? tabHref("users") : undefined} empty={tab !== "all" ? "Niemand mit diesem Namen gefunden." : undefined} count={userResults.length}>
           {userResults.map((p) => {
             const status = friendStatus.get(p.id);
             return (
@@ -259,14 +242,11 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
               </li>
             );
           })}
-        </ul>
+        </ResultSection>
       )}
 
-      {q && tab === "worlds" && (
-        <ul className="flex flex-col gap-2">
-          {worldResults.length === 0 && (
-            <p className="text-sm text-muted">Keine Welt mit diesem Namen gefunden.</p>
-          )}
+      {q && (tab === "worlds" || tab === "all") && (
+        <ResultSection title={tab === "all" ? "Welten" : undefined} moreHref={tab === "all" && worldResults.length >= 5 ? tabHref("worlds") : undefined} empty={tab !== "all" ? "Keine Welt mit diesem Namen gefunden." : undefined} count={worldResults.length}>
           {worldResults.map((w) => (
             <li
               key={w.id}
@@ -294,7 +274,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
               )}
             </li>
           ))}
-        </ul>
+        </ResultSection>
       )}
 
       {q && (tab === "characters" || tab === "all") && (
@@ -397,8 +377,8 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
         </ResultSection>
       )}
 
-      {q && tab === "all" && characterResults.length + sceneResults.length + wikiResults.length + postResults.length + noteResults.length === 0 && (
-        <p className="text-sm text-muted">Nichts gefunden. Probier einen anderen Begriff oder die Reiter für Nutzer:innen und Welten.</p>
+      {q && tab === "all" && userResults.length + worldResults.length + characterResults.length + sceneResults.length + wikiResults.length + postResults.length + noteResults.length === 0 && (
+        <p className="text-sm text-muted">Nichts gefunden. Probier einen anderen Begriff.</p>
       )}
     </div>
   );
