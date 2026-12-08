@@ -170,7 +170,7 @@ export async function postSessionToRedaktion(sessionId: string, storyPostId: str
   return { ok: true, postId: data };
 }
 
-// „Bewertung der Szene“ von Hand in der Redaktion posten: Titel und Durchschnitt, ohne die Texte; einmal je Szene
+// „Bewertung der Szene“ von Hand in der Redaktion posten: Zahlen, Charaktere und alle Bewertungen mit Namen und Text; einmal je Szene
 export async function postSceneRatingToRedaktion(storyPostId: string): Promise<{ ok: true; postId: string } | { ok: false; message: string }> {
   if (!/^[0-9a-f-]{36}$/i.test(storyPostId)) return { ok: false, message: "Szene nicht gefunden." };
   const supabase = await createClient();

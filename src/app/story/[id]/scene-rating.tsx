@@ -8,7 +8,7 @@ import { postSceneRatingToRedaktion, saveSceneRating } from "../session-actions"
 import { Stars } from "./scene-sessions";
 
 // Bewertung der ganzen Szene, sobald sie abgeschlossen ist: Mitspielende vergeben einmal Sterne und eine kurze Rückmeldung,
-// alle, die die Szene sehen, sehen Durchschnitt und Rückmeldungen. Mitspielende können das Ergebnis in der Redaktion posten.
+// alle, die die Szene sehen, sehen Durchschnitt und Rückmeldungen. Mitspielende können alles samt Zahlen in der Redaktion posten.
 export function SceneRating({
   storyPostId,
   ratings,
@@ -84,6 +84,7 @@ export function SceneRating({
             Was hat weniger gefallen?
             <textarea value={disliked} onChange={(e) => setDisliked(e.target.value)} maxLength={SESSION_TEXT_MAX} rows={2} className={field} />
           </label>
+          {!privateScene && <p className="text-xs text-muted">Mitspielende können die Bewertung mit deinem Namen und Text in der Redaktion posten.</p>}
           <div className="flex items-center gap-3">
             <button type="button" onClick={save} disabled={pending || stars === 0} className="rounded-md bg-accent-strong px-4 py-1.5 text-sm font-medium text-on-accent-strong transition hover:opacity-90 disabled:opacity-50">
               {pending ? "Speichere..." : "Bewertung speichern"}
@@ -138,7 +139,7 @@ export function SceneRating({
         </p>
       ) : canPost ? (
         <div className="flex flex-col gap-2 border-t border-line pt-3">
-          <p className="text-xs text-muted">Gepostet werden Szenentitel und Sterne-Durchschnitt, ohne die Bewertungstexte. Der Beitrag erscheint in deinem Namen.</p>
+          <p className="text-xs text-muted">Gepostet werden Szenentitel, Zahlen, Charaktere und alle Bewertungen mit Namen und Texten. Der Beitrag erscheint in deinem Namen, sichtbar für deine Freund:innen.</p>
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"

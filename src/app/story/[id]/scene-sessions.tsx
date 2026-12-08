@@ -356,6 +356,7 @@ export function SessionDialog({
                   className="w-full resize-none rounded-md border border-line bg-surface px-3 py-2 text-base text-fg outline-none focus:border-accent sm:text-sm"
                 />
               </label>
+              {canPost && <p className="text-xs text-muted">Mitspielende können die Bewertung mit deinem Namen und Text in der Redaktion posten.</p>}
               <div className="flex items-center gap-3">
                 <button
                   type="button"
@@ -426,7 +427,7 @@ export function SessionDialog({
             ) : canPost ? (
               <>
                 <p className="text-xs text-muted">
-                  Gepostet werden Szenentitel, Zahlen und der Sterne-Durchschnitt, ohne die Bewertungstexte. Der Beitrag erscheint in deinem Namen.
+                  Gepostet werden Titel, Zahlen, Charaktere und alle Bewertungen mit Namen und Texten. Der Beitrag erscheint in deinem Namen, sichtbar für deine Freund:innen.
                 </p>
                 <div className="flex flex-wrap items-center gap-3">
                   <button
