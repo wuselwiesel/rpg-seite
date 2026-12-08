@@ -37,6 +37,8 @@ export function useDraft<T extends Record<string, string>>(key: string, empty: T
     window.addEventListener("pagehide", flush);
     document.addEventListener("visibilitychange", onHide);
     return () => {
+      // Auch beim Ausbauen des Feldes sofort sichern: Das nachfolgende Feld liest denselben Entwurf gleich wieder
+      flush();
       window.removeEventListener("pagehide", flush);
       document.removeEventListener("visibilitychange", onHide);
     };

@@ -8,7 +8,7 @@ import { GifPicker } from "@/components/gif-picker";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { isSendKey, useEnterSends } from "@/lib/send-pref";
-import { BookOpen, BellOff, Bell, Check, ChevronLeft, CornerUpLeft, Globe2, ImagePlus, Pencil, Pin, PinOff, Search, EyeOff, SendHorizontal, SmilePlus, Trash2, UsersRound, X } from "lucide-react";
+import { BookOpen, BellOff, Bell, Check, ChevronLeft, CornerUpLeft, Globe2, ImagePlus, Pencil, Pin, PinOff, Plus, Search, EyeOff, SendHorizontal, SmilePlus, Trash2, UsersRound, X } from "lucide-react";
 import { CharacterAvatar } from "@/components/character-avatar";
 import { ZoomAvatar } from "@/components/zoom-avatar";
 import { NameBadge } from "@/components/name-badge";
@@ -105,6 +105,16 @@ export function AccountChatRoom({
   const enterSends = useEnterSends();
   const [muted, setMuted] = useState(initialMuted);
   const [gifOpen, setGifOpen] = useState(false);
+  // Am Handy stecken Emoji, Bild, GIF und Spoiler hinter einem „+“, damit das Schreibfeld die Breite behält
+  const [plusOpen, setPlusOpen] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const plusRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!plusOpen) return;
+    const onDown = (e: PointerEvent) => !plusRef.current?.contains(e.target as Node) && setPlusOpen(false);
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [plusOpen]);
   const [archived, setArchived] = useState(initialArchived);
   const router = useRouter();
   const [theme, setTheme] = useState(initialTheme);
@@ -655,6 +665,73 @@ export function AccountChatRoom({
         }}
         className="relative flex items-end gap-2 border-t border-line py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
       >
+        <div ref={plusRef} className="relative shrink-0 sm:hidden">
+          <button
+            type="button"
+            onClick={() => setPlusOpen((v) => !v)}
+            aria-expanded={plusOpen}
+            aria-label="Emoji, Bild, GIF oder Spoiler"
+            className={`flex h-10 w-10 items-center justify-center rounded-full text-fg-soft transition ${plusOpen ? "bg-surface-2 text-fg" : ""}`}
+          >
+            <Plus className={`h-5 w-5 transition ${plusOpen ? "rotate-45" : ""}`} strokeWidth={2} />
+          </button>
+          {plusOpen && (
+            <div role="menu" className="absolute bottom-full left-0 z-20 mb-2 w-52 overflow-hidden rounded-xl border border-line bg-surface py-1 shadow-lg">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setPlusOpen(false);
+                  setEmojiOpen(true);
+                }}
+                className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm text-fg hover:bg-surface-2"
+              >
+                <SmilePlus className="h-4 w-4 text-fg-soft" strokeWidth={1.75} />
+                Emoji
+              </button>
+              <label role="menuitem" className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2.5 text-left text-sm text-fg hover:bg-surface-2">
+                <ImagePlus className="h-4 w-4 text-fg-soft" strokeWidth={1.75} />
+                Bild / Video
+                <input
+                  type="file"
+                  accept="image/*,video/*"
+                  onChange={(e) => {
+                    image.pick(e);
+                    setPlusOpen(false);
+                  }}
+                  className="hidden"
+                />
+              </label>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setPlusOpen(false);
+                  setGifOpen(true);
+                }}
+                className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm text-fg hover:bg-surface-2"
+              >
+                <span className="w-4 text-center text-[10px] font-bold tracking-wide text-fg-soft">GIF</span>
+                GIF
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                disabled={!draft}
+                onClick={() => {
+                  setPlusOpen(false);
+                  wrapSpoiler();
+                }}
+                className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm text-fg hover:bg-surface-2 disabled:opacity-40"
+              >
+                <EyeOff className="h-4 w-4 text-fg-soft" strokeWidth={1.75} />
+                Als Spoiler verbergen
+              </button>
+            </div>
+          )}
+          <CustomEmojiPicker hideButton open={emojiOpen} onOpenChange={setEmojiOpen} onPick={(t) => setDraft((d) => d + t)} />
+        </div>
+        <div className="hidden shrink-0 items-end gap-2 sm:flex">
         <CustomEmojiPicker
           direction="up"
           className="flex h-10 w-10 items-center justify-center rounded-full text-fg-soft transition hover:bg-surface-2 hover:text-fg"
@@ -676,6 +753,7 @@ export function AccountChatRoom({
         >
           GIF
         </button>
+        </div>
         {gifOpen && (
           <div className="absolute bottom-full left-0 z-20 mb-1 max-w-full">
             <GifPicker
@@ -712,7 +790,7 @@ export function AccountChatRoom({
           disabled={!draft}
           aria-label="Als Spoiler verbergen"
           title="Als Spoiler verbergen"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-fg-soft transition hover:bg-surface-2 hover:text-fg disabled:opacity-40"
+          className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-full text-fg-soft transition hover:bg-surface-2 hover:text-fg disabled:opacity-40 sm:flex"
         >
           <EyeOff className="h-5 w-5" strokeWidth={1.75} />
         </button>
@@ -732,7 +810,7 @@ export function AccountChatRoom({
             }
           }}
           placeholder="Nachricht…"
-          className="max-h-32 min-h-10 flex-1 resize-none rounded-2xl border border-line bg-surface px-4 py-2 text-[15px] text-fg outline-none focus:border-accent"
+          className="max-h-32 min-h-10 min-w-0 flex-1 resize-none rounded-2xl border border-line bg-surface px-4 py-2 text-[15px] text-fg outline-none [field-sizing:content] focus:border-accent"
         />
         <button
           type="submit"

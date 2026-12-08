@@ -1104,5 +1104,6 @@ Meldung der Nutzerin („am Handy verschwindet der geschriebene Text, auch als W
 - Ohne Entwurf waren: Redaktions-Chat, kleines Chatfenster, Szenen-Chat, Redaktions-Kommentare, Bündel als Erzähler:in, Rollenname/-bild. Der Erzähler-Modus selbst ging aus, dadurch wirkte der Text verschwunden.
 - Chats nutzen jetzt `lib/use-stored-text.ts` (speichert bei jedem Tastendruck, ohne Verzögerung). Kleines Fenster und große Chatseite teilen sich den Entwurf.
 - Die Szene merkt sich Erzähler-Modus (dauerhaft) und Reiter „Chat“ (bis die Sitzung endet).
-- Entwürfe im Schreibfeld sind weiterhin **je Charakter** getrennt (Absicht).
+- **Ein Schreibfeld je Szene** (Wunsch der Nutzerin, ersetzt „Entwurf je Figur“ vom 11. Oktober): Der Text bleibt beim Wechsel des Charakters und in den Erzähler-Modus stehen. Alte getrennte Entwürfe führt `lib/scene-draft.ts` zusammen.
+- Redaktions-Chat am Handy: Emoji, Bild, GIF und Spoiler hinter „+“, das Feld wächst mit.
 - Nicht auf einem echten Gerät mit installierter Web-App geprüft, nur im Handy-Format im Browser.

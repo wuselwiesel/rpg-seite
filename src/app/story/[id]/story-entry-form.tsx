@@ -7,6 +7,7 @@ import { RichTextEditor } from "@/components/rich-text-editor";
 import { hasContent } from "@/lib/has-content";
 import { BundleBuilder, type BundleSegment } from "./bundle-builder";
 import { suggestBundleCharacter } from "@/lib/bundle-suggest";
+import { mergeSceneDrafts } from "@/lib/scene-draft";
 import { useDraft } from "@/lib/use-draft";
 import { ACTION_FAILED_EVENT } from "@/components/update-notice";
 import type { Character } from "@/lib/types";
@@ -83,10 +84,18 @@ export function StoryEntryForm({
   const sentSegs = useRef<BundleSegment[]>([]);
   const [bundleRestore, setBundleRestore] = useState<BundleSegment[] | null>(null);
   const [carryOver, setCarryOver] = useState("");
-  const { draft, restored, update, clear } = useDraft(`draft:entry:${storyPostId}:${narrator ? "narrator" : writerId}`, { content: "" });
+  // Muss vor den Entwürfen stehen: Effekte laufen in dieser Reihenfolge, so liest useDraft schon den zusammengeführten Stand
+  useEffect(() => {
+    try {
+      mergeSceneDrafts(localStorage, storyPostId);
+    } catch {
+      /* egal */
+    }
+  }, [storyPostId]);
+  // Ein Schreibfeld je Szene: Der Text bleibt stehen, wenn man den Charakter wechselt oder als Erzähler:in schreibt
+  const { draft, restored, update, clear } = useDraft(`draft:entry:${storyPostId}`, { content: "" });
   // Gebündelte Abschnitte werden wie das einfache Schreibfeld als Entwurf im Browser gesichert (je Szene) und nach dem Neuladen wiederhergestellt
-  // Erzähler:in hat ein eigenes Bündel, damit es nicht im Bündel der Charaktere auftaucht (und umgekehrt)
-  const bundleDraft = useDraft(`draft:bundle:${storyPostId}${narrator ? ":narrator" : ""}`, { segments: "" });
+  const bundleDraft = useDraft(`draft:bundle:${storyPostId}`, { segments: "" });
   const bundleRestored = useRef(false);
   useEffect(() => {
     if (!bundleDraft.restored || bundleRestored.current) return;
