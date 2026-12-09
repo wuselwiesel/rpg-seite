@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, Search } from "lucide-react";
 import { CharacterAvatar } from "@/components/character-avatar";
 import { PdfButton } from "@/components/pdf-button";
 import type { FigureRow } from "@/lib/character-list-data";
+import { SearchSelect } from "@/components/search-select";
 
 type Key = "name" | "age" | "species" | "house" | "kind";
 const COLUMNS: { key: Key; label: string }[] = [
@@ -64,18 +65,8 @@ export function FiguresTable({ rows, worldName }: { rows: FigureRow[]; worldName
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" strokeWidth={2} />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Suchen" aria-label="Suchen" className={`${select} w-full pl-9`} />
         </label>
-        <select value={species} onChange={(e) => setSpecies(e.target.value)} aria-label="Wesen" className={select}>
-          <option value="">Alle Wesen</option>
-          {speciesOptions.map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
-        <select value={house} onChange={(e) => setHouse(e.target.value)} aria-label="Haus" className={select}>
-          <option value="">Alle Häuser</option>
-          {houseOptions.map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
+        <SearchSelect value={species} onChange={setSpecies} ariaLabel="Wesen" emptyOption="Alle Wesen" placeholder="Wesen suchen …" className={select} options={speciesOptions.map((s) => ({ value: s, label: s }))} />
+        <SearchSelect value={house} onChange={setHouse} ariaLabel="Haus" emptyOption="Alle Häuser" placeholder="Haus suchen …" className={select} options={houseOptions.map((s) => ({ value: s, label: s }))} />
         <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Art" className={select}>
           <option value="">Alle Arten</option>
           <option>Spielfigur</option>

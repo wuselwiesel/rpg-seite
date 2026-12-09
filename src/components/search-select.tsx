@@ -114,7 +114,7 @@ export function SearchSelect({
   }
 
   return (
-    <div ref={rootRef} className="relative min-w-0">
+    <div ref={rootRef} className="relative min-w-0" onClick={(e) => e.preventDefault()}>
       {name && <input type="hidden" name={name} value={current} />}
       <button
         type="button"

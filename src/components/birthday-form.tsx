@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { setBirthday } from "@/app/characters/birthday-actions";
 import type { Birthday } from "@/lib/story-calendar";
 import type { WikiCalendar } from "@/lib/wiki-calendar";
+import { SearchSelect } from "@/components/search-select";
 
 const FIELD = "min-h-11 min-w-0 rounded-lg border border-line bg-app px-3 py-2 text-base text-fg outline-none focus:border-accent";
 
@@ -55,13 +56,7 @@ export function BirthdayForm({ calendar, characters }: { calendar: WikiCalendar;
       {characters.length > 1 && (
         <label className="flex flex-[1_1_100%] flex-col gap-1 text-sm text-muted">
           Charakter
-          <select value={id} onChange={(e) => pick(e.target.value)} className={FIELD}>
-            {characters.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+          <SearchSelect value={id} onChange={pick} ariaLabel="Charakter" placeholder="Charakter suchen …" className={FIELD} options={characters.map((c) => ({ value: c.id, label: c.name }))} />
         </label>
       )}
       <label className="flex w-20 flex-col gap-1 text-sm text-muted">

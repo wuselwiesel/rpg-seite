@@ -112,13 +112,9 @@ export function AccountAwardControls({ defId, friends }: { defId: string; friend
   if (friends.length === 0) return null;
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2">
-      <select value={recipientId} onChange={(e) => setRecipientId(e.target.value)} className={`min-w-0 flex-1 ${field}`} aria-label="Person, die das Badge bekommt">
-        {friends.map((f) => (
-          <option key={f.id} value={f.id}>
-            {f.name}
-          </option>
-        ))}
-      </select>
+      <div className="min-w-0 flex-1">
+        <SearchSelect value={recipientId} onChange={setRecipientId} ariaLabel="Person, die das Badge bekommt" placeholder="Person suchen …" className={field} options={friends.map((f) => ({ value: f.id, label: f.name }))} />
+      </div>
       <button
         type="button"
         disabled={pending || !recipientId}

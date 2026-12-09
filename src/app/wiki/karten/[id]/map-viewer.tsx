@@ -16,6 +16,7 @@ import {
 } from "@/lib/wiki-map";
 import { addMapPin, deletePin, movePin, updatePin } from "../actions";
 import { useWorldRights } from "@/components/rights-context";
+import { SearchSelect } from "@/components/search-select";
 
 type Option = { id: string; title: string };
 type Draft = { id?: string; x: number; y: number; label: string; icon: string; pageId: string; targetMapId: string };
@@ -357,25 +358,11 @@ export function MapViewer({
           <div className="grid grid-cols-1 gap-3 @xl:grid-cols-2">
             <label className="flex flex-col gap-1 text-xs text-muted">
               Führt zur Wiki-Seite
-              <select value={draft.pageId} onChange={(e) => setDraft({ ...draft, pageId: e.target.value })} className={field}>
-                <option value="">Keine</option>
-                {pages.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title}
-                  </option>
-                ))}
-              </select>
+              <SearchSelect value={draft.pageId} onChange={(v) => setDraft({ ...draft, pageId: v })} ariaLabel="Führt zur Wiki-Seite" emptyOption="Keine" placeholder="Seite suchen …" className={field} options={pages.map((p) => ({ value: p.id, label: p.title }))} />
             </label>
             <label className="flex flex-col gap-1 text-xs text-muted">
               Führt zur Karte
-              <select value={draft.targetMapId} onChange={(e) => setDraft({ ...draft, targetMapId: e.target.value })} className={field}>
-                <option value="">Keine</option>
-                {otherMaps.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.title}
-                  </option>
-                ))}
-              </select>
+              <SearchSelect value={draft.targetMapId} onChange={(v) => setDraft({ ...draft, targetMapId: v })} ariaLabel="Führt zur Karte" emptyOption="Keine" placeholder="Karte suchen …" className={field} options={otherMaps.map((m) => ({ value: m.id, label: m.title }))} />
             </label>
           </div>
           <div className="flex flex-wrap items-center gap-3">

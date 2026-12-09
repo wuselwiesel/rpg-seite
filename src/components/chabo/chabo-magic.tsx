@@ -30,6 +30,7 @@ import {
   type SpellTemplate,
 } from "@/lib/magic";
 import { magicBudget, magicMax, magicRows, type SheetData, type SheetErrors } from "@/lib/sheet-rules";
+import { SearchSelect } from "@/components/search-select";
 
 const card = "flex flex-col gap-6 rounded-2xl border border-line bg-surface p-5 @xl:p-8 @4xl:gap-5 @4xl:p-6";
 const numInput =
@@ -67,7 +68,6 @@ export function ChaboMagic({
   templates?: SpellTemplate[];
   onChange: (magic: MagicData) => void;
 }) {
-  const [pick, setPick] = useState("");
   // Zauber, dessen Beschreibung gerade offen ist; die Wiki-Seiten der Zauber dieser Welt
   const [openInfo, setOpenInfo] = useState<string | null>(null);
   const [pages, setPages] = useState<Record<string, SpellPageRef>>({});
@@ -316,29 +316,20 @@ export function ChaboMagic({
           <div className="flex flex-wrap items-center gap-3">
             <label className="flex min-w-0 flex-1 items-center gap-2 text-sm text-fg-soft">
               <span className="sr-only">Vorlage übernehmen</span>
-              <select
-                value={pick}
-                onChange={(e) => {
-                  const t = templates[Number(e.target.value)];
-                  setPick("");
+              <SearchSelect
+                ariaLabel="Vorlage übernehmen"
+                value=""
+                emptyOption="Vorlage übernehmen …"
+                placeholder="Zauber suchen …"
+                className={`${selectInput} w-full min-w-0`}
+                options={MAGIC_BRANCHES.flatMap((b) =>
+                  templates.flatMap((t, i) => (t.branch === b.id ? [{ value: String(i), label: t.name, hint: `Stufe ${t.level}`, group: b.name }] : [])),
+                )}
+                onChange={(v) => {
+                  const t = v === "" ? undefined : templates[Number(v)];
                   if (t) addSpell(t);
                 }}
-                className={`${selectInput} w-full min-w-0`}
-              >
-                <option value="">Vorlage übernehmen …</option>
-                {MAGIC_BRANCHES.map((b) => {
-                  const list = templates.map((t, i) => ({ t, i })).filter((x) => x.t.branch === b.id);
-                  return list.length ? (
-                    <optgroup key={b.id} label={b.name}>
-                      {list.map(({ t, i }) => (
-                        <option key={i} value={i}>
-                          {t.name} · Stufe {t.level}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ) : null;
-                })}
-              </select>
+              />
             </label>
             <button type="button" onClick={() => addSpell({ name: "Neuer Zauber", branch: "zauberei", level: 1 })} className="flex w-fit items-center gap-1.5 text-sm text-accent hover:underline">
               <Plus className="h-4 w-4" strokeWidth={2} />

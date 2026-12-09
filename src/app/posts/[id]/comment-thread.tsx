@@ -14,6 +14,7 @@ import { plainMentions } from "@/lib/mentions";
 import { holdUnsent, releaseUnsent } from "@/lib/unsent";
 import { timeAgoShort } from "@/lib/format";
 import type { Character, Comment } from "@/lib/types";
+import { SearchSelect } from "@/components/search-select";
 
 type EditPatch = { content: string; fake_name?: string; fake_avatar_url?: string | null };
 
@@ -53,25 +54,21 @@ function FakeCommentFields({ recentProfiles }: { recentProfiles: { name: string;
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-dashed border-line p-3">
       {recentProfiles.length > 0 && (
-        <select
-          defaultValue=""
-          onChange={(e) => {
-            const p = recentProfiles[Number(e.target.value)];
-            e.currentTarget.value = "";
+        <SearchSelect
+          value=""
+          ariaLabel="Vorheriges NPC-Profil"
+          emptyOption="Vorheriges NPC-Profil wählen..."
+          placeholder="Profil suchen …"
+          className="rounded-md border border-line bg-surface px-2 py-1.5 text-xs text-fg-soft outline-none focus:border-accent"
+          options={recentProfiles.map((p, i) => ({ value: String(i), label: p.name }))}
+          onChange={(v) => {
+            const p = v === "" ? undefined : recentProfiles[Number(v)];
             if (!p) return;
             setName(p.name);
             setInitialAvatar(p.avatarUrl ?? "");
             setAvatarKey((k) => k + 1);
           }}
-          className="rounded-md border border-line bg-surface px-2 py-1.5 text-xs text-fg-soft outline-none focus:border-accent"
-        >
-          <option value="">Vorheriges NPC-Profil wählen...</option>
-          {recentProfiles.map((p, i) => (
-            <option key={i} value={i}>
-              {p.name}
-            </option>
-          ))}
-        </select>
+        />
       )}
       <div className="flex items-center gap-3">
         <AvatarUpload key={avatarKey} name="fake_avatar_url" initialUrl={initialAvatar} displayName={name || "NPC"} bucket="avatars" />

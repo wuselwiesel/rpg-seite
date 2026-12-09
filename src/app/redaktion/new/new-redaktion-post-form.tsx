@@ -10,6 +10,7 @@ import { ASPECTS, ImageCropper, canCrop } from "@/components/image-cropper";
 import { useDraft } from "@/lib/use-draft";
 import { uploadPostMedia } from "@/lib/upload-media";
 import type { Character } from "@/lib/types";
+import { SearchSelect } from "@/components/search-select";
 
 const MIN_OPTIONS = 2;
 const MAX_OPTIONS = 20;
@@ -279,18 +280,14 @@ export function NewRedaktionPostForm({
         {storyPosts.length > 0 && (
           <label className="flex flex-col gap-1 text-sm text-fg-soft">
             Aus der Story verlinken (optional)
-            <select
+            <SearchSelect
               name="story_post_id"
-              defaultValue=""
+              ariaLabel="Aus der Story verlinken"
+              emptyOption="Keine Verknüpfung"
+              placeholder="Beitrag suchen …"
               className="rounded-md border border-line bg-surface px-3 py-2 text-base text-fg outline-none focus:border-accent"
-            >
-              <option value="">Keine Verknüpfung</option>
-              {storyPosts.map((sp) => (
-                <option key={sp.id} value={sp.id}>
-                  {sp.title}
-                </option>
-              ))}
-            </select>
+              options={storyPosts.map((sp) => ({ value: sp.id, label: sp.title }))}
+            />
           </label>
         )}
 

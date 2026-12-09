@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { Pencil, Plus } from "lucide-react";
 import { setPreviousScene } from "../actions";
+import { SearchSelect } from "@/components/search-select";
 
 type SceneRef = { id: string; title: string };
 
@@ -40,19 +41,15 @@ export function SceneChain({
   if (editing) {
     return (
       <div className="mb-3 flex w-full flex-col gap-2 rounded-lg bg-surface-2 p-2.5">
-        <select
+        <SearchSelect
           value={choice}
-          onChange={(e) => setChoice(e.target.value)}
-          aria-label="Vorherige Szene"
+          onChange={setChoice}
+          ariaLabel="Vorherige Szene"
+          emptyOption="Keine vorherige Szene"
+          placeholder="Szene suchen …"
           className="rounded-md border border-line bg-surface px-2.5 py-1.5 text-base text-fg outline-none focus:border-accent sm:text-sm"
-        >
-          <option value="">Keine vorherige Szene</option>
-          {options.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.title}
-            </option>
-          ))}
-        </select>
+          options={options.map((o) => ({ value: o.id, label: o.title }))}
+        />
         {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
         <div className="flex gap-2">
           <button type="button" onClick={save} disabled={pending} className="rounded-md bg-accent-strong px-3 py-1.5 text-xs font-medium text-on-accent-strong transition hover:opacity-90 disabled:opacity-50">

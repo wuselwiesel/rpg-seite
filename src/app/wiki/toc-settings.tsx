@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { DEFAULT_TOC, TOC_TITLE, headingsOfHtml, isDefaultToc, keyedHeadings, tocDefaultsOnly, tocKey, type WikiToc } from "@/lib/wiki-toc";
+import { SearchSelect } from "@/components/search-select";
 
 const pill = (on: boolean) => `rounded-full border px-3 py-1.5 text-sm transition ${on ? "border-accent bg-accent/10 text-fg" : "border-line text-fg-soft hover:border-accent hover:text-accent"}`;
 const field = "rounded-lg border border-line bg-app px-3 py-2 text-fg outline-none focus:border-accent";
@@ -270,14 +271,9 @@ export function TocSettings({ initial, bodyHtml, inherited, pages }: { initial: 
               {pages.length > 0 && toc.extra.length < 20 && (
                 <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-line pt-3">
                   <span className="w-full text-fg">Eigenen Eintrag mit Link auf eine andere Seite hinzufügen</span>
-                  <select value={extraPage} onChange={(e) => setExtraPage(e.target.value)} aria-label="Seite für den Eintrag" className="min-w-0 flex-[2_1_12rem] rounded-md border border-line bg-app px-2 py-1.5 text-sm text-fg outline-none focus:border-accent">
-                    <option value="">Seite wählen …</option>
-                    {pages.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.title}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="min-w-0 flex-[2_1_12rem]">
+                    <SearchSelect value={extraPage} onChange={setExtraPage} ariaLabel="Seite für den Eintrag" emptyOption="Seite wählen …" placeholder="Seite suchen …" className="rounded-md border border-line bg-app px-2 py-1.5 text-sm text-fg outline-none focus:border-accent" options={pages.map((p) => ({ value: p.id, label: p.title }))} />
+                  </div>
                   <input
                     value={extraLabel}
                     maxLength={60}

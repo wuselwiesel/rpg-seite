@@ -6,6 +6,7 @@ import { ChevronDown, Ellipsis, GitBranch, Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { BRANCH_COLORS, BRANCH_NAME_MAX, MAIN_BRANCH_DEFAULT, type SceneBranch } from "@/lib/scene-branch";
 import { createSceneBranch, deleteSceneBranch, renameMainBranch, renameSceneBranch } from "../branch-actions";
+import { SearchSelect } from "@/components/search-select";
 
 // Filter: null = alle, MAIN = nur Hauptstrang, sonst die Kennung eines Strangs
 export const MAIN = "main";
@@ -240,14 +241,7 @@ export function BranchSelect({ current }: { current: string | null | undefined }
   return (
     <label className="flex items-center gap-2 text-xs text-muted">
       Strang
-      <select name="branch_id" defaultValue={current ?? ""} className="rounded-lg border border-line bg-surface px-2 py-1 text-xs text-fg">
-        <option value="">{mainLabel}</option>
-        {branches.map((b) => (
-          <option key={b.id} value={b.id}>
-            {b.name}
-          </option>
-        ))}
-      </select>
+      <SearchSelect name="branch_id" defaultValue={current ?? ""} ariaLabel="Strang" emptyOption={mainLabel} placeholder="Strang suchen …" className="rounded-lg border border-line bg-surface px-2 py-1 text-xs text-fg" options={branches.map((b) => ({ value: b.id, label: b.name }))} />
     </label>
   );
 }

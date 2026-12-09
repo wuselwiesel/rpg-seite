@@ -207,12 +207,7 @@ export function CastView({ worldId, data, folders }: { worldId: string; data: Ca
             {sources.length > 0 && (
               <label className="flex flex-col gap-1 text-xs text-muted">
                 Serie
-                <select value={source} onChange={(e) => reset(() => setSource(e.target.value))} className={field}>
-                  <option value="">Alle</option>
-                  {sources.map((s) => (
-                    <option key={s}>{s}</option>
-                  ))}
-                </select>
+                <SearchSelect value={source} onChange={(v) => reset(() => setSource(v))} ariaLabel="Serie" emptyOption="Alle" placeholder="Serie suchen …" className={field} options={sources.map((s) => ({ value: s, label: s }))} />
               </label>
             )}
             {speciesList.length > 0 && (
@@ -488,14 +483,7 @@ function RoleRow({
                     run(() => setRoleHolder(r.id, holder || null, label, until || null), done);
                   }}
                 >
-                  <select value={holder} onChange={(e) => setHolder(e.target.value)} className={field} aria-label="Mitglied">
-                    <option value="">Anderer Name …</option>
-                    {data.members.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name}
-                      </option>
-                    ))}
-                  </select>
+                  <SearchSelect value={holder} onChange={setHolder} ariaLabel="Mitglied" emptyOption="Anderer Name …" placeholder="Mitglied suchen …" className={field} options={data.members.map((m) => ({ value: m.id, label: m.name }))} />
                   {!holder && <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={80} placeholder="Name" className={field} />}
                   <label className="flex flex-col gap-1 text-xs text-muted">
                     Bis (leer = ohne Frist)
@@ -661,13 +649,7 @@ function ManagePanel({
           <p className="text-sm text-muted">Es gibt noch keine Wiki-Ordner.</p>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
-            <select value={folder} onChange={(e) => { setFolder(e.target.value); setPreview(null); setResult(null); }} aria-label="Wiki-Ordner" className={field}>
-              {folders.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name}
-                </option>
-              ))}
-            </select>
+            <SearchSelect value={folder} onChange={(v) => { setFolder(v); setPreview(null); setResult(null); }} ariaLabel="Wiki-Ordner" placeholder="Ordner suchen …" className={field} options={folders.map((f) => ({ value: f.id, label: f.name }))} />
             <button type="button" disabled={busy || !folder} onClick={loadPreview} className={quiet}>
               {busy && !preview ? "Lese …" : "Vorschau"}
             </button>

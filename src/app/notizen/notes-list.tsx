@@ -221,24 +221,17 @@ export function NotesList() {
                 </>
               ) : (
                 <>
-                  <select
+                  <SearchSelect
                     value=""
-                    onChange={(e) => {
-                      const v = e.target.value;
+                    ariaLabel="Verschieben nach"
+                    emptyOption="Verschieben nach …"
+                    placeholder="Ordner suchen …"
+                    className="rounded-full border border-line bg-surface px-2.5 py-1 text-xs text-fg-soft outline-none"
+                    options={[{ value: "none", label: "Ohne Ordner" }, ...flattenFolders(folders).map((f) => ({ value: f.id, label: `${"– ".repeat(f.depth - 1)}${f.name}` }))]}
+                    onChange={(v) => {
                       if (v) void bulk({ kind: "move", folderId: v === "none" ? null : v });
                     }}
-                    aria-label="Verschieben nach"
-                    className="rounded-full border border-line bg-surface px-2.5 py-1 text-xs text-fg-soft outline-none"
-                  >
-                    <option value="">Verschieben nach …</option>
-                    <option value="none">Ohne Ordner</option>
-                    {flattenFolders(folders).map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {"– ".repeat(f.depth - 1)}
-                        {f.name}
-                      </option>
-                    ))}
-                  </select>
+                  />
                   <form
                     className="flex items-center gap-1"
                     onSubmit={(e) => {

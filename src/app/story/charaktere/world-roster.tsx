@@ -6,6 +6,7 @@ import { ChevronDown, Search, SlidersHorizontal } from "lucide-react";
 import { CharacterAvatar } from "@/components/character-avatar";
 import { AvailabilityBadge } from "@/components/character-availability";
 import { NpcRoleActions } from "@/app/characters/npc-role-actions";
+import { SearchSelect } from "@/components/search-select";
 
 export type RosterStatus = "free" | "npc" | "taken" | "mine" | "review";
 
@@ -186,14 +187,7 @@ export function WorldRoster({
         <div className="grid grid-cols-2 gap-2 rounded-2xl border border-line bg-surface p-3 sm:grid-cols-3">
           <label className="flex flex-col gap-1 text-xs text-muted">
             Spieler:in
-            <select value={player} onChange={(e) => reset(() => setPlayer(e.target.value))} className="rounded-lg border border-line bg-surface px-3 py-2 text-sm text-fg outline-none focus:border-accent">
-              <option value="">Alle</option>
-              {playerOptions.map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
+            <SearchSelect value={player} onChange={(v) => reset(() => setPlayer(v))} ariaLabel="Spieler:in" emptyOption="Alle" placeholder="Spieler:in suchen …" className="rounded-lg border border-line bg-surface px-3 py-2 text-sm text-fg outline-none focus:border-accent" options={playerOptions.map((n) => ({ value: n, label: n }))} />
           </label>
           {speciesOptions.length > 0 && (
             <label className="flex flex-col gap-1 text-xs text-muted">

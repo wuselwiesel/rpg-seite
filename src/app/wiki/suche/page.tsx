@@ -11,6 +11,7 @@ import { tagCounts } from "@/lib/wiki-tags";
 import { stripHtml } from "@/lib/strip-html";
 import { WikiTile } from "@/components/wiki-tile";
 import { WikiTypeBadge } from "@/components/wiki-type-icon";
+import { SearchSelect } from "@/components/search-select";
 
 export const metadata = { title: "Wiki-Suche" };
 
@@ -89,25 +90,11 @@ export default async function WikiSearchPage({ searchParams }: PageProps<"/wiki/
             </label>
             <label className="flex flex-col gap-1 text-xs text-muted">
               Tag
-              <select name="tag" defaultValue={tag} className={field}>
-                <option value="">Alle</option>
-                {tags.map((t) => (
-                  <option key={t.tag} value={t.tag}>
-                    #{t.tag} ({t.count})
-                  </option>
-                ))}
-              </select>
+              <SearchSelect name="tag" defaultValue={tag} ariaLabel="Tag" emptyOption="Alle" placeholder="Tag suchen …" className={field} options={tags.map((t) => ({ value: t.tag, label: `#${t.tag}`, hint: String(t.count) }))} />
             </label>
             <label className="flex flex-col gap-1 text-xs text-muted">
               Ordner
-              <select name="ordner" defaultValue={folderId} className={field}>
-                <option value="">Alle</option>
-                {folderOptions(tree.folders).map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.label}
-                  </option>
-                ))}
-              </select>
+              <SearchSelect name="ordner" defaultValue={folderId} ariaLabel="Ordner" emptyOption="Alle" placeholder="Ordner suchen …" className={field} options={folderOptions(tree.folders).map((f) => ({ value: f.id, label: f.label }))} />
             </label>
           </div>
           <div className="flex items-center gap-3">

@@ -25,6 +25,7 @@ import { DEFAULT_CALENDAR, datesFromRow, type WikiCalendar } from "@/lib/wiki-ca
 import type { ProfileField } from "@/lib/profile-fields";
 import type { FolderOption, PageOption } from "@/lib/wiki-tree";
 import type { WikiPage } from "@/lib/types";
+import { SearchSelect } from "@/components/search-select";
 
 const input = "rounded-lg border border-line bg-app px-3 py-2 text-fg outline-none focus:border-accent";
 const card = "flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 @xl:p-6";
@@ -196,32 +197,22 @@ export function WikiForm({
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="flex flex-col gap-1 text-sm text-fg-soft">
             Ordner
-            <select
+            <SearchSelect
               name="folder_id"
               value={parent ? "" : folder}
               disabled={Boolean(parent)}
-              onChange={(e) => setFolder(e.target.value)}
+              onChange={setFolder}
+              ariaLabel="Ordner"
+              emptyOption="Kein Ordner"
+              placeholder="Ordner suchen …"
               className={`${input} disabled:opacity-60`}
-            >
-              <option value="">Kein Ordner</option>
-              {folders.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.label}
-                </option>
-              ))}
-            </select>
+              options={folders.map((f) => ({ value: f.id, label: f.label }))}
+            />
             {parent && <span className="text-xs text-muted">Unterseiten liegen im Ordner ihrer Oberseite.</span>}
           </label>
           <label className="flex flex-col gap-1 text-sm text-fg-soft">
             Oberseite
-            <select name="parent_page_id" value={parent} onChange={(e) => setParent(e.target.value)} className={input}>
-              <option value="">Keine, eigene Seite</option>
-              {parentChoices.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
+            <SearchSelect name="parent_page_id" value={parent} onChange={setParent} ariaLabel="Oberseite" emptyOption="Keine, eigene Seite" placeholder="Seite suchen …" className={input} options={parentChoices.map((p) => ({ value: p.id, label: p.label }))} />
             {parentTitle && <span className="text-xs text-muted">Wird Unterseite von „{parentTitle.split(" › ").pop()}“.</span>}
           </label>
         </div>

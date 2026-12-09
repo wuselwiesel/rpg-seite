@@ -12,6 +12,7 @@ import { flattenFolders } from "@/lib/folder-tree";
 import { SceneTracks, type SceneTrack } from "./scene-tracks";
 import { chatImageError } from "@/lib/chat-image";
 import { uploadSceneImage } from "@/lib/scene-image";
+import { SearchSelect } from "@/components/search-select";
 
 // Ort und Zeitpunkt (in der Spielwelt) einer Szene; die Autor:in kann beides nachträglich ändern.
 export function SceneMeta({
@@ -122,15 +123,7 @@ export function SceneMeta({
         {folders.length > 0 && (
           <label className="flex w-fit items-center gap-2 text-sm text-fg-soft">
             <FolderTree className="h-4 w-4 text-muted" strokeWidth={2} />
-            <select value={folder} onChange={(e) => setFolder(e.target.value)} aria-label="Ordner" className="rounded-md border border-line bg-app px-2.5 py-1.5 text-sm text-fg outline-none focus:border-accent">
-              <option value="">Ohne Ordner</option>
-              {flattenFolders(folders).map((f) => (
-                <option key={f.id} value={f.id}>
-                  {"– ".repeat(f.depth - 1)}
-                  {f.name}
-                </option>
-              ))}
-            </select>
+            <SearchSelect value={folder} onChange={setFolder} ariaLabel="Ordner" emptyOption="Ohne Ordner" placeholder="Ordner suchen …" className="rounded-md border border-line bg-app px-2.5 py-1.5 text-sm text-fg outline-none focus:border-accent" options={flattenFolders(folders).map((f) => ({ value: f.id, label: `${"– ".repeat(f.depth - 1)}${f.name}` }))} />
           </label>
         )}
         <div className="flex flex-col gap-3">

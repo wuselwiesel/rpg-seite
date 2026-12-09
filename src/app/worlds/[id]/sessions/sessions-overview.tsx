@@ -5,6 +5,7 @@ import Link from "next/link";
 import { formatDateTime } from "@/lib/format";
 import { averageStars, durationLabel, type SceneSession } from "@/lib/scene-session";
 import { SessionDialog, Stars } from "@/app/story/[id]/scene-sessions";
+import { SearchSelect } from "@/components/search-select";
 
 // participant: gehört zu den Mitspielenden der Szene (darf bewerten und posten); isPrivate: geheime Szene (kein Posten)
 export type OverviewSession = { session: SceneSession; sceneId: string; sceneTitle: string; participant: boolean; isPrivate: boolean };
@@ -59,14 +60,7 @@ export function SessionsOverview({ sessions, selfId }: { sessions: OverviewSessi
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-2 text-sm text-fg-soft">
           Szene
-          <select value={sceneId} onChange={(e) => setSceneId(e.target.value)} className={`${select} max-w-[14rem]`}>
-            <option value="">Alle</option>
-            {scenes.map(([id, title]) => (
-              <option key={id} value={id}>
-                {title}
-              </option>
-            ))}
-          </select>
+          <SearchSelect value={sceneId} onChange={setSceneId} ariaLabel="Szene" emptyOption="Alle" placeholder="Szene suchen …" className={`${select} max-w-[14rem]`} options={scenes.map(([id, title]) => ({ value: id, label: title }))} />
         </label>
         <label className="flex items-center gap-2 text-sm text-fg-soft">
           Sortiert nach

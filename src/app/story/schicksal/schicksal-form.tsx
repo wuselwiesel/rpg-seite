@@ -89,18 +89,7 @@ function ProfilSelect({
   return (
     <label className="flex flex-col gap-1 text-xs text-fg-soft">
       Profil
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="rounded-md border border-line bg-app px-2.5 py-1.5 text-sm text-fg outline-none focus:border-accent"
-      >
-        <option value="alle">Alle</option>
-        {owners.map((o) => (
-          <option key={o.ownerId} value={o.ownerId}>
-            {o.label}
-          </option>
-        ))}
-      </select>
+      <SearchSelect value={value} onChange={onChange} ariaLabel="Profil" placeholder="Profil suchen …" className="rounded-md border border-line bg-app px-2.5 py-1.5 text-sm text-fg outline-none focus:border-accent" options={[{ value: "alle", label: "Alle" }, ...owners.map((o) => ({ value: o.ownerId, label: o.label }))]} />
     </label>
   );
 }

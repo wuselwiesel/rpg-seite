@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Search, X } from "lucide-react";
 import { CharacterAvatar } from "@/components/character-avatar";
+import { SearchSelect } from "@/components/search-select";
 import type { NatureState } from "@/lib/nature-stages";
 import { activeConditions, applyConditionChanges, isCondition, CONDITION_GROUPS, CONDITION_LEVELS, CONDITIONS_EVENT, DICE_CONDITIONS, effectLines, type ActiveCondition, type StoredCondition } from "@/lib/dice-conditions";
 import { createClient } from "@/lib/supabase/client";
@@ -166,25 +167,18 @@ export function ConditionStrip({
           }}
         >
           {own.length > 1 && (
-            <div role="radiogroup" aria-label="Für wen" className="flex flex-wrap gap-1.5">
-              {own.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={chosen.id === c.id}
-                  onClick={() => {
-                    setCharacterId(c.id);
-                    const row = c.conditions.find((x) => x.condition_id === conditionId);
-                    if (row) setLevel(row.level);
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-full border py-1 pl-1.5 pr-3 text-sm transition ${chosen.id === c.id ? "border-accent bg-accent/10 text-fg" : "border-line text-fg-soft hover:border-accent/50"}`}
-                >
-                  <CharacterAvatar name={c.name} avatarUrl={c.avatarUrl} size={20} />
-                  {c.name}
-                </button>
-              ))}
-            </div>
+            <SearchSelect
+              ariaLabel="Für wen"
+              value={chosen.id}
+              placeholder="Charakter suchen …"
+              className="rounded-lg border border-line bg-app px-2.5 py-2 text-sm text-fg outline-none transition hover:border-accent focus-visible:border-accent"
+              options={own.map((c) => ({ value: c.id, label: c.name, avatar: true, avatarUrl: c.avatarUrl }))}
+              onChange={(id) => {
+                setCharacterId(id);
+                const row = own.find((c) => c.id === id)?.conditions.find((x) => x.condition_id === conditionId);
+                if (row) setLevel(row.level);
+              }}
+            />
           )}
 
           {condition ? (
