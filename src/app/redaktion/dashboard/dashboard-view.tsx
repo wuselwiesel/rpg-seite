@@ -1,21 +1,24 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
+import { ChevronDown } from "lucide-react";
 import {
+  alleKonten,
   anwesenheit,
   bestandsliste,
   datumDe,
   kennzahlen,
   mitglieder,
+  standardAuswahl,
   trichter,
   verlauf,
   wachstumskurve,
   weltliste,
   type Abschnitt,
+  type Auswahl,
   type Anwesenheit,
   type DashboardDaten,
   type Punkt,
-  type Wer,
   type Zeitraum,
 } from "@/lib/admin-dashboard";
 
@@ -296,9 +299,104 @@ function Tabelle({ kopf, zeilen }: { kopf: string[]; zeilen: (string | number)[]
   );
 }
 
+const SPEICHER = "wortwinkel:dashboard-ausgeblendet";
+const SPEICHER_EVENT = "wortwinkel:dashboard-ausgeblendet-geaendert";
+
+function leseSpeicher(): string {
+  try {
+    return localStorage.getItem(SPEICHER) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function abonniere(cb: () => void) {
+  window.addEventListener(SPEICHER_EVENT, cb);
+  window.addEventListener("storage", cb);
+  return () => {
+    window.removeEventListener(SPEICHER_EVENT, cb);
+    window.removeEventListener("storage", cb);
+  };
+}
+
+// Welche Konten mitzählen: Voreinstellung alle außer Admin-Konten; die Wahl bleibt im Browser gespeichert (ausgeblendet werden Konten, neue zählen also mit).
+function KontenFilter({ daten, auswahl, onChange }: { daten: DashboardDaten; auswahl: Auswahl; onChange: (a: Set<string>) => void }) {
+  const [offen, setOffen] = useState(false);
+  const konten = useMemo(() => [...daten.konten].sort((a, b) => Number(b.ich) - Number(a.ich) || a.konto.localeCompare(b.konto, "de")), [daten.konten]);
+  const setze = (a: Set<string>) => onChange(a);
+  const umschalten = (id: string) => {
+    const neu = new Set(auswahl);
+    if (neu.has(id)) neu.delete(id);
+    else neu.add(id);
+    setze(neu);
+  };
+  const quick = "rounded-lg border border-line px-2.5 py-1 text-xs text-fg-soft transition hover:bg-surface-2 hover:text-fg";
+  return (
+    <div className="w-full">
+      <button
+        type="button"
+        aria-expanded={offen}
+        aria-controls="dashboard-konten"
+        onClick={() => setOffen((o) => !o)}
+        className="inline-flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-sm text-fg transition hover:bg-surface-2"
+      >
+        Konten: {auswahl.size} von {daten.konten.length}
+        <ChevronDown className={`h-4 w-4 text-muted transition-transform ${offen ? "rotate-180" : ""}`} strokeWidth={2} />
+      </button>
+      {offen && (
+        <div id="dashboard-konten" className={`${card} mt-2`}>
+          <div className="mb-3 flex flex-wrap gap-2">
+            <button type="button" className={quick} onClick={() => setze(alleKonten(daten))}>
+              Alle
+            </button>
+            <button type="button" className={quick} onClick={() => setze(standardAuswahl(daten))}>
+              Ohne Admin-Konten
+            </button>
+            <button type="button" className={quick} onClick={() => setze(new Set())}>
+              Keine
+            </button>
+          </div>
+          <ul className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+            {konten.map((k) => (
+              <li key={k.id}>
+                <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-fg">
+                  <input type="checkbox" checked={auswahl.has(k.id)} onChange={() => umschalten(k.id)} className="h-4 w-4 shrink-0" style={{ accentColor: "var(--accent-strong)" }} />
+                  <span className="min-w-0 truncate" title={k.konto}>
+                    {k.konto}
+                  </span>
+                  {k.ich && <span className="shrink-0 text-xs text-muted">Admin</span>}
+                </label>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function DashboardView({ daten }: { daten: DashboardDaten }) {
-  const [wer, setWer] = useState<Wer>("andere");
   const [zeit, setZeit] = useState<Zeitraum>("30");
+
+  // Gespeicherte Wahl (ausgeblendete Konten, pro Gerät); ohne Speicherstand gilt die Voreinstellung
+  const gespeichert = useSyncExternalStore(abonniere, leseSpeicher, () => "");
+  const aus = useMemo<Set<string> | null>(() => {
+    try {
+      return gespeichert ? new Set(JSON.parse(gespeichert) as string[]) : null;
+    } catch {
+      return null;
+    }
+  }, [gespeichert]);
+  const wer = useMemo<Auswahl>(() => (aus ? new Set(daten.konten.filter((k) => !aus.has(k.id)).map((k) => k.id)) : standardAuswahl(daten)), [aus, daten]);
+  const waehle = (a: Set<string>) => {
+    const ausgeblendet = daten.konten.filter((k) => !a.has(k.id)).map((k) => k.id);
+    try {
+      localStorage.setItem(SPEICHER, JSON.stringify(ausgeblendet));
+    } catch {
+      // Speicher voll oder gesperrt: die Wahl wird dann nicht gemerkt
+    }
+    window.dispatchEvent(new Event(SPEICHER_EVENT));
+  };
 
   const k = useMemo(() => kennzahlen(daten, wer), [daten, wer]);
   const abschnitte = useMemo(() => verlauf(daten, wer, zeit), [daten, wer, zeit]);
@@ -315,16 +413,7 @@ export function DashboardView({ daten }: { daten: DashboardDaten }) {
         <p className="max-w-[60ch] text-lg leading-relaxed text-fg">
           In den letzten 7 Tagen waren <b>{k.da7}</b> Personen da, <b>{k.schrieb7}</b> davon haben etwas geschrieben.
         </p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Segment
-            label="Wer zählt mit"
-            value={wer}
-            onChange={setWer}
-            options={[
-              { value: "andere", label: "Ohne mich" },
-              { value: "alle", label: "Mit mir" },
-            ]}
-          />
+        <div className="mt-3 flex flex-wrap items-start gap-2">
           <Segment
             label="Zeitraum"
             value={zeit}
@@ -335,6 +424,7 @@ export function DashboardView({ daten }: { daten: DashboardDaten }) {
               { value: "alles", label: "Alles" },
             ]}
           />
+          <KontenFilter daten={daten} auswahl={wer} onChange={waehle} />
         </div>
       </div>
 
@@ -426,7 +516,7 @@ export function DashboardView({ daten }: { daten: DashboardDaten }) {
       <details className="text-sm text-muted">
         <summary className="cursor-pointer">Was zählt und was nicht</summary>
         <div className="mt-2 flex max-w-[70ch] flex-col gap-2">
-          <p>Testkonten, das offizielle Konto, gelöschte Konten und die Übungswelt zählen nie mit. „Ohne mich“ lässt dein Admin-Konto weg.</p>
+          <p>Testkonten, das offizielle Konto, gelöschte Konten und die Übungswelt zählen nie mit. Welche Konten mitzählen, wählst du oben unter „Konten“. Voreingestellt sind alle außer den Admin-Konten, deine Wahl bleibt in diesem Browser gespeichert.</p>
           <p>„Texte“ sind Szenen-Einträge, Chat-Nachrichten, Beiträge, Kommentare und gespeicherte Wiki-Stände. Gelöschtes zählt nicht mehr mit.</p>
           <p>Geschriebenes ist seit dem Start am 6. September 2026 sichtbar. Besuche ohne Geschriebenes erst seit dem 9. Dezember 2026. Namen und Zahlen stehen hier, Inhalte nie.</p>
         </div>

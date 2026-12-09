@@ -1,43 +1,31 @@
 // Rechnungen für das Dashboard der Betreiberin (/redaktion/dashboard). Die Datenbank liefert Rohzeilen (Funktion admin_dashboard),
-// hier wird gefiltert („ohne mich“ oder „mit mir“), nach Tag oder Woche zusammengefasst und für die Anzeige aufbereitet.
+// hier wird nach den gewählten Konten gefiltert, nach Tag oder Woche zusammengefasst und für die Anzeige aufbereitet.
 // Tage sind „JJJJ-MM-TT“-Texte in deutscher Zeit; mit Date.parse ergibt das 00:00 Uhr UTC, das genügt für Tagesabstände.
 
-export type Wer = "andere" | "alle";
+// Die Konten (ids), die mitzählen sollen
+export type Auswahl = ReadonlySet<string>;
 export type Zeitraum = "30" | "90" | "alles";
 
 export type Aktivitaet = { tag: string; id: string; ich: boolean; szenen: number; charchat: number; redchat: number; beitraege: number; wiki: number };
 export type Besuch = { tag: string; id: string; ich: boolean; minuten: number };
 export type Konto = { id: string; konto: string; ich: boolean; seit: string; zuletzt: string | null; charaktere: number; welten: number };
-export type Welt = {
-  welt: string;
-  mitglieder: number;
-  mitglieder_andere: number;
-  charaktere: number;
-  charaktere_andere: number;
-  szenen: number;
-  eintraege: number;
-  eintraege_andere: number;
-  eintraege30: number;
-  eintraege30_andere: number;
-  zuletzt: string | null;
-  zuletzt_andere: string | null;
-};
-export type Wachstum = { art: "konto" | "charakter" | "welt"; tag: string; ich: boolean; n: number };
-export type Bestand = { was: string; alle: number; andere: number };
+// Eine Zeile je Welt und Konto, das dort Mitglied ist, einen Charakter hat oder schrieb
+export type WeltZeileRoh = { welt_id: string; welt: string; id: string; mitglied: boolean; charaktere: number; szenen: number; eintraege: number; eintraege30: number; zuletzt: string | null };
+export type Wachstum = { art: "konto" | "charakter" | "welt"; tag: string; id: string; n: number };
+export type Bestand = { was: string; id: string; n: number };
 
 export type DashboardDaten = {
   heute: string;
   aktivitaet: Aktivitaet[];
   besuche: Besuch[];
   konten: Konto[];
-  welten: Welt[];
+  welten: WeltZeileRoh[];
   wachstum: Wachstum[];
   bestand: Bestand[];
 };
 
 const TAG = 864e5;
 const ms = (t: string) => Date.parse(t);
-const mit = (wer: Wer) => wer === "alle";
 export const texte = (r: Pick<Aktivitaet, "szenen" | "charchat" | "redchat" | "beitraege" | "wiki">) => r.szenen + r.charchat + r.redchat + r.beitraege + r.wiki;
 
 export function tageSeit(heute: string, tag: string): number {
@@ -51,9 +39,9 @@ export function datumDe(tag: string | null, leer: string): string {
 export type Kennzahlen = { da7: number; personen: number; schrieb7: number; schriebVor: number; texte7: number; texteVor: number; neu30: number };
 
 // Die letzten 7 Tage im Vergleich zu den 7 Tagen davor.
-export function kennzahlen(d: DashboardDaten, wer: Wer): Kennzahlen {
-  const k = d.konten.filter((r) => mit(wer) || !r.ich);
-  const a = d.aktivitaet.filter((r) => mit(wer) || !r.ich);
+export function kennzahlen(d: DashboardDaten, wer: Auswahl): Kennzahlen {
+  const k = d.konten.filter((r) => wer.has(r.id));
+  const a = d.aktivitaet.filter((r) => wer.has(r.id));
   const woche = a.filter((r) => tageSeit(d.heute, r.tag) < 7);
   const davor = a.filter((r) => tageSeit(d.heute, r.tag) >= 7 && tageSeit(d.heute, r.tag) < 14);
   const koepfe = (rows: Aktivitaet[]) => new Set(rows.map((r) => r.id)).size;
@@ -75,9 +63,9 @@ export type Abschnitt = { start: string; woche: boolean; personen: number; szene
 const montag = (t: number) => t - ((new Date(t).getUTCDay() + 6) % 7) * TAG;
 
 // Je Tag (30 Tage) oder je Woche (90 Tage, alles): wie viele Personen schreiben und was.
-export function verlauf(d: DashboardDaten, wer: Wer, zeit: Zeitraum): Abschnitt[] {
+export function verlauf(d: DashboardDaten, wer: Auswahl, zeit: Zeitraum): Abschnitt[] {
   const heute = ms(d.heute);
-  const rows = d.aktivitaet.filter((r) => mit(wer) || !r.ich);
+  const rows = d.aktivitaet.filter((r) => wer.has(r.id));
   const erster = Math.min(heute, ...d.aktivitaet.map((r) => ms(r.tag)));
   const schritt = zeit === "30" ? TAG : 7 * TAG;
   const start = zeit === "30" ? heute - 29 * TAG : zeit === "90" ? montag(heute - 89 * TAG) : montag(erster);
@@ -102,13 +90,13 @@ export function verlauf(d: DashboardDaten, wer: Wer, zeit: Zeitraum): Abschnitt[
 export type Anwesenheit = { id: string; konto: string; start: string; woche: boolean; texte: number; minuten: number; tage: number };
 
 // Je Person und Abschnitt: Texte, Besuchsminuten und aktive Tage (Tage mit Text oder Besuch).
-export function anwesenheit(d: DashboardDaten, wer: Wer, abschnitte: Abschnitt[]): Anwesenheit[] {
+export function anwesenheit(d: DashboardDaten, wer: Auswahl, abschnitte: Abschnitt[]): Anwesenheit[] {
   if (!abschnitte.length) return [];
   const woche = abschnitte[0].woche;
   const spanne = (woche ? 7 : 1) * TAG;
   const out: Anwesenheit[] = [];
   d.konten
-    .filter((k) => mit(wer) || !k.ich)
+    .filter((k) => wer.has(k.id))
     .forEach((k) => {
       const a = d.aktivitaet.filter((r) => r.id === k.id);
       const b = d.besuche.filter((r) => r.id === k.id);
@@ -133,9 +121,9 @@ export function anwesenheit(d: DashboardDaten, wer: Wer, abschnitte: Abschnitt[]
 
 export type Mitglied = { id: string; konto: string; zuletzt: string; tage: number; texte: number; charaktere: number; welten: number; seit: string };
 
-export function mitglieder(d: DashboardDaten, wer: Wer, anw: Anwesenheit[]): Mitglied[] {
+export function mitglieder(d: DashboardDaten, wer: Auswahl, anw: Anwesenheit[]): Mitglied[] {
   return d.konten
-    .filter((k) => mit(wer) || !k.ich)
+    .filter((k) => wer.has(k.id))
     .map((k) => {
       const z = anw.filter((r) => r.id === k.id);
       return { k, tage: z.reduce((x, r) => x + r.tage, 0), texte: z.reduce((x, r) => x + r.texte, 0) };
@@ -156,8 +144,8 @@ export function mitglieder(d: DashboardDaten, wer: Wer, anw: Anwesenheit[]): Mit
 export type Schritt = { schritt: string; n: number; anteil: number };
 
 // Wie weit kommen Konten: registriert, in einer Welt, Charakter, geschrieben, in 30 Tagen da.
-export function trichter(d: DashboardDaten, wer: Wer): Schritt[] {
-  const k = d.konten.filter((r) => mit(wer) || !r.ich);
+export function trichter(d: DashboardDaten, wer: Auswahl): Schritt[] {
+  const k = d.konten.filter((r) => wer.has(r.id));
   const schrieb = new Set(d.aktivitaet.map((r) => r.id));
   return (
     [
@@ -173,12 +161,12 @@ export function trichter(d: DashboardDaten, wer: Wer): Schritt[] {
 export type Punkt = { art: Wachstum["art"]; tag: string; summe: number };
 
 // Aufaddierter Bestand je Tag, an dem etwas dazukam; jede Linie beginnt beim ersten Tag überhaupt bei 0 und endet heute.
-export function wachstumskurve(d: DashboardDaten, wer: Wer): Punkt[] {
+export function wachstumskurve(d: DashboardDaten, wer: Auswahl): Punkt[] {
   const out: Punkt[] = [];
   const start = d.wachstum.map((r) => r.tag).sort()[0];
   (["konto", "charakter", "welt"] as const).forEach((art) => {
     const je = new Map<string, number>();
-    d.wachstum.filter((r) => r.art === art && (mit(wer) || !r.ich)).forEach((r) => je.set(r.tag, (je.get(r.tag) ?? 0) + r.n));
+    d.wachstum.filter((r) => r.art === art && (wer.has(r.id))).forEach((r) => je.set(r.tag, (je.get(r.tag) ?? 0) + r.n));
     const tage = [...je.keys()].sort();
     if (!tage.length) return;
     let summe = 0;
@@ -194,21 +182,38 @@ export function wachstumskurve(d: DashboardDaten, wer: Wer): Punkt[] {
 
 export type WeltZeile = { welt: string; mitglieder: number; charaktere: number; szenen: number; eintraege: number; eintraege30: number; zuletzt: string };
 
-export function weltliste(d: DashboardDaten, wer: Wer): WeltZeile[] {
-  const m = mit(wer);
-  return d.welten
-    .map((w) => ({
-      welt: w.welt,
-      mitglieder: m ? w.mitglieder : w.mitglieder_andere,
-      charaktere: m ? w.charaktere : w.charaktere_andere,
-      szenen: w.szenen,
-      eintraege: m ? w.eintraege : w.eintraege_andere,
-      eintraege30: m ? w.eintraege30 : w.eintraege30_andere,
-      zuletzt: datumDe(m ? w.zuletzt : w.zuletzt_andere, "–"),
-    }))
-    .sort((a, b) => b.eintraege30 - a.eintraege30 || b.eintraege - a.eintraege);
+// Welten, in denen mindestens eines der gewählten Konten vorkommt; Zahlen zählen nur diese Konten.
+export function weltliste(d: DashboardDaten, wer: Auswahl): WeltZeile[] {
+  const je = new Map<string, WeltZeile & { roh: string }>();
+  d.welten
+    .filter((r) => wer.has(r.id))
+    .forEach((r) => {
+      const z = je.get(r.welt_id) ?? { welt: r.welt, mitglieder: 0, charaktere: 0, szenen: 0, eintraege: 0, eintraege30: 0, zuletzt: "", roh: "" };
+      z.mitglieder += r.mitglied ? 1 : 0;
+      z.charaktere += r.charaktere;
+      z.szenen += r.szenen;
+      z.eintraege += r.eintraege;
+      z.eintraege30 += r.eintraege30;
+      if (r.zuletzt && r.zuletzt > z.roh) z.roh = r.zuletzt;
+      je.set(r.welt_id, z);
+    });
+  return [...je.values()]
+    .sort((a, b) => b.eintraege30 - a.eintraege30 || b.eintraege - a.eintraege || a.welt.localeCompare(b.welt, "de"))
+    .map(({ roh, ...z }) => ({ ...z, zuletzt: datumDe(roh || null, "–") }));
 }
 
-export function bestandsliste(d: DashboardDaten, wer: Wer): { was: string; n: number }[] {
-  return d.bestand.map((r) => ({ was: r.was, n: mit(wer) ? r.alle : r.andere }));
+// Bestand je Art, nur für die gewählten Konten; die Reihenfolge kommt aus der Datenbank.
+export function bestandsliste(d: DashboardDaten, wer: Auswahl): { was: string; n: number }[] {
+  const je = new Map<string, number>();
+  d.bestand.forEach((r) => je.set(r.was, (je.get(r.was) ?? 0) + (wer.has(r.id) ? r.n : 0)));
+  return [...je].map(([was, n]) => ({ was, n }));
+}
+
+// Voreinstellung: alle Konten außer den Admin-Konten (so wie „Ohne mich“ vorher)
+export function standardAuswahl(d: DashboardDaten): Set<string> {
+  return new Set(d.konten.filter((k) => !k.ich).map((k) => k.id));
+}
+
+export function alleKonten(d: DashboardDaten): Set<string> {
+  return new Set(d.konten.map((k) => k.id));
 }
