@@ -81,6 +81,8 @@ export async function sendAccountMessage(
       ...(mentioned.length ? { mentioned_user_ids: mentioned } : {}),
       ...(quote ? { quote } : {}),
     });
+  // Dieselbe Kennung noch einmal: Die Nachricht ist schon angekommen (Wiederholung nach einer Netzstörung)
+  if (error?.code === "23505" && id) return null;
   if (error) return error.message;
 
   const chatTitle = chat?.kind === "world" ? chat.worlds?.name : chat?.kind === "scene" ? chat.story_posts?.title : chat?.name;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { holdUnsent, releaseUnsent, takeUnsent } from "./unsent";
-import { guardSend, sendFailedMessage } from "./send-error";
+import { guardSend, sendFailedMessage, withRetry } from "./send-error";
 
 function memoryStore() {
   const data = new Map<string, string>();
@@ -65,4 +65,40 @@ describe("guardSend", () => {
     expect(msg).toBe(sendFailedMessage(true));
     expect(sendFailedMessage(false)).toContain("offline");
   });
+});
+
+describe("withRetry", () => {
+  it("wiederholt einen Aufruf, der wirft, und liefert das erste Ergebnis", async () => {
+    let n = 0;
+    const result = await withRetry(
+      async () => {
+        n++;
+        if (n < 3) throw new Error("Failed to fetch");
+        return "ok";
+      },
+      { delayMs: 0 },
+    );
+    expect(result).toBe("ok");
+    expect(n).toBe(3);
+  });
+
+  it("wiederholt eine Antwort mit Fehlermeldung nicht", async () => {
+    let n = 0;
+    const result = await withRetry(async () => (n++, "Zu viele Nachrichten"), { delayMs: 0 });
+    expect(result).toBe("Zu viele Nachrichten");
+    expect(n).toBe(1);
+  });
+
+  it("gibt nach allen Versuchen auf und bricht hängende Aufrufe ab", async () => {
+    let n = 0;
+    await expect(withRetry(() => (n++, new Promise<string>(() => {})), { attempts: 2, timeoutMs: 20, delayMs: 0 })).rejects.toThrow("timeout");
+    expect(n).toBe(2);
+  });
+
+  it("guardSend mit retry meldet erst nach dem letzten Versuch", async () => {
+    let n = 0;
+    const msg = await guardSend(async () => { n++; throw new Error("x"); }, { retry: true });
+    expect(msg).toContain("Dein Text ist gespeichert");
+    expect(n).toBe(3);
+  }, 15000);
 });

@@ -574,10 +574,14 @@ export async function createStoryEntry(
     return "Zu viele Beiträge in kurzer Zeit. Kurz warten und nochmal versuchen.";
   }
 
+  // Feste Kennung je Absenden: Eine Wiederholung nach einer Netzstörung legt den Beitrag nicht doppelt an
+  const clientId = String(formData.get("client_id") ?? "");
+  const entryId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(clientId) ? clientId : null;
   const { error } = await supabase
     .from("story_entries")
-    .insert({ story_post_id: storyPostId, character_id: characterId, content, kind: narration ? "narrator" : "entry", branch_id: branchIdFrom(formData) });
+    .insert({ ...(entryId ? { id: entryId } : {}), story_post_id: storyPostId, character_id: characterId, content, kind: narration ? "narrator" : "entry", branch_id: branchIdFrom(formData) });
 
+  if (error?.code === "23505" && entryId) return null;
   if (error) return error.message;
 
   await notifyMentionedCharacterIds(

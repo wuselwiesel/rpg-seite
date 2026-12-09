@@ -9,7 +9,7 @@ import { BundleBuilder, type BundleSegment } from "./bundle-builder";
 import { suggestBundleCharacter } from "@/lib/bundle-suggest";
 import { mergeSceneDrafts, recoverUnsentScene, sceneUnsentKey, sceneUnsentValue } from "@/lib/scene-draft";
 import { holdUnsent, releaseUnsent } from "@/lib/unsent";
-import { sendFailedMessage } from "@/lib/send-error";
+import { sendFailedMessage, withRetry } from "@/lib/send-error";
 import { UnsentNote } from "@/components/unsent-note";
 import { useDraft } from "@/lib/use-draft";
 import { ACTION_FAILED_EVENT } from "@/components/update-notice";
@@ -68,7 +68,9 @@ export function StoryEntryForm({
     let result: string | null;
     let threw = false;
     try {
-      result = await createStoryEntry(storyPostId, worldId, prev, formData);
+      // Feste Kennung je Absenden, damit die Wiederholung bei einer Netzstörung den Beitrag nicht doppelt anlegt
+      formData.set("client_id", crypto.randomUUID());
+      result = await withRetry(() => createStoryEntry(storyPostId, worldId, prev, formData));
     } catch {
       threw = true;
       window.dispatchEvent(new Event(ACTION_FAILED_EVENT));

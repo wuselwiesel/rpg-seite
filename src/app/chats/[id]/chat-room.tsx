@@ -474,6 +474,7 @@ export function ChatRoom({
           id,
           replyToId: reply?.id ?? null,
         }),
+        { retry: true },
       );
       if (error) return fail(error);
       setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, pending: false, image_url: imageUrl ?? m.image_url } : m)));

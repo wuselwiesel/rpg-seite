@@ -880,6 +880,7 @@ function RpThread({
         sendMessage(chatId, activeCharacterId, content, imageUrl, {
           id,
         }),
+        { retry: true },
       );
       if (err) return fail(err);
       setRows((prev) =>
@@ -900,7 +901,7 @@ function RpThread({
       ...prev,
       { id, character_id: activeCharacterId, content: "", image_url: url, shared_post_id: null, story_id: null, created_at: new Date().toISOString(), pending: true },
     ]);
-    const err = await guardSend(() => sendMessage(chatId, activeCharacterId, "", url, { id }));
+    const err = await guardSend(() => sendMessage(chatId, activeCharacterId, "", url, { id }), { retry: true });
     if (err) {
       setRows((prev) => prev.filter((m) => m.id !== id));
       setError(err);

@@ -194,7 +194,7 @@ export function useAccountChat(
         if ("error" in uploaded) return fail(uploaded.error);
         imageUrl = uploaded.url;
       }
-      const err = await guardSend(() => sendAccountMessage(chatId, text, id, imageUrl, replyToId, quoteDraft?.source ?? null));
+      const err = await guardSend(() => sendAccountMessage(chatId, text, id, imageUrl, replyToId, quoteDraft?.source ?? null), { retry: true });
       if (err) return fail(err);
       setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, pending: false, image_url: imageUrl ?? m.image_url } : m)));
       if (image) URL.revokeObjectURL(image.previewUrl);
@@ -209,7 +209,7 @@ export function useAccountChat(
     const id = crypto.randomUUID();
     setError(null);
     setMessages((prev) => [...prev, { id, sender_id: userId, content: "", image_url: url, reply_to_id: null, quote: null, created_at: new Date().toISOString(), pending: true }]);
-    const err = await guardSend(() => sendAccountMessage(chatId, "", id, url, null, null));
+    const err = await guardSend(() => sendAccountMessage(chatId, "", id, url, null, null), { retry: true });
     if (err) {
       setMessages((prev) => prev.filter((m) => m.id !== id));
       setError(err);

@@ -104,6 +104,8 @@ export async function sendMessage(
     ...(options.sharedPostId ? { shared_post_id: options.sharedPostId } : {}),
     ...(options.storyId ? { story_id: options.storyId } : {}),
   });
+  // Dieselbe Kennung noch einmal: Die Nachricht ist schon angekommen (Wiederholung nach einer Netzstörung)
+  if (error?.code === "23505" && options.id) return null;
   if (error) return error.message;
 
   // Die In-App-Benachrichtigung legt bereits der on_message_notify-Trigger an. Die echten
