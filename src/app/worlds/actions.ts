@@ -12,6 +12,7 @@ import { resolveLastCharacter } from "@/lib/last-characters-server";
 import { isDefaultTalents, parseTalentConfig } from "@/lib/talents";
 import { isDefaultNatures, parseNatureConfig } from "@/lib/natures";
 import { isDefaultSpells, parseSpellConfig } from "@/lib/magic";
+import { ensureSpellPages, worldSpellTemplates } from "@/lib/spell-wiki-server";
 import { sanitizePostHtml } from "@/lib/sanitize";
 import { notifyWorldAdmins } from "@/lib/world-admin-notify";
 import { createNotification } from "@/lib/notifications";
@@ -271,6 +272,12 @@ export async function saveWorldSettings(worldId: string, _prevState: string | nu
     const { error: syncError } = await supabase.rpc("sync_character_wiki", { p_world: worldId });
     if (syncError) return `Gespeichert, aber die Wiki-Einträge konnten nicht angelegt werden: ${syncError.message}`;
     revalidatePath("/wiki", "layout");
+  }
+
+  // Hat die Welt Naturen mit Magie: zu jedem Zauber der Vorlagenliste gibt es eine Wiki-Seite im Ordner „Magie“ (fehlende werden angelegt)
+  if (formData.has("spells")) {
+    const made = await ensureSpellPages(supabase, user.id, worldId, await worldSpellTemplates(supabase, worldId));
+    if (made > 0) revalidatePath("/wiki", "layout");
   }
 
   revalidatePath(`/worlds/${worldId}`);

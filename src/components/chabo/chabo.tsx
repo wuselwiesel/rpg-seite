@@ -793,7 +793,7 @@ export function Chabo({
       </section>}
 
       {dice && natureHasMagic(data.natureDefs, data.race) && (
-        <ChaboMagic data={data} editing={editing} canEdit={canEdit} errors={errors} natureName={raceLabel} templates={spellTemplates} onChange={(magic) => commit({ ...data, magic })} />
+        <ChaboMagic characterId={characterId} data={data} editing={editing} canEdit={canEdit} errors={errors} natureName={raceLabel} templates={spellTemplates} onChange={(magic) => commit({ ...data, magic })} />
       )}
 
       <section aria-label="Notizen" className={card}>

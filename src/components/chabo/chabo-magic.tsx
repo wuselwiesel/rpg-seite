@@ -1,7 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { Minus, Plus, Sparkles, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { BookOpen, Info, Minus, Plus, Sparkles, X } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+import { ensureSpellPage, ensureWorldSpellPages } from "@/app/wiki/spell-actions";
+import { SPELL_TAG, spellInfoFor } from "@/lib/spell-wiki";
 import {
   DEFAULT_SPELL_TEMPLATES,
   LEVEL_LABELS,
@@ -39,7 +43,12 @@ const iconBtn = "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg te
 const signed = (n: number) => `${n > 0 ? "+" : "−"}${Math.abs(n)}`;
 
 // Der Bereich „Magie“ im Charakterbogen: Magiekraft, fünf Zweige, Zauberliste. Nur bei Naturen mit Magie (Hexe).
+// Wiki-Seite eines Zaubers (Kurztext = das „i“ im Bogen), nach Name ohne Beachtung der Schreibweise
+type SpellPageRef = { id: string; lead: string | null };
+const spellKey = (name: string) => name.replace(/\s+/g, " ").trim().toLowerCase();
+
 export function ChaboMagic({
+  characterId,
   data,
   editing,
   canEdit,
@@ -48,6 +57,7 @@ export function ChaboMagic({
   templates = DEFAULT_SPELL_TEMPLATES,
   onChange,
 }: {
+  characterId: string;
   data: SheetData;
   editing: boolean;
   // Die Besitzer:in darf die Kraft auch außerhalb des Bearbeitens anpassen (sie ändert sich im Spiel ständig)
@@ -58,6 +68,10 @@ export function ChaboMagic({
   onChange: (magic: MagicData) => void;
 }) {
   const [pick, setPick] = useState("");
+  // Zauber, dessen Beschreibung gerade offen ist; die Wiki-Seiten der Zauber dieser Welt
+  const [openInfo, setOpenInfo] = useState<string | null>(null);
+  const [pages, setPages] = useState<Record<string, SpellPageRef>>({});
+  const [pagesVersion, setPagesVersion] = useState(0);
   const magic = data.magic;
   const rows = magicRows(data);
   const bud = magicBudget(data);
@@ -69,6 +83,76 @@ export function ChaboMagic({
   const setSpell = (id: string, patch: Partial<Spell>) => set({ spells: magic.spells.map((s) => (s.id === id ? { ...s, ...patch } : s)) });
   const addSpell = (s: Pick<Spell, "name" | "branch" | "level">) => set({ spells: [...magic.spells, { id: newSpellId(), note: "", ...s }] });
   const missingAttrs = rows.every((r) => r.basis == null);
+
+  // Wiki-Seiten der Zauber laden. Fehlen Seiten zu den Vorlagen der Welt, legt die Besitzerin sie einmal an (danach neu laden).
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const supabase = createClient();
+      const { data: ch } = await supabase.from("characters").select("world_id").eq("id", characterId).maybeSingle<{ world_id: string }>();
+      if (!ch || cancelled) return;
+      const load = async () => {
+        const { data: rows } = await supabase.from("wiki_pages").select("id, title, lead").eq("world_id", ch.world_id).contains("tags", [SPELL_TAG]).returns<{ id: string; title: string; lead: string | null }[]>();
+        return Object.fromEntries((rows ?? []).map((r) => [spellKey(r.title), { id: r.id, lead: r.lead }]));
+      };
+      let found = await load();
+      if (cancelled) return;
+      setPages(found);
+      if (canEdit && pagesVersion === 0 && (await ensureWorldSpellPages(characterId))) {
+        found = await load();
+        if (!cancelled) setPages(found);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- neu laden nur, wenn eine Seite dazukam (pagesVersion) oder der Charakter wechselt
+  }, [characterId, pagesVersion]);
+
+  // Beim Verlassen des Namensfeldes bekommt ein neuer, eigener Zauber seine Wiki-Seite im Ordner „Magie“
+  function makePage(s: Spell) {
+    const name = s.name.trim();
+    if (!canEdit || name.length < 2 || name === "Neuer Zauber" || pages[spellKey(name)]) return;
+    void ensureSpellPage(characterId, name, s.branch, s.level).then((made) => made && setPagesVersion((v) => v + 1));
+  }
+
+  const info = (s: Spell) => {
+    const page = pages[spellKey(s.name)];
+    return { page, lead: page?.lead || spellInfoFor(s.name)?.lead || null };
+  };
+  const infoToggle = (s: Spell) => (
+    <button
+      type="button"
+      onClick={() => setOpenInfo((cur) => (cur === s.id ? null : s.id))}
+      aria-expanded={openInfo === s.id}
+      aria-label={`Beschreibung von ${s.name || "Zauber"}`}
+      title="Beschreibung"
+      className={`${iconBtn} ${openInfo === s.id ? "bg-surface-2 text-accent" : ""}`}
+    >
+      <Info className="h-4 w-4" strokeWidth={2} />
+    </button>
+  );
+  const infoPanel = (s: Spell) => {
+    if (openInfo !== s.id) return null;
+    const { page, lead } = info(s);
+    const branch = branchOf(s.branch);
+    return (
+      <div role="region" aria-label={`Beschreibung von ${s.name || "Zauber"}`} className="flex flex-col gap-2 rounded-xl border border-line bg-surface-2/60 p-3 text-sm">
+        <p className="text-fg-soft [overflow-wrap:anywhere]">{lead ?? "Noch keine Beschreibung. Sie steht auf der Wiki-Seite des Zaubers."}</p>
+        <p className="text-xs text-muted">
+          {branch?.name} · Stufe {s.level} ({LEVEL_LABELS[s.level]}) · {spellCost(s.level)} Kraft{spellHasPrice(s.level) ? " · verlangt einen Preis" : ""}
+        </p>
+        {page ? (
+          <Link href={`/wiki/${page.id}`} className="flex w-fit items-center gap-1.5 text-sm text-accent hover:underline">
+            <BookOpen className="h-4 w-4" strokeWidth={2} />
+            Zur Wiki-Seite
+          </Link>
+        ) : (
+          <p className="text-xs text-muted">Die Wiki-Seite wird angelegt, sobald der Zauber einen Namen hat und gespeichert ist.</p>
+        )}
+      </div>
+    );
+  };
 
   return (
     <section aria-label="Magie" className={card}>
@@ -181,7 +265,8 @@ export function ChaboMagic({
             return editing ? (
               <li key={s.id} className="flex flex-col gap-2 border-b border-line py-3 first:pt-0 last:border-0">
                 <div className="flex items-center gap-2">
-                  <input value={s.name} maxLength={MAX_SPELL_NAME} placeholder="Name des Zaubers" aria-label="Name des Zaubers" onChange={(e) => setSpell(s.id, { name: e.target.value })} className={textInput} />
+                  <input value={s.name} maxLength={MAX_SPELL_NAME} placeholder="Name des Zaubers" aria-label="Name des Zaubers" onChange={(e) => setSpell(s.id, { name: e.target.value })} onBlur={() => makePage(s)} className={textInput} />
+                  {infoToggle(s)}
                   <button type="button" aria-label={`${name} entfernen`} onClick={() => set({ spells: magic.spells.filter((x) => x.id !== s.id) })} className={iconBtn}>
                     <X className="h-4 w-4" strokeWidth={2} />
                   </button>
@@ -202,21 +287,26 @@ export function ChaboMagic({
                     ))}
                   </select>
                 </div>
-                <input value={s.note} maxLength={MAX_SPELL_NOTE} placeholder="Notiz (zum Beispiel was der Zauber bewirkt)" aria-label="Notiz zum Zauber" onChange={(e) => setSpell(s.id, { note: e.target.value })} className={textInput} />
+                <input value={s.note} maxLength={MAX_SPELL_NOTE} placeholder="Eigene Notiz zu diesem Zauber" aria-label="Notiz zum Zauber" onChange={(e) => setSpell(s.id, { note: e.target.value })} className={textInput} />
+                {infoPanel(s)}
               </li>
             ) : (
               <li key={s.id} className="flex flex-col gap-0.5 border-b border-line py-3 first:pt-0 last:border-0">
-                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                  <p className="text-[15px] font-medium text-fg [overflow-wrap:anywhere]">{name}</p>
-                  <p className="text-xs text-muted">
-                    Stufe {s.level} · {spellCost(s.level)} Kraft
-                  </p>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                    <p className="text-[15px] font-medium text-fg [overflow-wrap:anywhere]">{name}</p>
+                    <p className="text-xs text-muted">
+                      Stufe {s.level} · {spellCost(s.level)} Kraft
+                    </p>
+                  </div>
+                  <span className="-my-1.5 -mr-1.5">{infoToggle(s)}</span>
                 </div>
                 <p className={`text-xs ${branch?.id === "dunkel" ? "text-red-600 dark:text-red-400" : "text-muted"}`}>
                   {branch?.name}
                   {spellHasPrice(s.level) ? " · verlangt einen Preis" : ""}
                 </p>
                 {s.note && <p className="text-sm text-fg-soft [overflow-wrap:anywhere]">{s.note}</p>}
+                {openInfo === s.id && <div className="mt-2">{infoPanel(s)}</div>}
               </li>
             );
           })}
