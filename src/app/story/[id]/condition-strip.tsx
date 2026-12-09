@@ -2,15 +2,13 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, X } from "lucide-react";
+import { Plus, Search, X } from "lucide-react";
 import { CharacterAvatar } from "@/components/character-avatar";
 import type { NatureState } from "@/lib/nature-stages";
 import { activeConditions, applyConditionChanges, isCondition, CONDITION_GROUPS, CONDITION_LEVELS, CONDITIONS_EVENT, DICE_CONDITIONS, effectLines, type ActiveCondition, type StoredCondition } from "@/lib/dice-conditions";
 import { createClient } from "@/lib/supabase/client";
 
 export type ConditionCharacter = { id: string; name: string; avatarUrl: string | null; own: boolean; conditions: StoredCondition[]; nature: NatureState | null };
-
-const selectClass = "rounded-md border border-line bg-app px-3 py-2 text-fg outline-none focus:border-accent";
 
 // Über dem Schreibfeld: wer in der Szene gerade welche Zustände hat. Bei eigenen Charakteren kann man sie setzen, ändern und entfernen.
 // Direkt aus dem Browser speichern (wer was darf, regelt die Datenbank): so baut sich nicht erst die ganze Szene neu auf
@@ -53,11 +51,21 @@ export function ConditionStrip({
   const [conditionId, setConditionId] = useState("");
   const [level, setLevel] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [tab, setTab] = useState(CONDITION_GROUPS[0]);
 
   const fallback = own.find((c) => c.id === activeId) ?? own[0];
   const chosen = own.find((c) => c.id === characterId) ?? fallback;
   const condition = DICE_CONDITIONS.find((c) => c.id === conditionId);
   const current = chosen?.conditions.find((c) => c.condition_id === conditionId);
+  const q = query.trim().toLowerCase();
+  const shown = q ? DICE_CONDITIONS.filter((c) => c.label.toLowerCase().includes(q)) : DICE_CONDITIONS.filter((c) => c.group === tab);
+
+  function pickCondition(id: string) {
+    setConditionId(id);
+    setLevel(chosen?.conditions.find((c) => c.condition_id === id)?.level ?? CONDITION_LEVELS[0].id);
+    setQuery("");
+  }
 
   function change(targetId: string, id: string, next: string | null) {
     const before = changes[targetId]?.[id];
@@ -88,6 +96,7 @@ export function ConditionStrip({
     setCharacterId(id);
     setConditionId(condition?.id ?? "");
     setLevel(condition?.levelId ?? "");
+    setQuery("");
     setError(null);
     setOpen(true);
   }
@@ -147,56 +156,121 @@ export function ConditionStrip({
       )}
 
       {open && chosen && (
-        <div className="flex flex-col gap-3 rounded-xl bg-surface-2 p-3">
-          <div className="flex flex-wrap gap-3">
-            {own.length > 1 && (
-              <label className="flex min-w-40 flex-1 flex-col gap-1 text-sm text-fg-soft">
-                Für
-                <select
-                  value={chosen.id}
-                  onChange={(e) => {
-                    setCharacterId(e.target.value);
-                    const row = own.find((c) => c.id === e.target.value)?.conditions.find((c) => c.condition_id === conditionId);
+        <div
+          className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-3 animate-[pop-in_0.14s_ease-out]"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.stopPropagation();
+              setOpen(false);
+            }
+          }}
+        >
+          {own.length > 1 && (
+            <div role="radiogroup" aria-label="Für wen" className="flex flex-wrap gap-1.5">
+              {own.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={chosen.id === c.id}
+                  onClick={() => {
+                    setCharacterId(c.id);
+                    const row = c.conditions.find((x) => x.condition_id === conditionId);
                     if (row) setLevel(row.level);
                   }}
-                  className={selectClass}
+                  className={`inline-flex items-center gap-1.5 rounded-full border py-1 pl-1.5 pr-3 text-sm transition ${chosen.id === c.id ? "border-accent bg-accent/10 text-fg" : "border-line text-fg-soft hover:border-accent/50"}`}
                 >
-                  {own.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                  <CharacterAvatar name={c.name} avatarUrl={c.avatarUrl} size={20} />
+                  {c.name}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {condition ? (
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-accent/50 bg-accent/10 py-1.5 pl-3 pr-1.5">
+              <span className="min-w-0 truncate font-medium text-fg">{condition.label}</span>
+              <span className="flex items-center gap-1">
+                <span className="text-xs text-muted">{condition.group}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConditionId("");
+                    setLevel("");
+                  }}
+                  aria-label={`${condition.label} abwählen`}
+                  className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition hover:bg-surface hover:text-fg"
+                >
+                  <X className="h-4 w-4" strokeWidth={2} />
+                </button>
+              </span>
+            </div>
+          ) : (
+            <>
+              <label className="relative block">
+                <span className="sr-only">Zustand suchen</span>
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" strokeWidth={2} />
+                <input
+                  autoFocus
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      if (shown[0]) pickCondition(shown[0].id);
+                    }
+                  }}
+                  placeholder="Zustand suchen …"
+                  className="w-full rounded-lg border border-line bg-app py-2 pl-8 pr-3 text-base text-fg outline-none focus:border-accent"
+                />
               </label>
-            )}
-            <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm text-fg-soft">
-              Zustand
-              <select
-                value={conditionId}
-                onChange={(e) => {
-                  setConditionId(e.target.value);
-                  const row = chosen.conditions.find((c) => c.condition_id === e.target.value);
-                  setLevel(row?.level ?? CONDITION_LEVELS[0].id);
-                }}
-                className={selectClass}
-              >
-                <option value="" disabled>
-                  Wählen …
-                </option>
-                {CONDITION_GROUPS.map((g) => (
-                  <optgroup key={g} label={g}>
-                    {DICE_CONDITIONS.filter((c) => c.group === g).map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
-          </div>
+              {!q && (
+                <div role="tablist" aria-label="Art des Zustands" className="flex gap-1 overflow-x-auto rounded-lg bg-surface-2 p-1">
+                  {CONDITION_GROUPS.map((g) => (
+                    <button
+                      key={g}
+                      type="button"
+                      role="tab"
+                      aria-selected={tab === g}
+                      onClick={() => setTab(g)}
+                      className={`shrink-0 rounded-md px-3 py-1.5 text-sm transition ${tab === g ? "bg-surface font-medium text-fg shadow-sm" : "text-muted hover:text-fg"}`}
+                    >
+                      {g}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {shown.length === 0 ? (
+                <p className="px-2 py-3 text-center text-sm text-muted">Nichts gefunden.</p>
+              ) : (
+                <ul className="grid grid-cols-1 gap-0.5 min-[340px]:grid-cols-2">
+                  {shown.map((c) => {
+                    const has = chosen.conditions.find((x) => x.condition_id === c.id);
+                    const hasLabel = has ? CONDITION_LEVELS.find((l) => l.id === has.level)?.label : null;
+                    return (
+                      <li key={c.id} className="min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => pickCondition(c.id)}
+                          className="flex min-h-10 w-full min-w-0 items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-fg transition hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none"
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate">{c.label}</span>
+                            {q && <span className="block truncate text-xs text-muted">{c.group}</span>}
+                          </span>
+                          {hasLabel && <span className="shrink-0 rounded-full bg-accent/15 px-2 py-0.5 text-xs text-fg-soft">{hasLabel}</span>}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </>
+          )}
+
           {condition && (
-            <div role="radiogroup" aria-label="Stärke" className="flex flex-wrap gap-1.5">
+            <div role="radiogroup" aria-label="Stärke" className="grid grid-cols-4 gap-1 rounded-lg bg-surface-2 p-1">
               {CONDITION_LEVELS.map((l) => (
                 <button
                   key={l.id}
@@ -204,7 +278,7 @@ export function ConditionStrip({
                   role="radio"
                   aria-checked={level === l.id}
                   onClick={() => setLevel(l.id)}
-                  className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition ${level === l.id ? "border-accent bg-surface text-fg" : "border-line text-fg-soft hover:border-accent/50"}`}
+                  className={`rounded-md px-1 py-1.5 text-sm transition ${level === l.id ? "bg-surface font-medium text-fg shadow-sm" : "text-muted hover:text-fg"}`}
                 >
                   {l.label}
                 </button>
@@ -218,17 +292,19 @@ export function ConditionStrip({
               ))}
             </ul>
           )}
-          <p className="text-xs text-muted">Bleibt bei {chosen.name}, bis du ihn entfernst. Alle in der Welt können ihn sehen.</p>
+          {condition && <p className="text-xs text-muted">Bleibt bei {chosen.name}, bis du ihn entfernst. Alle in der Welt können ihn sehen.</p>}
           {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
           <div className="flex gap-2">
-            <button
-              type="button"
-              disabled={!condition || !level}
-              onClick={() => change(chosen.id, conditionId, level)}
-              className="rounded-md bg-accent-strong px-3 py-1.5 text-sm font-medium text-on-accent-strong transition hover:opacity-90 disabled:opacity-50"
-            >
-              {current ? "Ändern" : "Hinzufügen"}
-            </button>
+            {condition && (
+              <button
+                type="button"
+                disabled={!level}
+                onClick={() => change(chosen.id, conditionId, level)}
+                className="rounded-md bg-accent-strong px-3 py-1.5 text-sm font-medium text-on-accent-strong transition hover:opacity-90 disabled:opacity-50"
+              >
+                {current ? "Ändern" : "Hinzufügen"}
+              </button>
+            )}
             <button type="button" onClick={() => setOpen(false)} className="rounded-md px-3 py-1.5 text-sm text-muted transition hover:text-fg">
               Abbrechen
             </button>
