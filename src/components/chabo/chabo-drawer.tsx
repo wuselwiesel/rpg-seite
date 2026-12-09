@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/client";
 import { mergeSecrets, normalizeSheet, parseSecrets, stripSecrets, type SheetData } from "@/lib/sheet-rules";
 import { parseTalentConfig, type TalentDef } from "@/lib/talents";
 import { parseNatureConfig, type NatureDef } from "@/lib/natures";
+import { parseSpellConfig, type SpellTemplate } from "@/lib/magic";
 import { fetchRandomLists } from "@/lib/random-lists";
 import type { CustomPools } from "@/lib/random-pools";
 import { Chabo } from "./chabo";
@@ -21,7 +22,7 @@ export function ChaboDrawer({ characterId, characterName, mentionCharacters = []
   const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState<SheetData | null | undefined>(undefined);
   const [randomLists, setRandomLists] = useState<CustomPools | undefined>(undefined);
-  const [defs, setDefs] = useState<{ talents?: TalentDef[]; natures?: NatureDef[] }>({});
+  const [defs, setDefs] = useState<{ talents?: TalentDef[]; natures?: NatureDef[]; spells?: SpellTemplate[] }>({});
   const [profileImage, setProfileImage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -44,8 +45,11 @@ export function ChaboDrawer({ characterId, characterName, mentionCharacters = []
       const talents = world?.talent_config ? parseTalentConfig(world.talent_config) : undefined;
       const natures = world?.nature_config != null ? parseNatureConfig(world.nature_config) : undefined;
       const open = stripSecrets(normalizeSheet(data.data, talents, natures));
+      // Zauber-Vorlagen getrennt abfragen: fehlt die Spalte noch, bleiben Talente und Naturen unberührt
+      const { data: spellRow } = ch ? await supabase.from("worlds").select("spell_config").eq("id", ch.world_id).maybeSingle<{ spell_config: unknown }>() : { data: null };
+      const spells = spellRow?.spell_config != null ? parseSpellConfig(spellRow.spell_config) : undefined;
       if (!cancelled) {
-        setDefs({ talents, natures });
+        setDefs({ talents, natures, spells });
         setProfileImage(ch?.avatar_url ?? null);
       }
       // Eigene Zufallslisten der Welt dieses Charakters
@@ -105,7 +109,7 @@ export function ChaboDrawer({ characterId, characterName, mentionCharacters = []
                 </a>
               </p>
             ) : (
-              <Chabo key={characterId} talentDefs={defs.talents} natureDefs={defs.natures} characterId={characterId} characterName={characterName} profileImageUrl={profileImage} initial={sheet} editable mentionCharacters={mentionCharacters} randomLists={randomLists} variant="panel" />
+              <Chabo key={characterId} talentDefs={defs.talents} natureDefs={defs.natures} spellTemplates={defs.spells} characterId={characterId} characterName={characterName} profileImageUrl={profileImage} initial={sheet} editable mentionCharacters={mentionCharacters} randomLists={randomLists} variant="panel" />
             )}
           </aside>
         </div>,

@@ -19,6 +19,7 @@ export type World = {
   welcome_html?: string | null;
   talent_config?: unknown;
   nature_config?: unknown;
+  spell_config?: unknown;
   wiki_home?: unknown;
   // Wiki-Design der Welt (siehe lib/wiki-style.ts); null = Standard
   wiki_style?: unknown;

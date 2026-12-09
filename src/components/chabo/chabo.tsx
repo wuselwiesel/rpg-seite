@@ -14,7 +14,8 @@ import { MentionInput, MentionText } from "./mention-input";
 import { RollBar } from "./roll-bar";
 import { useDiceEnabled } from "@/components/dice-context";
 import type { TalentDef } from "@/lib/talents";
-import type { NatureDef } from "@/lib/natures";
+import { natureHasMagic, type NatureDef } from "@/lib/natures";
+import type { SpellTemplate } from "@/lib/magic";
 import { rollAttributes, rollTalents, type AttrStyle, type TalentStyle } from "@/lib/sheet-random";
 import { fieldKind, rollAllFields, rollRow, worldNames, type CustomPools } from "@/lib/random-pools";
 import { stripMentionAt } from "@/lib/sheet-mentions";
@@ -24,6 +25,7 @@ import { createClient } from "@/lib/supabase/client";
 import { fetchPublicSheet, parseSheetUrl } from "@/lib/charakterbogen";
 import { saveCharacterSheet } from "@/app/characters/sheet-actions";
 import { ChaboClips } from "./chabo-clips";
+import { ChaboMagic } from "./chabo-magic";
 import {
   BASIS_BUDGET,
   BASIS_MAX,
@@ -55,7 +57,7 @@ import {
   DEFAULT_FAMILY_TITLE,
 } from "@/lib/sheet-rules";
 import { formatModifier } from "@/lib/dice-conditions";
-import { cravingModifier, natureRank, natureStatus, stagedNature } from "@/lib/nature-stages";
+import { cravingModifier, magicStatusBonus, natureRank, natureStatus, stagedNature } from "@/lib/nature-stages";
 import { UPLOAD_CACHE } from "@/lib/upload-cache";
 
 // Jedes Attribut hat einen festen Farbton (dieselben Töne wie bei Ordnern und Seitenarten im Wiki).
@@ -176,6 +178,7 @@ export function Chabo({
   diceEnabled,
   talentDefs,
   natureDefs,
+  spellTemplates,
   choices = [],
 }: {
   characterId: string;
@@ -197,6 +200,8 @@ export function Chabo({
   // Talente und Naturen der Welt für einen noch leeren Bogen (ein gespeicherter bringt sie selbst mit)
   talentDefs?: TalentDef[];
   natureDefs?: NatureDef[];
+  // Zauber-Vorlagen der Welt (ohne Angabe die Standardliste)
+  spellTemplates?: SpellTemplate[];
   // Angaben aus den Auswahllisten der Welt (Wesen, Fraktion …), werden im Steckbrief mit angezeigt; geändert werden sie im Profil
   choices?: { label: string; value: string }[];
 }) {
@@ -270,7 +275,7 @@ export function Chabo({
   const statusDef = natureStatus(data.race, data.natureStatus);
   const rankDef = natureRank(data.race, data.natureRank);
   // Bei Werwolf und Vampir gibt es den Rang als Auswahl: das leere freie Feld „Rang“ entfällt dann (Ausgefülltes bleibt)
-  const replacedByRank = (f: { label: string; value: string }) => dice && staged !== null && f.label.trim().toLowerCase() === "rang" && !f.value.trim();
+  const replacedByRank = (f: { label: string; value: string }) => dice && staged !== null && staged.ranks.length > 0 && f.label.trim().toLowerCase() === "rang" && !f.value.trim();
 
   async function importLegacy() {
     if (!legacyUrl) return;
@@ -418,7 +423,7 @@ export function Chabo({
               {dice && staged && (
                 <>
                   <label className="flex items-center gap-2 text-fg-soft">
-                    Status
+                    {staged.statusLabel ?? "Status"}
                     <select value={data.natureStatus} onChange={(e) => commit(setNatureStatus(data, e.target.value))} className="max-w-full rounded-lg border border-line bg-app px-2.5 py-1.5 text-sm text-fg outline-none focus:border-accent">
                       {!statusDef && <option value="">Nicht gewählt</option>}
                       {staged.statuses.map((x) => (
@@ -428,7 +433,7 @@ export function Chabo({
                       ))}
                     </select>
                   </label>
-                  <label className="flex items-center gap-2 text-fg-soft">
+                  {staged.ranks.length > 0 && <label className="flex items-center gap-2 text-fg-soft">
                     Rang
                     <select value={data.natureRank} onChange={(e) => commit(setNatureRank(data, e.target.value))} className="rounded-lg border border-line bg-app px-2.5 py-1.5 text-sm text-fg outline-none focus:border-accent">
                       <option value="">Keiner</option>
@@ -438,10 +443,18 @@ export function Chabo({
                         </option>
                       ))}
                     </select>
-                  </label>
+                  </label>}
                   <p className="w-full text-xs text-muted">
-                    {statusDef ? `Selbstbeherrschung dauerhaft ${formatModifier(statusDef.permanent + (rankDef?.bonuses.SB ?? 0))}. ` : "Ohne Status bleibt die Selbstbeherrschung, wie sie ist. "}
-                    {staged.conditionLabel} (leicht bis sehr stark): {[1, 4].map((step) => formatModifier(cravingModifier(staged.conditionId, step, { race: data.race, status: data.natureStatus, rank: data.natureRank }) ?? 0)).join(" bis ")}.
+                    {statusDef ? `Selbstbeherrschung dauerhaft ${formatModifier(statusDef.permanent + (rankDef?.bonuses.SB ?? 0))}. ` : `Ohne ${(staged.statusLabel ?? "Status").toLowerCase()} bleibt die Selbstbeherrschung, wie sie ist. `}
+                    {staged.conditionId ? (
+                      <>
+                        {staged.conditionLabel} (leicht bis sehr stark): {[1, 4].map((step) => formatModifier(cravingModifier(staged.conditionId!, step, { race: data.race, status: data.natureStatus, rank: data.natureRank }) ?? 0)).join(" bis ")}.
+                      </>
+                    ) : (
+                      <>
+                        Magiekraft {formatModifier(magicStatusBonus({ race: data.race, status: data.natureStatus }).power)}, Zauberwürfe {formatModifier(magicStatusBonus({ race: data.race, status: data.natureStatus }).spell)}.
+                      </>
+                    )}
                   </p>
                 </>
               )}
@@ -778,6 +791,10 @@ export function Chabo({
           </ul>
         </div>
       </section>}
+
+      {dice && natureHasMagic(data.natureDefs, data.race) && (
+        <ChaboMagic data={data} editing={editing} canEdit={canEdit} errors={errors} natureName={raceLabel} templates={spellTemplates} onChange={(magic) => commit({ ...data, magic })} />
+      )}
 
       <section aria-label="Notizen" className={card}>
         <h2 className="font-serif text-xl text-fg">Notizen</h2>

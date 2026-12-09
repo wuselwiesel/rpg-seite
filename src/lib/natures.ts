@@ -3,12 +3,16 @@
 export const NATURE_ATTR_CODES = ["MU", "IG", "GE", "KO", "IN", "KK", "FF", "CH", "SB"] as const;
 export type NatureAttr = (typeof NATURE_ATTR_CODES)[number];
 
-export type NatureDef = { id: string; name: string; bonuses: Partial<Record<NatureAttr, number>> };
+// `magic`: Charaktere mit dieser Natur bekommen im Bogen den Bereich „Magie“ (magic.ts), zum Beispiel Hexen
+export type NatureDef = { id: string; name: string; bonuses: Partial<Record<NatureAttr, number>>; magic?: boolean };
 
 export const DEFAULT_NATURES: NatureDef[] = [
   { id: "werwolf", name: "Werwolf", bonuses: { MU: 3, GE: 5, KO: 5, KK: 5, CH: 1, SB: -5 } },
   { id: "vampir", name: "Vampir", bonuses: { GE: 5, KO: 5, IN: 3, KK: 3, CH: 5, SB: -5 } },
 ];
+
+// Vorlage für Welten mit Hexen (Variante A: Kopf und Gespür statt Körper); wird in den Welt-Einstellungen eingetragen, nicht automatisch
+export const HEXE_NATURE: NatureDef = { id: "hexe", name: "Hexe", magic: true, bonuses: { IG: 3, IN: 4, CH: 1, KO: -1, KK: -2 } };
 
 export const MAX_NATURES = 12;
 export const MAX_NATURE_NAME = 30;
@@ -44,7 +48,7 @@ export function parseNatureConfig(raw: unknown): NatureDef[] {
     }
     seenIds.add(id);
     seenNames.add(name.toLowerCase());
-    out.push({ id, name, bonuses });
+    out.push({ id, name, bonuses, ...(r.magic === true ? { magic: true } : {}) });
     if (out.length >= MAX_NATURES) break;
   }
   return out;
@@ -56,7 +60,13 @@ export function isDefaultNatures(list: NatureDef[]): boolean {
     list.every((n, i) => {
       const d = DEFAULT_NATURES[i];
       const keys = new Set([...Object.keys(n.bonuses), ...Object.keys(d.bonuses)]);
-      return n.id === d.id && n.name === d.name && [...keys].every((k) => (n.bonuses as Record<string, number>)[k] === (d.bonuses as Record<string, number>)[k]);
+      return n.id === d.id && n.name === d.name && !n.magic && [...keys].every((k) => (n.bonuses as Record<string, number>)[k] === (d.bonuses as Record<string, number>)[k]);
     })
   );
+}
+
+// Hat die Natur (Id) in dieser Welt Magie? „none“ und unbekannte Naturen: nein.
+export function natureHasMagic(defs: NatureDef[] | undefined, race: string | null | undefined): boolean {
+  if (!race || race === "none") return false;
+  return (defs ?? DEFAULT_NATURES).find((n) => n.id === race)?.magic === true;
 }

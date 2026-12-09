@@ -11,6 +11,7 @@ import { LAST_CHARACTERS_COOKIE } from "@/lib/last-characters";
 import { resolveLastCharacter } from "@/lib/last-characters-server";
 import { isDefaultTalents, parseTalentConfig } from "@/lib/talents";
 import { isDefaultNatures, parseNatureConfig } from "@/lib/natures";
+import { isDefaultSpells, parseSpellConfig } from "@/lib/magic";
 import { sanitizePostHtml } from "@/lib/sanitize";
 import { notifyWorldAdmins } from "@/lib/world-admin-notify";
 import { createNotification } from "@/lib/notifications";
@@ -234,6 +235,18 @@ export async function saveWorldSettings(worldId: string, _prevState: string | nu
     }
     const list = parseNatureConfig(raw);
     patch.nature_config = isDefaultNatures(list) ? null : list;
+  }
+
+  // Zauber-Vorlagen: das Feld gibt es nur, solange eine Natur mit Magie in der Welt ist; sonst bleibt die Liste unverändert
+  if (formData.has("spells")) {
+    let raw: unknown;
+    try {
+      raw = JSON.parse(String(formData.get("spells") ?? "[]"));
+    } catch {
+      return "Die Liste der Zauber ist ungültig.";
+    }
+    const list = parseSpellConfig(raw);
+    patch.spell_config = isDefaultSpells(list) ? null : list;
   }
 
   const supabase = await createClient();

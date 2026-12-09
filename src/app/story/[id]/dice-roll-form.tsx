@@ -6,7 +6,10 @@ import { createDiceRoll, getLuckPointsRemaining, rerollWithLuck, type DiceRollSt
 import { parseSheetUrl, fetchPublicSheet } from "@/lib/charakterbogen";
 import { DEFAULT_TALENTS, parseTalentConfig, type TalentDef } from "@/lib/talents";
 import { getStatOptions, luckPointsFromGl, type StatOption } from "@/lib/charakterbogen-stats";
-import { normalizeSheet } from "@/lib/sheet-rules";
+import { normalizeSheet, type SheetData } from "@/lib/sheet-rules";
+import { DEFAULT_NATURES, natureHasMagic, parseNatureConfig } from "@/lib/natures";
+import { exhaustedModifier, spellOptions, spellRoll } from "@/lib/spell-roll";
+import { EXHAUSTED_PENALTY } from "@/lib/magic";
 import { natureStateOf, type NatureState } from "@/lib/nature-stages";
 import { attrsForStat, CONDITIONS_EVENT, conditionText, formatModifier, rollModifier, type StoredCondition } from "@/lib/dice-conditions";
 import { createClient } from "@/lib/supabase/client";
@@ -65,6 +68,9 @@ export function DiceRollForm({
   const [die, setDie] = useState(20);
   const [target, setTarget] = useState("");
   const [statOptions, setStatOptions] = useState<StatOption[]>([]);
+  // Bogen einer Hexe (sonst null): für die Zauber in der Auswahl; sheetVersion lädt ihn nach einem Wurf neu (die Kraft sinkt)
+  const [magicSheet, setMagicSheet] = useState<SheetData | null>(null);
+  const [sheetVersion, setSheetVersion] = useState(0);
   const wasPending = useRef(false);
 
   const [luckRemaining, setLuckRemaining] = useState<number | null>(null);
@@ -76,8 +82,12 @@ export function DiceRollForm({
   const [lastSuccess, setLastSuccess] = useState<boolean | null>(null);
   const [luckDismissed, setLuckDismissed] = useState(false);
 
+  const spellList = magicSheet ? spellOptions(magicSheet) : [];
   const stateText = conditionText(conditions);
-  const stateModifier = rollModifier(conditions, attrsForStat(statName, talents), nature);
+  const spellInfo = magicSheet && statName ? spellRoll(magicSheet, statName) : null;
+  const stateModifier = rollModifier(conditions, spellInfo?.attrs ?? attrsForStat(statName, talents), nature);
+  const exhausted = magicSheet !== null && !spellInfo && value !== "" && exhaustedModifier(magicSheet) !== 0;
+  const tooLittlePower = spellInfo !== null && spellInfo.left < spellInfo.cost;
   const glueckOption = statOptions.find((o) => o.category === "Attribut" && o.name === "Glück");
   // Anzahl der Glückspunkte pro Szene (nicht der Glück-Wert selbst).
   const luckMax = glueckOption ? luckPointsFromGl(glueckOption.base ?? glueckOption.value) : 0;
@@ -90,12 +100,16 @@ export function DiceRollForm({
         const { data } = await createClient().from("character_sheets").select("data").eq("character_id", writerId).maybeSingle<{ data: unknown }>();
         if (cancelled) return;
         if (data) {
-          const { data: world } = await createClient().from("worlds").select("talent_config").eq("id", worldId).maybeSingle<{ talent_config: unknown }>();
+          const { data: world } = await createClient().from("worlds").select("talent_config, nature_config").eq("id", worldId).maybeSingle<{ talent_config: unknown; nature_config: unknown }>();
           if (cancelled) return;
-          setStatOptions(getStatOptions(normalizeSheet(data.data, world?.talent_config ? parseTalentConfig(world.talent_config) : undefined)));
+          const natures = world?.nature_config != null ? parseNatureConfig(world.nature_config) : DEFAULT_NATURES;
+          const sheet = normalizeSheet(data.data, world?.talent_config ? parseTalentConfig(world.talent_config) : undefined, natures);
+          setStatOptions(getStatOptions(sheet));
+          setMagicSheet(natureHasMagic(natures, sheet.race) ? sheet : null);
           return;
         }
         const ref = sheetUrl ? parseSheetUrl(sheetUrl) : null;
+        setMagicSheet(null);
         if (!ref) {
           setStatOptions([]);
           return;
@@ -110,7 +124,7 @@ export function DiceRollForm({
     return () => {
       cancelled = true;
     };
-  }, [sheetUrl, writerId, worldId]);
+  }, [sheetUrl, writerId, worldId, sheetVersion]);
 
   // Zustände laden, auch nach jeder Änderung über dem Schreibfeld
   useEffect(() => {
@@ -173,6 +187,8 @@ export function DiceRollForm({
       setBonus("");
       setTarget("");
       setRerollError(null);
+      // Nach einem Zauber ist die Magiekraft gesunken: Bogen neu laden
+      if (spellInfo) setSheetVersion((v) => v + 1);
     }
     wasPending.current = pending;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -222,13 +238,13 @@ export function DiceRollForm({
         />
       </label>
 
-      {statOptions.length > 0 && (
+      {(statOptions.length > 0 || spellList.length > 0) && (
         <label className="flex flex-col gap-1 text-sm text-fg-soft">
           Wert übernehmen (optional)
           <select
             defaultValue=""
             onChange={(e) => {
-              const opt = statOptions.find((o) => o.name === e.target.value);
+              const opt = statOptions.find((o) => o.name === e.target.value) ?? spellList.find((o) => o.name === e.target.value);
               if (!opt) return;
               setValue(String(opt.value));
               setStatName(opt.name);
@@ -257,6 +273,15 @@ export function DiceRollForm({
                   </option>
                 ))}
             </optgroup>
+            {spellList.length > 0 && (
+              <optgroup label="Zauber">
+                {spellList.map((o) => (
+                  <option key={o.name} value={o.name}>
+                    {o.name.replace(/^Zauber: /, "")} · Stufe {o.level} · {o.cost} Kraft ({o.value})
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
         </label>
       )}
@@ -324,6 +349,18 @@ export function DiceRollForm({
           </select>
         </label>
       </div>
+      {spellInfo && (
+        <p className={`-mt-1 rounded-lg border px-3 py-2 text-xs ${tooLittlePower ? "border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300" : "border-line bg-surface text-fg-soft"}`}>
+          Magiekraft: {spellInfo.left} von {spellInfo.max}. „{spellInfo.spell.name}“ kostet {spellInfo.cost}.
+          <span className="mt-0.5 block font-medium text-fg">{tooLittlePower ? "Zu wenig Kraft für diesen Zauber." : `${spellInfo.penalty === 0 ? "Keine Erschwernis aus Stufe und Erfahrung." : `${formatModifier(spellInfo.penalty)} auf diese Probe (Stufe und Erfahrung).`}`}</span>
+          {spellInfo.price && <span className="mt-0.5 block">Ab Stufe 3 verlangt die Natur einen Preis, den du im Spiel selbst beschreibst (Nasenbluten, Schwäche, ein Zeichen).</span>}
+        </p>
+      )}
+      {exhausted && (
+        <p className="-mt-1 rounded-lg border border-line bg-surface px-3 py-2 text-xs text-fg-soft">
+          Ausgelaugt (keine Magiekraft mehr): <span className="font-medium text-fg">{formatModifier(EXHAUSTED_PENALTY)} auf diese Probe</span>
+        </p>
+      )}
       {value !== "" && stateText && (
         <p className="-mt-1 rounded-lg border border-line bg-surface px-3 py-2 text-xs text-fg-soft">
           Zustände: {stateText}
@@ -351,7 +388,7 @@ export function DiceRollForm({
 
       <button
         type="submit"
-        disabled={pending}
+        disabled={pending || tooLittlePower}
         className="flex items-center gap-2 self-start rounded-md bg-accent-strong px-4 py-1.5 text-sm font-medium text-on-accent-strong transition hover:opacity-90 disabled:opacity-50"
       >
         <Dices className="h-4 w-4" strokeWidth={2} />

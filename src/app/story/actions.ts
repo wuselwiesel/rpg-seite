@@ -26,7 +26,11 @@ import { natureStateOf } from "@/lib/nature-stages";
 import { attrsForStat, conditionText, rollModifier, type StoredCondition } from "@/lib/dice-conditions";
 import { effectiveRollValue, rollSucceeds } from "@/lib/roll-rules";
 import { getStatOptions } from "@/lib/charakterbogen-stats";
-import { normalizeSheet } from "@/lib/sheet-rules";
+import { normalizeSheet, type SheetData } from "@/lib/sheet-rules";
+import { natureHasMagic } from "@/lib/natures";
+import { normalizeMagic } from "@/lib/magic";
+import { exhaustedModifier, isSpellStat, spellRoll } from "@/lib/spell-roll";
+import { getCharacterNatures } from "@/lib/world-natures";
 import { DEFAULT_TALENTS, parseTalentConfig } from "@/lib/talents";
 import { columnsFromDates, parsePageDates } from "@/lib/wiki-calendar";
 import { readSceneTime, type SceneTimeInput } from "@/lib/scene-clock";
@@ -1319,6 +1323,12 @@ type RollParams = {
 // Wurde ein Wert aus dem Charakterbogen übernommen (statName), zählt immer der Bogen des schreibenden Charakters,
 // nie ein Wert aus dem Browser (zum Beispiel vom zuvor gewählten Charakter). null = Charakter hat keinen ChaBo (alter Bogen-Link), dann gilt der Wert aus dem Formular.
 async function sheetStatValue(supabase: SupabaseClient, worldId: string, characterId: string, statName: string): Promise<{ value: number } | { error: string } | null> {
+  // Zauber: der Wert des Zweigs aus dem Bogen der Hexe
+  if (isSpellStat(statName)) {
+    const magic = await loadMagicSheet(supabase, characterId);
+    const spell = magic ? spellRoll(magic, statName) : null;
+    return spell ? { value: spell.value } : { error: `„${statName}“ steht nicht im Charakterbogen dieses Charakters.` };
+  }
   const { data: sheet } = await supabase.from("character_sheets").select("data").eq("character_id", characterId).maybeSingle<{ data: unknown }>();
   if (!sheet) return null;
   const { data: world } = await supabase.from("worlds").select("talent_config").eq("id", worldId).maybeSingle<{ talent_config: unknown }>();
@@ -1329,11 +1339,11 @@ async function sheetStatValue(supabase: SupabaseClient, worldId: string, charact
 }
 
 // Was die Zustände des Charakters an dieser Probe ändern (je nach Attribut oder Talent), samt Text für den Eintrag
-async function conditionEffect(supabase: SupabaseClient, characterId: string, statName: string | null): Promise<{ text: string | null; modifier: number }> {
+async function conditionEffect(supabase: SupabaseClient, characterId: string, statName: string | null, spellAttrs: string[] | null = null): Promise<{ text: string | null; modifier: number }> {
   const { data: rows } = await supabase.from("character_conditions").select("condition_id, level").eq("character_id", characterId).returns<StoredCondition[]>();
   if (!rows?.length) return { text: null, modifier: 0 };
-  let attrs = attrsForStat(statName, DEFAULT_TALENTS);
-  if (statName) {
+  let attrs = spellAttrs ?? attrsForStat(statName, DEFAULT_TALENTS);
+  if (statName && !spellAttrs) {
     // Welten können eigene Talente haben
     const { data: character } = await supabase.from("characters").select("worlds(talent_config)").eq("id", characterId).maybeSingle<{ worlds: { talent_config: unknown } | null }>();
     const config = character?.worlds?.talent_config;
@@ -1341,6 +1351,44 @@ async function conditionEffect(supabase: SupabaseClient, characterId: string, st
   }
   const { data: sheet } = await supabase.from("character_sheets").select("data").eq("character_id", characterId).maybeSingle<{ data: unknown }>();
   return { text: conditionText(rows), modifier: rollModifier(rows, attrs, natureStateOf(sheet?.data)) };
+}
+
+// Bogen einer Hexe (Natur mit Magie) mit den Naturen der Welt; null, wenn es keinen Bogen gibt oder der Charakter nicht zaubern kann
+async function loadMagicSheet(supabase: SupabaseClient, characterId: string): Promise<SheetData | null> {
+  const { data: sheet } = await supabase.from("character_sheets").select("data").eq("character_id", characterId).maybeSingle<{ data: unknown }>();
+  if (!sheet) return null;
+  const natures = await getCharacterNatures(characterId);
+  const data = normalizeSheet(sheet.data, undefined, natures);
+  return natureHasMagic(natures, data.race) ? data : null;
+}
+
+// Was Magie an einer Probe ändert: beim Zauber die Erschwernis (Stufe und Erfahrung), bei jeder anderen Probe „ausgelaugt“ (0 Kraft)
+type MagicEffect = { modifier: number; text: string | null; spellAttrs: string[] | null; cost: number; max: number; price: boolean };
+const NO_MAGIC: MagicEffect = { modifier: 0, text: null, spellAttrs: null, cost: 0, max: 0, price: false };
+async function magicEffect(supabase: SupabaseClient, characterId: string, statName: string | null): Promise<MagicEffect> {
+  const magic = await loadMagicSheet(supabase, characterId);
+  if (!magic) return NO_MAGIC;
+  if (isSpellStat(statName)) {
+    const spell = spellRoll(magic, statName);
+    return spell ? { modifier: spell.penalty, text: `Stufe ${spell.spell.level}`, spellAttrs: spell.attrs, cost: spell.cost, max: spell.max, price: spell.price } : NO_MAGIC;
+  }
+  const modifier = exhaustedModifier(magic);
+  return modifier ? { ...NO_MAGIC, modifier, text: "ausgelaugt" } : NO_MAGIC;
+}
+
+// Magiekraft abziehen (nach einem Zauberwurf). Der Bogen wird nur um die verbrauchte Kraft ergänzt, alles andere bleibt, wie es ist.
+async function spendMagic(supabase: SupabaseClient, characterId: string, cost: number, max: number) {
+  const { data: sheet } = await supabase.from("character_sheets").select("data").eq("character_id", characterId).maybeSingle<{ data: unknown }>();
+  if (!sheet || !sheet.data || typeof sheet.data !== "object") return;
+  const raw = sheet.data as Record<string, unknown>;
+  const magic = normalizeMagic(raw.magic);
+  const { error } = await supabase
+    .from("character_sheets")
+    .update({ data: { ...raw, magic: { ...magic, used: Math.min(max, magic.used + cost) } }, updated_at: new Date().toISOString() })
+    .eq("character_id", characterId);
+  if (error) return;
+  revalidatePath(`/characters/${characterId}`);
+  revalidatePath(`/characters/${characterId}/chabo`);
 }
 
 // Für die Anzeige im Würfeln-Formular, bevor überhaupt gewürfelt wurde.
@@ -1426,6 +1474,8 @@ async function performDiceRoll(
   params: RollParams,
   luckRemaining: number | null,
   spentLuck: boolean,
+  // Zauberwurf: kostet Magiekraft (ein Glücks-Reroll desselben Wurfs kostet nichts mehr)
+  chargeSpell = false,
 ): Promise<DiceRollState> {
   const { characterId, label, statName, value, die, targetCharacterId } = params;
   const mask = await getWriterMask(supabase, storyPostId, characterId);
@@ -1436,7 +1486,9 @@ async function performDiceRoll(
 
   // Zustände des Charakters (z. B. betrunken und verletzt): der Server rechnet sie bei jeder Probe selbst ein,
   // damit niemand sie weglassen oder ändern kann
-  const effect = value === null ? { text: null, modifier: 0 } : await conditionEffect(supabase, characterId, statName);
+  const magicFx = value === null ? NO_MAGIC : await magicEffect(supabase, characterId, statName);
+  const conditions = value === null ? { text: null, modifier: 0 } : await conditionEffect(supabase, characterId, statName, magicFx.spellAttrs);
+  const effect = { text: [conditions.text, magicFx.text].filter(Boolean).join(", ") || null, modifier: conditions.modifier + magicFx.modifier };
   const total = params.bonus + effect.modifier;
 
   const result = 1 + Math.floor(Math.random() * die);
@@ -1454,7 +1506,7 @@ async function performDiceRoll(
   const content =
     value === null
       ? `${verb} ${what}: ${result} (W${die})`
-      : `${verb} ${what}: ${result}/${effectiveValue}${shown.bonus !== 0 ? ` (${shown.value}${shown.bonus > 0 ? "+" : ""}${shown.bonus})` : ""} (W${die}) – ${success ? "Erfolg" : "Misserfolg"}`;
+      : `${verb} ${what}: ${result}/${effectiveValue}${shown.bonus !== 0 ? ` (${shown.value}${shown.bonus > 0 ? "+" : ""}${shown.bonus})` : ""} (W${die}) – ${success ? "Erfolg" : "Misserfolg"}${magicFx.price ? ", der Preis wird fällig" : ""}`;
 
   const { data: scene } = await supabase.from("story_posts").select("world_id").eq("id", storyPostId).maybeSingle();
   const target = targetCharacterId && scene ? await resolveRollTarget(supabase, storyPostId, scene.world_id, targetCharacterId) : null;
@@ -1479,6 +1531,8 @@ async function performDiceRoll(
   });
 
   if (error) return { error: error.message, luckRemaining: null };
+
+  if (chargeSpell && magicFx.cost > 0) await spendMagic(supabase, characterId, magicFx.cost, magicFx.max);
 
   // Bei einem Wurf auf jemanden gibt es schon die Wurf-Benachrichtigung.
   const targetKey = target?.maskId ? maskKey(target.maskId) : (target?.characterId ?? "");
@@ -1539,10 +1593,18 @@ export async function createDiceRoll(
   if (!characterId) return { error: "Du brauchst zuerst einen Charakter in dieser Welt.", luckRemaining: null };
 
   let rollValue = value;
+  const casting = isSpellStat(statName);
   if (statName) {
     const fromSheet = await sheetStatValue(supabase, worldId, characterId, statName);
     if (fromSheet && "error" in fromSheet) return { error: fromSheet.error, luckRemaining: null };
     if (fromSheet) rollValue = fromSheet.value;
+  }
+  // Ein Zauber kostet Magiekraft; reicht sie nicht, gibt es keinen Wurf
+  if (casting && statName) {
+    const magic = await loadMagicSheet(supabase, characterId);
+    const spell = magic ? spellRoll(magic, statName) : null;
+    if (!spell) return { error: `„${statName}“ steht nicht im Charakterbogen dieses Charakters.`, luckRemaining: null };
+    if (spell.left < spell.cost) return { error: `Zu wenig Magiekraft: „${spell.spell.name}“ kostet ${spell.cost}, übrig sind ${spell.left} von ${spell.max}.`, luckRemaining: null };
   }
 
   const luckRemaining = luckMax === null ? null : await getLuckRemaining(supabase, storyPostId, characterId, luckMax);
@@ -1554,6 +1616,7 @@ export async function createDiceRoll(
     { characterId, label, statName, value: rollValue, bonus, die, targetCharacterId, branchId: branchIdFrom(formData) },
     luckRemaining,
     false,
+    casting,
   );
 }
 

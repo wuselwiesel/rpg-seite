@@ -10584,3 +10584,10 @@ create policy wiki_quotes_delete on public.wiki_quotes
   for delete to authenticated using (created_by = (select auth.uid()) or public.is_world_admin(world_id));
 
 notify pgrst, 'reload schema';
+
+-- ---------------------------------------------------------------------------
+-- Zauber-Vorlagen einer Welt (Name, Zweig, Stufe je Zauber) für Naturen mit Magie, zum Beispiel die Hexe.
+-- null = die mitgelieferte Standardliste (14 Zauber im Stil von Vampire Diaries).
+alter table public.worlds add column if not exists spell_config jsonb;
+
+notify pgrst, 'reload schema';

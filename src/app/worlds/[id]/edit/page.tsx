@@ -10,6 +10,7 @@ import { ChevronRight } from "lucide-react";
 import { getWorldChoiceLists } from "@/lib/choice-lists-data";
 import { DEFAULT_TALENTS, parseTalentConfig } from "@/lib/talents";
 import { DEFAULT_NATURES, parseNatureConfig } from "@/lib/natures";
+import { DEFAULT_SPELL_TEMPLATES, parseSpellConfig } from "@/lib/magic";
 import { parseMutedEvents } from "@/lib/world-admin-events";
 
 export const metadata = { title: "Welt bearbeiten" };
@@ -47,6 +48,8 @@ export default async function EditWorldPage({ params }: PageProps<"/worlds/[id]/
 
   const natureRaw = (world as unknown as { nature_config?: unknown }).nature_config;
   const naturesInitial = natureRaw != null ? parseNatureConfig(natureRaw) : DEFAULT_NATURES;
+  const spellRaw = (world as unknown as { spell_config?: unknown }).spell_config;
+  const spellsInitial = spellRaw != null ? parseSpellConfig(spellRaw) : DEFAULT_SPELL_TEMPLATES;
 
   const listsSlot = (
     <section id="listen" data-tour="welt-auswahllisten" className="mt-4 scroll-mt-20 border-t border-line pt-6">
@@ -81,7 +84,7 @@ export default async function EditWorldPage({ params }: PageProps<"/worlds/[id]/
       <h1 className="mb-4 font-serif text-3xl text-fg">{world.name}</h1>
       <WorldAdminTabs worldId={world.id} />
 
-      <EditWorldForm world={world} welcomeInitial={world.welcome_html ?? ""} talentsInitial={talentsInitial} naturesInitial={naturesInitial} clockOpen={!!clock?.open_to_all} listsSlot={listsSlot} notifySlot={<AdminNotifySwitches worldId={world.id} mutedInitial={mutedEvents} />} />
+      <EditWorldForm world={world} welcomeInitial={world.welcome_html ?? ""} talentsInitial={talentsInitial} naturesInitial={naturesInitial} spellsInitial={spellsInitial} clockOpen={!!clock?.open_to_all} listsSlot={listsSlot} notifySlot={<AdminNotifySwitches worldId={world.id} mutedInitial={mutedEvents} />} />
 
       {isOwner && (
         <div data-tour="welt-loeschen" className="mt-8 border-t border-line pt-6">

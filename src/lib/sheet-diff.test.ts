@@ -86,3 +86,19 @@ describe("mergeWithRecent", () => {
     expect(mergeWithRecent({ from: null, to: null }, { key: "notes", label: "Notizen", from: null, to: null })).toEqual({ kind: "update", to: null });
   });
 });
+
+describe("diffSheets: Magie", () => {
+  const witch = (patch: Partial<SheetData["magic"]>) => ({ ...emptySheet(), attrBasis: { IG: "10", IN: "10", MU: "10", SB: "10", FF: "10", CH: "10" }, magic: { ...emptySheet().magic, ...patch } });
+  const spell = { id: "z1", name: "Ortungszauber", branch: "zauberei" as const, level: 1 as const, note: "" };
+
+  it("neuer und entfernter Zauber", () => {
+    const base = witch({});
+    expect(diffSheets(base, witch({ spells: [spell] }))).toEqual([{ key: "spell:z1", label: "Zauber", from: null, to: "Ortungszauber (Zauberei und Siegel, Stufe 1)" }]);
+    expect(diffSheets(witch({ spells: [spell] }), base)).toEqual([{ key: "spell:z1", label: "Zauber", from: "Ortungszauber (Zauberei und Siegel, Stufe 1)", to: null }]);
+  });
+
+  it("Zweig-Bonus ja, verbrauchte Magiekraft nein", () => {
+    expect(diffSheets(witch({}), witch({ used: 3 }))).toEqual([]);
+    expect(diffSheets(witch({}), witch({ bonus: { natur: "2" } }))).toEqual([{ key: "magic:natur", label: "Naturmagie", from: "10", to: "12" }]);
+  });
+});

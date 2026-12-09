@@ -1,6 +1,7 @@
 // Vergleich zweier ChaBo-Stände für den Verlauf in der Redaktion: Was hat sich geändert (Feld, alter und neuer Wert)?
-import { natureRank, natureStatus } from "@/lib/nature-stages";
-import { raceOptions, attrRows, talentRows, type SheetData } from "@/lib/sheet-rules";
+import { natureRank, natureStatus, stagedNature } from "@/lib/nature-stages";
+import { branchOf } from "@/lib/magic";
+import { raceOptions, attrRows, magicRows, talentRows, type SheetData } from "@/lib/sheet-rules";
 
 export type SheetChange = { key: string; label: string; from: string | null; to: string | null };
 
@@ -46,7 +47,7 @@ export function diffSheets(prev: SheetData | null, next: SheetData): SheetChange
 
   // Status und Rang (ein Wechsel der Natur steht schon oben)
   if (prev.race === next.race) {
-    if (prev.natureStatus !== next.natureStatus) changes.push({ key: "natureStatus", label: "Status", from: natureStatus(prev.race, prev.natureStatus)?.label ?? null, to: natureStatus(next.race, next.natureStatus)?.label ?? null });
+    if (prev.natureStatus !== next.natureStatus) changes.push({ key: "natureStatus", label: stagedNature(next.race)?.statusLabel ?? "Status", from: natureStatus(prev.race, prev.natureStatus)?.label ?? null, to: natureStatus(next.race, next.natureStatus)?.label ?? null });
     if (prev.natureRank !== next.natureRank) changes.push({ key: "natureRank", label: "Rang", from: natureRank(prev.race, prev.natureRank)?.label ?? null, to: natureRank(next.race, next.natureRank)?.label ?? null });
   }
 
@@ -71,6 +72,19 @@ export function diffSheets(prev: SheetData | null, next: SheetData): SheetChange
     if (!b || t.bonus === b.bonus) continue;
     changes.push({ key: `talent:${t.slug}`, label: t.name, from: show(b.total), to: show(t.total) });
   }
+
+  // Magie: Bonus je Zweig und die Zauberliste. Die Magiekraft selbst ändert sich im Spiel ständig und steht nicht im Verlauf.
+  const mBefore = magicRows(prev);
+  for (const m of magicRows(next)) {
+    const b = mBefore.find((x) => x.id === m.id);
+    if (!b || m.bonus === b.bonus) continue;
+    changes.push({ key: `magic:${m.id}`, label: m.name, from: show(b.total), to: show(m.total) });
+  }
+  const spellLine = (s: SheetData["magic"]["spells"][number]) => `${s.name.trim() || "Zauber"} (${branchOf(s.branch)?.name ?? s.branch}, Stufe ${s.level})`;
+  const spellsBefore = new Map(prev.magic.spells.map((s) => [s.id, spellLine(s)]));
+  const spellsAfter = new Map(next.magic.spells.map((s) => [s.id, spellLine(s)]));
+  for (const [id, line] of spellsAfter) if (spellsBefore.get(id) !== line) changes.push({ key: `spell:${id}`, label: spellsBefore.has(id) ? "Zauber geändert" : "Zauber", from: spellsBefore.get(id) ?? null, to: clip(line) });
+  for (const [id, line] of spellsBefore) if (!spellsAfter.has(id)) changes.push({ key: `spell:${id}`, label: "Zauber", from: clip(line), to: null });
 
   if ((prev.portraitUrl ?? "") !== (next.portraitUrl ?? "")) changes.push({ key: "portrait", label: "Bild", from: null, to: null });
   changes.push(...diffRows(prev.personalFields, next.personalFields, "personal", (l) => l));

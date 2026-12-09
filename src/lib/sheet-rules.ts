@@ -3,7 +3,8 @@
 import { ATTR_TABLE, luckPointsFromGl } from "@/lib/charakterbogen-stats";
 import { DEFAULT_TALENTS, talentSlug, RENAMED_TALENT_SLUGS, type TalentDef } from "@/lib/talents";
 import { DEFAULT_NATURES, type NatureDef } from "@/lib/natures";
-import { natureRank, natureStatus, stagedNature } from "@/lib/nature-stages";
+import { magicStatusBonus, natureRank, natureStatus, stagedNature } from "@/lib/nature-stages";
+import { MAGIC_BONUS_BUDGET, MAGIC_BONUS_MAX, MAGIC_BONUS_MIN, MAGIC_BRANCHES, MAGIC_VALUE_MAX, emptyMagic, maxPower, normalizeMagic, type BranchId, type MagicData } from "@/lib/magic";
 
 export const BASIS_MIN = 1;
 export const BASIS_MAX = 19;
@@ -71,6 +72,8 @@ export type SheetData = {
   talentBasis: Record<string, string>;
   talentBonus: Record<string, string>;
   notesBlocks: NoteBlock[];
+  // Magie (Hexen u. a.): wird immer mitgespeichert, angezeigt nur bei einer Natur mit Magie (magic.ts)
+  magic: MagicData;
 };
 
 export function emptySheet(): SheetData {
@@ -88,6 +91,7 @@ export function emptySheet(): SheetData {
     talentBasis: {},
     talentBonus: {},
     notesBlocks: [{ label: "Notizen", html: "" }],
+    magic: emptyMagic(),
   };
 }
 
@@ -157,6 +161,38 @@ export function luckAvailable(data: SheetData): number {
   return Math.max(0, luckTotal(data) - Math.max(0, data.luckPointsUsed || 0));
 }
 
+export type MagicRow = { id: BranchId; name: string; attrs: readonly [string, string]; hint: string; dark: boolean; basis: number | null; bonus: number | null; total: number | null; capped: boolean };
+
+// Zweige wie Talente: Durchschnitt der zwei Attribute plus Bonus, höchstens 19
+export function magicRows(data: SheetData): MagicRow[] {
+  const totals = new Map(attrRows(data).map((r) => [r.code, r.total]));
+  return MAGIC_BRANCHES.map((b) => {
+    const a1 = totals.get(b.attrs[0]);
+    const a2 = totals.get(b.attrs[1]);
+    const basis = a1 != null && a2 != null ? Math.round((a1 + a2) / 2) : null;
+    const bo = parseWhole(data.magic.bonus[b.id]);
+    const bonus = bo != null && !Number.isNaN(bo) ? bo : null;
+    const raw = basis == null ? null : basis + (bonus ?? 0);
+    const total = raw == null ? null : Math.min(MAGIC_VALUE_MAX, raw);
+    return { id: b.id, name: b.name, attrs: b.attrs, hint: b.hint, dark: "dark" in b && b.dark === true, basis, bonus, total, capped: raw != null && raw > MAGIC_VALUE_MAX };
+  });
+}
+
+export function magicBudget(data: SheetData) {
+  const used = magicRows(data).reduce((s, r) => s + (r.bonus ?? 0), 0);
+  return { used, remaining: MAGIC_BONUS_BUDGET - used };
+}
+
+// Wert eines Zweigs (für den Zauberwurf); null, solange die Attribute fehlen
+export function magicBranchValue(data: SheetData, branch: string): number | null {
+  return magicRows(data).find((r) => r.id === branch)?.total ?? null;
+}
+
+export function magicMax(data: SheetData): number {
+  const totals = new Map(attrRows(data).map((r) => [r.code, r.total]));
+  return Math.max(1, maxPower(totals.get("IG") ?? null, totals.get("IN") ?? null) + magicStatusBonus({ race: data.race, status: data.natureStatus }).power);
+}
+
 // Boni eines Rangs auf die Bogenwerte addieren (sign 1) oder wieder abziehen (sign -1)
 function shiftRank(attrBonus: Record<string, string>, race: string, rank: string, sign: 1 | -1) {
   for (const [code, v] of Object.entries(natureRank(race, rank)?.bonuses ?? {})) {
@@ -212,7 +248,7 @@ export function setNatureRank(data: SheetData, requested: string): SheetData {
 }
 
 // Fehler je Feld und für die Budgets. Leere Felder sind gültig.
-export type SheetErrors = { attrBasis: Record<string, string>; attrBonus: Record<string, string>; talentBonus: Record<string, string>; budget: string[] };
+export type SheetErrors = { attrBasis: Record<string, string>; attrBonus: Record<string, string>; talentBonus: Record<string, string>; magicBonus: Record<string, string>; budget: string[] };
 
 function rangeError(raw: string | undefined, min: number, max: number): string | null {
   const n = parseWhole(raw);
@@ -223,7 +259,7 @@ function rangeError(raw: string | undefined, min: number, max: number): string |
 }
 
 export function validateSheet(data: SheetData): SheetErrors {
-  const errors: SheetErrors = { attrBasis: {}, attrBonus: {}, talentBonus: {}, budget: [] };
+  const errors: SheetErrors = { attrBasis: {}, attrBonus: {}, talentBonus: {}, magicBonus: {}, budget: [] };
   for (const a of ATTR_TABLE) {
     const e1 = rangeError(data.attrBasis[a.code], BASIS_MIN, BASIS_MAX);
     if (e1) errors.attrBasis[a.code] = e1;
@@ -237,6 +273,12 @@ export function validateSheet(data: SheetData): SheetErrors {
     const e = rangeError(data.talentBonus[slug], TALENT_BONUS_MIN, TALENT_BONUS_MAX);
     if (e) errors.talentBonus[slug] = e;
   }
+  for (const { id } of MAGIC_BRANCHES) {
+    const e = rangeError(data.magic.bonus[id], MAGIC_BONUS_MIN, MAGIC_BONUS_MAX);
+    if (e) errors.magicBonus[id] = e;
+  }
+  const mb = magicBudget(data);
+  if (mb.remaining < 0) errors.budget.push(`${-mb.remaining} Magiepunkte zu viel (max. ${MAGIC_BONUS_BUDGET})`);
   const b = budgets(data);
   if (b.basisRemaining < 0) errors.budget.push(`${-b.basisRemaining} Attributpunkte zu viel (max. ${BASIS_BUDGET})`);
   if (b.talentRemaining < 0) errors.budget.push(`${-b.talentRemaining} Talentpunkte zu viel (max. ${TALENT_BONUS_BUDGET})`);
@@ -244,7 +286,7 @@ export function validateSheet(data: SheetData): SheetErrors {
 }
 
 export function hasErrors(e: SheetErrors): boolean {
-  return Object.keys(e.attrBasis).length + Object.keys(e.attrBonus).length + Object.keys(e.talentBonus).length + e.budget.length > 0;
+  return Object.keys(e.attrBasis).length + Object.keys(e.attrBonus).length + Object.keys(e.talentBonus).length + Object.keys(e.magicBonus).length + e.budget.length > 0;
 }
 
 const clip = (v: unknown, n: number) => String(v ?? "").slice(0, n);
@@ -317,6 +359,7 @@ export function normalizeSheet(raw: unknown, talentDefs?: TalentDef[], natureDef
     talentBasis: {},
     talentBonus,
     notesBlocks,
+    magic: normalizeMagic(r.magic),
   };
   return withDerived(data);
 }

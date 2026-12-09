@@ -3,6 +3,7 @@ import { getWorldDiceEnabled } from "@/lib/world-dice";
 import { chaboLabel } from "@/lib/chabo-label";
 import { getWorldTalents } from "@/lib/world-talents";
 import { getWorldNatures } from "@/lib/world-natures";
+import { getWorldSpells } from "@/lib/world-spells";
 import { PresenceControl, PresenceDot } from "@/components/character-presence";
 import { BadgeRow } from "@/components/badge-row";
 import { CharacterTimeline } from "@/components/character-timeline";
@@ -503,7 +504,7 @@ export default async function CharacterProfilePage({
                 </Link>
               </div>
             )}
-            <Chabo key={id} diceEnabled={await getWorldDiceEnabled(character.world_id)} talentDefs={await getWorldTalents(character.world_id)} natureDefs={await getWorldNatures(character.world_id)} characterId={id} characterName={character.name} profileImageUrl={character.avatar_url} initial={sheet} editable={canEdit} mentionCharacters={mentionCharacters} randomLists={randomLists} variant="panel" choices={choiceList} />
+            <Chabo key={id} diceEnabled={await getWorldDiceEnabled(character.world_id)} talentDefs={await getWorldTalents(character.world_id)} natureDefs={await getWorldNatures(character.world_id)} spellTemplates={await getWorldSpells(character.world_id)} characterId={id} characterName={character.name} profileImageUrl={character.avatar_url} initial={sheet} editable={canEdit} mentionCharacters={mentionCharacters} randomLists={randomLists} variant="panel" choices={choiceList} />
           </div>
         ) : (
           <>

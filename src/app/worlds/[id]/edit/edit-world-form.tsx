@@ -12,8 +12,10 @@ import { PermissionFields } from "@/components/permission-fields";
 import { parsePermissions } from "@/lib/world-permissions";
 import type { TalentDef } from "@/lib/talents";
 import type { NatureDef } from "@/lib/natures";
+import type { SpellTemplate } from "@/lib/magic";
 import { TalentEditor } from "./talent-editor";
 import { NatureEditor } from "./nature-editor";
+import { SpellEditor } from "./spell-editor";
 
 // Alle Einstellungen einer Welt in einem Formular mit einem Speichern-Knopf, der am unteren Rand mitläuft.
 // listsSlot: der (serverseitig gerenderte) Abschnitt „Auswahllisten“, der zwischen Willkommen und Talenten steht.
@@ -22,6 +24,7 @@ export function EditWorldForm({
   welcomeInitial,
   talentsInitial,
   naturesInitial,
+  spellsInitial,
   clockOpen,
   listsSlot,
   notifySlot,
@@ -30,6 +33,7 @@ export function EditWorldForm({
   welcomeInitial: string;
   talentsInitial: TalentDef[];
   naturesInitial: NatureDef[];
+  spellsInitial: SpellTemplate[];
   // Spieluhr: dürfen alle Mitglieder sie stellen?
   clockOpen: boolean;
   listsSlot: ReactNode;
@@ -41,6 +45,7 @@ export function EditWorldForm({
   const [review, setReview] = useState(world.review_characters === true);
   const [talents, setTalents] = useState<TalentDef[]>(talentsInitial);
   const [natures, setNatures] = useState<NatureDef[]>(naturesInitial);
+  const [spells, setSpells] = useState<SpellTemplate[]>(spellsInitial);
   const formRef = useRef<HTMLFormElement>(null);
   const { confirm, dialog } = useConfirm();
 
@@ -95,7 +100,7 @@ export function EditWorldForm({
     { id: "willkommen", label: "Willkommen" },
     { id: "listen", label: "Auswahllisten" },
     { id: "meldungen", label: "Meldungen" },
-    ...(dice ? [{ id: "talente", label: "Talente" }, { id: "naturen", label: "Naturen" }] : []),
+    ...(dice ? [{ id: "talente", label: "Talente" }, { id: "naturen", label: "Naturen" }, ...(natures.some((n) => n.magic) ? [{ id: "zauber", label: "Zauber" }] : [])] : []),
   ];
 
   return (
@@ -290,6 +295,21 @@ export function EditWorldForm({
             }}
           />
           <input type="hidden" name="natures" value={JSON.stringify(natures)} />
+        </section>
+      )}
+
+      {dice && natures.some((n) => n.magic) && (
+        <section id="zauber" aria-label="Zauber-Vorlagen" className="mt-4 scroll-mt-20 border-t border-line pt-6">
+          <h2 className="mb-1 font-serif text-xl text-fg">Zauber-Vorlagen</h2>
+          <p className="mb-3 text-sm text-muted">Daraus wählen Charaktere mit einer Natur mit Magie im Charakterbogen („Vorlage übernehmen“). Eigene Zauber können sie jederzeit dazu anlegen.</p>
+          <SpellEditor
+            rows={spells}
+            onChange={(next) => {
+              setSpells(next);
+              setDirty(true);
+            }}
+          />
+          <input type="hidden" name="spells" value={JSON.stringify(spells)} />
         </section>
       )}
 

@@ -1,5 +1,6 @@
-// Status und Rang für die Naturen Werwolf und Vampir. Der Status bestimmt die Selbstbeherrschung, dauerhaft (steht als
-// Bonus im ChaBo) und beim passenden Zustand (Vollmond bzw. Blutdurst); der Rang gibt kleine Zusätze.
+// Status und Rang für die Naturen Werwolf und Vampir, Erfahrung (Status) für die Hexe. Der Status bestimmt die Selbstbeherrschung,
+// dauerhaft (steht als Bonus im ChaBo) und beim passenden Zustand (Vollmond bzw. Blutdurst); der Rang gibt kleine Zusätze.
+// Bei der Hexe gibt der Status zusätzlich Magiekraft und eine Zugabe auf Zauberwürfe.
 // Eigene Naturen einer Welt haben das nicht. Alle Zahlen stehen nur hier.
 import type { NatureAttr } from "@/lib/natures";
 
@@ -10,6 +11,9 @@ export type NatureStatus = {
   permanent: number;
   // Selbstbeherrschung beim Zustand der Natur, je Stufe (leicht, mittel, stark, sehr stark)
   craving: [number, number, number, number];
+  // Nur Hexe: Zuschlag auf die höchste Magiekraft und auf jeden Zauberwurf (negativ = schwerer)
+  power?: number;
+  spell?: number;
 };
 
 export type NatureRank = {
@@ -22,8 +26,11 @@ export type NatureRank = {
 };
 
 export type StagedNature = {
-  conditionId: string;
-  conditionLabel: string;
+  // Zustand, bei dem die Natur durchschlägt (Vollmond, Blutdurst); die Hexe hat keinen
+  conditionId?: string;
+  conditionLabel?: string;
+  // Bezeichnung der Auswahl im Bogen (sonst „Status“)
+  statusLabel?: string;
   // Gilt, solange kein Status gewählt ist, und wird bei neu gewählter Natur eingetragen
   defaultStatus: string;
   statuses: NatureStatus[];
@@ -65,11 +72,30 @@ export const STAGED_NATURES: Record<string, StagedNature> = {
       { id: "abtruennig", label: "Abtrünnig", bonuses: { IN: 1 }, extra: 1 },
     ],
   },
+  hexe: {
+    statusLabel: "Erfahrung",
+    defaultStatus: "lehrling",
+    statuses: [
+      { id: "novizin", label: "Novizin", permanent: -3, craving: [0, 0, 0, 0], power: 0, spell: -2 },
+      { id: "lehrling", label: "Lehrling", permanent: -2, craving: [0, 0, 0, 0], power: 0, spell: -1 },
+      { id: "geuebt", label: "Geübte Hexe", permanent: -1, craving: [0, 0, 0, 0], power: 1, spell: 0 },
+      { id: "meisterin", label: "Meisterhexe", permanent: 0, craving: [0, 0, 0, 0], power: 1, spell: 1 },
+      { id: "gross", label: "Großhexe", permanent: 0, craving: [0, 0, 0, 0], power: 2, spell: 2 },
+    ],
+    ranks: [],
+  },
 };
 
 export const stagedNature = (race: string | null | undefined): StagedNature | null => (race && Object.hasOwn(STAGED_NATURES, race) ? STAGED_NATURES[race] : null);
 export const natureStatus = (race: string, id: string): NatureStatus | null => stagedNature(race)?.statuses.find((s) => s.id === id) ?? null;
 export const natureRank = (race: string, id: string): NatureRank | null => stagedNature(race)?.ranks.find((r) => r.id === id) ?? null;
+
+// Erfahrung der Hexe für Magiekraft und Zauberwurf; ohne gewählte Erfahrung zählt die mittlere (wie beim Zustand von Werwolf und Vampir)
+export function magicStatusBonus(state: { race: string; status: string } | null | undefined): { power: number; spell: number } {
+  const nature = state ? stagedNature(state.race) : null;
+  const status = nature && state ? (natureStatus(state.race, state.status) ?? natureStatus(state.race, nature.defaultStatus)) : null;
+  return { power: status?.power ?? 0, spell: status?.spell ?? 0 };
+}
 
 // Was für die Würfel zählt (steht im offenen Teil des Bogens)
 export type NatureState = { race: string; status: string; rank: string };
