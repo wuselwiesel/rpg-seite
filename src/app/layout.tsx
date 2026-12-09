@@ -77,6 +77,8 @@ import { RightsProvider } from "@/components/rights-context";
 import { getWorldRights } from "@/lib/world-rights";
 import { FULL_RIGHTS } from "@/lib/world-permissions";
 import { getActiveWorld } from "@/lib/worlds";
+import { getActiveCharacter } from "@/lib/active-character";
+import { ActiveSelectionGuard } from "@/components/active-selection-guard";
 import { MODE_COOKIE, parseRememberedMode } from "@/lib/app-mode";
 import { cookies } from "next/headers";
 import { ChatBubbleLoader } from "@/components/chat-bubble-loader";
@@ -334,6 +336,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   const [emojiMap, accountFont, ownPresence, cookieStore] = await Promise.all([getEmojiMap(), getAccountDefaultFont(), getOwnPresence(), cookies()]);
   const rememberedMode = parseRememberedMode(cookieStore.get(MODE_COOKIE)?.value);
   const activeWorld = ownPresence?.userId ? await getActiveWorld(ownPresence.userId) : null;
+  const activeCharacter = activeWorld && ownPresence?.userId ? await getActiveCharacter(ownPresence.userId, activeWorld.id) : null;
   const diceEnabled = activeWorld ? activeWorld.dice_enabled !== false : true;
   const fateEnabled = activeWorld ? activeWorld.fate_enabled !== false : true;
   const rights = activeWorld && ownPresence?.userId ? await getWorldRights(activeWorld.id, ownPresence.userId) : FULL_RIGHTS;
@@ -355,6 +358,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <AppLogoSync />
         <UpdateNotice />
         <SelectionCookieKeeper />
+        {activeWorld && <ActiveSelectionGuard worldId={activeWorld.id} characterId={activeCharacter?.id ?? null} />}
         <ThemeColorSync />
         <ThemeKeeper />
         <WinterSnow />
