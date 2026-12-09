@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Award, BarChart3, ChevronRight, Globe2, History, NotebookPen, UserPlus, UserRound, Users, type LucideIcon } from "lucide-react";
+import { Award, BarChart3, ChevronRight, Globe2, History, LineChart, NotebookPen, UserPlus, UserRound, Users, type LucideIcon } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { isAppAdmin } from "@/lib/account-marks";
 import { getAltAccountLabel } from "@/lib/account-switch";
@@ -70,9 +70,14 @@ export default async function RedaktionYouPage() {
           Notizbuch
         </Entry>
         {appAdmin && (
-          <Entry href="/redaktion/ueberblick" icon={BarChart3}>
-            Überblick
-          </Entry>
+          <>
+            <Entry href="/redaktion/ueberblick" icon={BarChart3}>
+              Überblick
+            </Entry>
+            <Entry href="/redaktion/dashboard" icon={LineChart}>
+              Dashboard
+            </Entry>
+          </>
         )}
       </nav>
 

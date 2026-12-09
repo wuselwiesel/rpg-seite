@@ -3,7 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, CircleHelp, Compass, Globe2, NotebookPen, Search, Settings, UserPlus, Users, X, type LucideIcon } from "lucide-react";
+import { BarChart3, CircleHelp, Compass, Globe2, LineChart, NotebookPen, Search, Settings, UserPlus, Users, X, type LucideIcon } from "lucide-react";
 import { SwitchAccountButton } from "./switch-account-button";
 import { InstallAppButton } from "./install-app-button";
 import { ThemeToggle } from "./theme-toggle";
@@ -127,9 +127,14 @@ export function SettingsList({
               Freund:innen
             </Row>
             {appAdmin && (
-              <Row href="/redaktion/ueberblick" icon={BarChart3} onNavigate={onNavigate}>
-                Überblick
-              </Row>
+              <>
+                <Row href="/redaktion/ueberblick" icon={BarChart3} onNavigate={onNavigate}>
+                  Überblick
+                </Row>
+                <Row href="/redaktion/dashboard" icon={LineChart} onNavigate={onNavigate}>
+                  Dashboard
+                </Row>
+              </>
             )}
           </Section>
         )}
