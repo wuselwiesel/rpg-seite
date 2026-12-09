@@ -62,15 +62,28 @@ export function StoryEntryForm({
   // Aufruf sofort, React zeichnet den Zwischenzustand dann gar nicht erst und der Text wäre verloren.
   const [failures, setFailures] = useState(0);
   const failedNow = useRef(false);
+  // Kennung des im Browser vorgemerkten Texts, bis der Server geantwortet hat
+  const unsentId = useRef("");
   const action = async (prev: string | null, formData: FormData) => {
     let result: string | null;
+    let threw = false;
     try {
       result = await createStoryEntry(storyPostId, worldId, prev, formData);
     } catch {
+      threw = true;
       window.dispatchEvent(new Event(ACTION_FAILED_EVENT));
       result = sendFailedMessage();
     }
     failedNow.current = Boolean(result);
+    // Der Server hat geantwortet (ob mit Erfolg oder Fehlermeldung): Das Vormerken im Browser ist erledigt. Das hängt hier und nicht an einem
+    // Effekt, damit es auch gilt, wenn das Formular nach dem Senden neu aufgebaut wird (Szene lädt neu, App war kurz im Hintergrund).
+    if (!threw) {
+      try {
+        releaseUnsent(localStorage, sceneUnsentKey(storyPostId), unsentId.current);
+      } catch {
+        /* egal */
+      }
+    }
     if (result) setFailures((n) => n + 1);
     return result;
   };
@@ -108,7 +121,6 @@ export function StoryEntryForm({
     }
   }, [storyPostId]);
   // Kennung der gerade gesendeten Nachricht, bis der Server geantwortet hat
-  const unsentId = useRef("");
   // Das Leeren des Schreibfelds kurz nach dem Absenden; scheitert das Senden schneller, wird es abgebrochen
   const clearTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Ein Schreibfeld je Szene: Der Text bleibt stehen, wenn man den Charakter wechselt oder als Erzähler:in schreibt

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PRICES_DARK, PRICES_HEAVY, PRICES_MILD, PRICE_LASTS, drawPrice } from "./spell-price";
+import { PRICES_DARK, PRICES_HEAVY, PRICES_MILD, PRICES_SEVERE, drawPrice } from "./spell-price";
 
 const first = () => 0;
 const last = () => 0.999999;
@@ -19,7 +19,8 @@ describe("Preis eines Zaubers", () => {
 
   it("Bei Misserfolg etwas härter", () => {
     expect(PRICES_HEAVY).toContain(drawPrice({ level: 3, branch: "zauberei", failed: true }, first));
-    expect(drawPrice({ level: 4, branch: "geist", failed: true }, first)).toBe(PRICES_HEAVY[0] + PRICE_LASTS);
+    expect(drawPrice({ level: 4, branch: "geist", failed: true }, first)).toBe(PRICES_SEVERE[0]);
+    expect(drawPrice({ level: 4, branch: "geist", failed: true }, last)).toBe(PRICES_SEVERE[PRICES_SEVERE.length - 1]);
     expect(PRICES_MILD).toContain(drawPrice({ level: 1, branch: "dunkel", failed: true }, last));
   });
 
