@@ -42,7 +42,6 @@ export const PRICES_HEAVY: string[] = [
   "Die Magie versagt für den Rest der Szene vollständig, keine weiteren Zauber",
   "Verliert für einen Tag einen Sinn: nichts hören, nichts sehen oder nichts schmecken",
   "Ein Tag oder eine Stunde fehlt in der Erinnerung",
-  "Die Magiekraft ist bis zur nächsten Nacht um 1 geringer",
   "In der Umgebung geht etwas kaputt: Glas springt, ein Fenster platzt, eine Pflanze stirbt",
   "Alle Lichter in der Umgebung gehen aus, der Strom fällt aus",
   "Ein Regal kracht herunter oder ein Möbelstück bricht",
