@@ -16,6 +16,7 @@ import { createClient } from "@/lib/supabase/client";
 import type { Character } from "@/lib/types";
 import { SearchSelect } from "@/components/search-select";
 import { BranchField, useSceneBranches } from "./scene-branches";
+import { StatPicker, type PickerItem } from "./stat-picker";
 
 const DICE_SIZES = [4, 6, 8, 10, 12, 20, 100];
 const INITIAL_STATE: DiceRollState = { error: null, luckRemaining: null };
@@ -83,6 +84,10 @@ export function DiceRollForm({
   const [luckDismissed, setLuckDismissed] = useState(false);
 
   const spellList = magicSheet ? spellOptions(magicSheet) : [];
+  const pickerItems: PickerItem[] = [
+    ...statOptions.map((o): PickerItem => ({ name: o.name, label: o.name, value: o.value, kind: o.category })),
+    ...spellList.map((o): PickerItem => ({ name: o.name, label: o.name.replace(SPELL_PREFIX, ""), value: o.value, kind: "Zauber", sub: `Stufe ${o.level} · ${o.cost} Kraft` })),
+  ];
   const stateText = conditionText(conditions);
   const spellInfo = magicSheet && statName ? spellRoll(magicSheet, statName) : null;
   const stateModifier = rollModifier(conditions, spellInfo?.attrs ?? attrsForStat(statName, talents), nature);
@@ -238,70 +243,20 @@ export function DiceRollForm({
         />
       </label>
 
-      {(statOptions.length > 0 || spellList.length > 0) && (
-        <label className="flex flex-col gap-1 text-sm text-fg-soft">
-          Wert übernehmen (optional)
-          <select
-            defaultValue=""
-            onChange={(e) => {
-              const opt = statOptions.find((o) => o.name === e.target.value) ?? spellList.find((o) => o.name === e.target.value);
-              if (!opt) return;
-              setValue(String(opt.value));
-              setStatName(opt.name);
-              setLabel((current) => current || opt.name.replace(SPELL_PREFIX, ""));
-            }}
-            className="rounded-md border border-line bg-app px-3 py-2 text-fg outline-none focus:border-accent"
-          >
-            <option value="" disabled>
-              Aus Charakterbogen wählen...
-            </option>
-            <optgroup label="Attribute">
-              {statOptions
-                .filter((o) => o.category === "Attribut")
-                .map((o) => (
-                  <option key={o.name} value={o.name}>
-                    {o.name} ({o.value})
-                  </option>
-                ))}
-            </optgroup>
-            <optgroup label="Talente">
-              {statOptions
-                .filter((o) => o.category === "Talent")
-                .map((o) => (
-                  <option key={o.name} value={o.name}>
-                    {o.name} ({o.value})
-                  </option>
-                ))}
-            </optgroup>
-            {spellList.length > 0 && (
-              <optgroup label="Zauber">
-                {spellList.map((o) => (
-                  <option key={o.name} value={o.name}>
-                    {o.name.replace(SPELL_PREFIX, "")} · Stufe {o.level} · {o.cost} Kraft ({o.value})
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </select>
-        </label>
-      )}
+      <StatPicker
+        items={pickerItems}
+        selected={statName}
+        onPick={(item) => {
+          setValue(String(item.value));
+          setStatName(item.name);
+          setLabel((current) => current || item.label);
+        }}
+        onClear={() => setStatName("")}
+      />
 
       {statName && (
         <input type="hidden" name="stat_name" value={statName} />
       )}
-      {statName && (
-        <p className="-mt-1 flex items-center gap-1.5 text-xs text-muted">
-          Wert: <span className="font-medium text-fg-soft">{statName}</span>
-          <button
-            type="button"
-            onClick={() => setStatName("")}
-            className="text-muted underline decoration-dotted hover:text-fg"
-          >
-            entfernen
-          </button>
-        </p>
-      )}
-
       <div className="flex gap-3">
         <label className="flex flex-1 flex-col gap-1 text-sm text-fg-soft">
           Wert (optional)
