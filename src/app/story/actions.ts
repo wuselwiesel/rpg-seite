@@ -1370,7 +1370,7 @@ async function magicEffect(supabase: SupabaseClient, characterId: string, statNa
   if (!magic) return NO_MAGIC;
   if (isSpellStat(statName)) {
     const spell = spellRoll(magic, statName);
-    return spell ? { modifier: spell.penalty, text: `Stufe ${spell.spell.level}`, spellAttrs: spell.attrs, cost: spell.cost, max: spell.max, price: spell.price } : NO_MAGIC;
+    return spell ? { modifier: spell.penalty, text: `Stufe ${spell.spell.level}${spell.price ? ", Preis fällig" : ""}`, spellAttrs: spell.attrs, cost: spell.cost, max: spell.max, price: spell.price } : NO_MAGIC;
   }
   const modifier = exhaustedModifier(magic);
   return modifier ? { ...NO_MAGIC, modifier, text: "ausgelaugt" } : NO_MAGIC;
@@ -1506,7 +1506,7 @@ async function performDiceRoll(
   const content =
     value === null
       ? `${verb} ${what}: ${result} (W${die})`
-      : `${verb} ${what}: ${result}/${effectiveValue}${shown.bonus !== 0 ? ` (${shown.value}${shown.bonus > 0 ? "+" : ""}${shown.bonus})` : ""} (W${die}) – ${success ? "Erfolg" : "Misserfolg"}${magicFx.price ? ", der Preis wird fällig" : ""}`;
+      : `${verb} ${what}: ${result}/${effectiveValue}${shown.bonus !== 0 ? ` (${shown.value}${shown.bonus > 0 ? "+" : ""}${shown.bonus})` : ""} (W${die}) – ${success ? "Erfolg" : "Misserfolg"}`;
 
   const { data: scene } = await supabase.from("story_posts").select("world_id").eq("id", storyPostId).maybeSingle();
   const target = targetCharacterId && scene ? await resolveRollTarget(supabase, storyPostId, scene.world_id, targetCharacterId) : null;

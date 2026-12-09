@@ -8,7 +8,7 @@ import { DEFAULT_TALENTS, parseTalentConfig, type TalentDef } from "@/lib/talent
 import { getStatOptions, luckPointsFromGl, type StatOption } from "@/lib/charakterbogen-stats";
 import { normalizeSheet, type SheetData } from "@/lib/sheet-rules";
 import { DEFAULT_NATURES, natureHasMagic, parseNatureConfig } from "@/lib/natures";
-import { exhaustedModifier, spellOptions, spellRoll } from "@/lib/spell-roll";
+import { SPELL_PREFIX, exhaustedModifier, spellOptions, spellRoll } from "@/lib/spell-roll";
 import { EXHAUSTED_PENALTY } from "@/lib/magic";
 import { natureStateOf, type NatureState } from "@/lib/nature-stages";
 import { attrsForStat, CONDITIONS_EVENT, conditionText, formatModifier, rollModifier, type StoredCondition } from "@/lib/dice-conditions";
@@ -248,7 +248,7 @@ export function DiceRollForm({
               if (!opt) return;
               setValue(String(opt.value));
               setStatName(opt.name);
-              setLabel((current) => current || opt.name);
+              setLabel((current) => current || opt.name.replace(SPELL_PREFIX, ""));
             }}
             className="rounded-md border border-line bg-app px-3 py-2 text-fg outline-none focus:border-accent"
           >
@@ -277,7 +277,7 @@ export function DiceRollForm({
               <optgroup label="Zauber">
                 {spellList.map((o) => (
                   <option key={o.name} value={o.name}>
-                    {o.name.replace(/^Zauber: /, "")} · Stufe {o.level} · {o.cost} Kraft ({o.value})
+                    {o.name.replace(SPELL_PREFIX, "")} · Stufe {o.level} · {o.cost} Kraft ({o.value})
                   </option>
                 ))}
               </optgroup>
