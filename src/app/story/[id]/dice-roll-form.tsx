@@ -6,10 +6,10 @@ import { createDiceRoll, getLuckPointsRemaining, rerollWithLuck, type DiceRollSt
 import { parseSheetUrl, fetchPublicSheet } from "@/lib/charakterbogen";
 import { DEFAULT_TALENTS, parseTalentConfig, type TalentDef } from "@/lib/talents";
 import { getStatOptions, luckPointsFromGl, type StatOption } from "@/lib/charakterbogen-stats";
-import { normalizeSheet, type SheetData } from "@/lib/sheet-rules";
+import { magicMax, normalizeSheet, type SheetData } from "@/lib/sheet-rules";
 import { DEFAULT_NATURES, natureHasMagic, parseNatureConfig } from "@/lib/natures";
 import { SPELL_PREFIX, exhaustedModifier, spellOptions, spellRoll } from "@/lib/spell-roll";
-import { EXHAUSTED_PENALTY } from "@/lib/magic";
+import { EXHAUSTED_PENALTY, powerLeft } from "@/lib/magic";
 import { natureStateOf, type NatureState } from "@/lib/nature-stages";
 import { attrsForStat, CONDITIONS_EVENT, conditionText, formatModifier, rollModifier, type StoredCondition } from "@/lib/dice-conditions";
 import { createClient } from "@/lib/supabase/client";
@@ -93,6 +93,9 @@ export function DiceRollForm({
   const stateModifier = rollModifier(conditions, spellInfo?.attrs ?? attrsForStat(statName, talents), nature);
   const exhausted = magicSheet !== null && !spellInfo && value !== "" && exhaustedModifier(magicSheet) !== 0;
   const tooLittlePower = spellInfo !== null && spellInfo.left < spellInfo.cost;
+  // Verbleibende Magiekraft der Hexe (immer sichtbar, sinkt mit jedem Zauber)
+  const powerMax = magicSheet ? magicMax(magicSheet) : 0;
+  const powerNow = magicSheet ? powerLeft(magicSheet.magic.used, powerMax) : 0;
   const glueckOption = statOptions.find((o) => o.category === "Attribut" && o.name === "Glück");
   // Anzahl der Glückspunkte pro Szene (nicht der Glück-Wert selbst).
   const luckMax = glueckOption ? luckPointsFromGl(glueckOption.base ?? glueckOption.value) : 0;
@@ -220,6 +223,21 @@ export function DiceRollForm({
       <input type="hidden" name="character_id" value={writerId} />
       <BranchField />
       {glueckOption && luckMax > 0 && <input type="hidden" name="luck_max" value={luckMax} />}
+
+      {magicSheet && (
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted" role="group" aria-label={`Magiekraft ${powerNow} von ${powerMax}`}>
+          Magiekraft:
+          <span className="inline-flex items-center gap-1" aria-hidden>
+            {Array.from({ length: powerMax }, (_, i) => (
+              <span key={i} className={`h-3 w-3 rounded-full border-2 border-accent ${i < powerNow ? "bg-accent" : ""}`} />
+            ))}
+          </span>
+          <span className={powerNow === 0 ? "font-medium text-red-600 dark:text-red-400" : "text-fg-soft"}>
+            {powerNow} von {powerMax}
+            {powerNow === 0 ? " · ausgelaugt" : ""}
+          </span>
+        </p>
+      )}
 
       {luckRemaining !== null && (
         <p className="flex items-center gap-2 text-xs text-muted">
