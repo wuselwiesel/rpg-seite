@@ -1,6 +1,8 @@
 "use client";
 
 import { useStoredText } from "@/lib/use-stored-text";
+import { guardSend, sendFailedMessage } from "@/lib/send-error";
+import { UnsentNote } from "@/components/unsent-note";
 import { confirmDialog } from "@/components/confirm-dialog";
 import { NameBadge } from "@/components/name-badge";
 import { EmojiText } from "./custom-emoji-provider";
@@ -114,7 +116,7 @@ function MiniThread({
   onEdit?: (id: string, text: string) => void;
   onDelete?: (id: string) => void;
 }) {
-  const [draft, setDraft] = useStoredText(draftKey);
+  const [draft, setDraft, outbox] = useStoredText(draftKey);
   const enterSends = useEnterSends();
   const [activeId, setActiveId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -155,13 +157,18 @@ function MiniThread({
     const attached = image.take();
     const reply = replyTo;
     const quoted = quoteDraft;
+    // Bis der Server geantwortet hat, bleibt der Text im Browser vorgemerkt (Neuladen, Server hängt)
+    const unsent = outbox.hold(text);
     setDraft("");
     setReplyTo(null);
     onClearQuote?.();
-    void onSend(text, attached, reply?.id, quoted).then((ok) => {
+    void onSend(text, attached, reply?.id, quoted)
+      .catch(() => false)
+      .then((ok) => {
+      outbox.release(unsent);
       if (ok) return;
       if (quoted) onRestoreQuote?.(quoted);
-      setDraft((d) => d || text);
+      setDraft((d) => (d ? `${text}\n\n${d}` : text));
       setReplyTo((r) => r ?? reply);
       if (attached) image.restore(attached);
     });
@@ -394,6 +401,7 @@ function MiniThread({
           {error ?? image.error}
         </p>
       )}
+      <UnsentNote show={outbox.recovered} className="px-3 pb-1" />
       {quoteDraft && (
         <div className="mx-2 mb-1 flex items-start gap-2 rounded-lg bg-surface-2 px-2.5 py-1.5 text-xs text-fg-soft">
           <Quote className="mt-0.5 h-3 w-3 shrink-0" strokeWidth={2} />
@@ -860,21 +868,28 @@ function RpThread({
       setError(message);
       return false;
     };
-    let imageUrl: string | null = null;
-    if (image) {
-      const uploaded = await uploadChatImage(chatId, image.file);
-      if ("error" in uploaded) return fail(uploaded.error);
-      imageUrl = uploaded.url;
+    // Scheitert der Aufruf selbst (Netz weg, Server nicht erreichbar), bleibt die Nachricht nicht hängen und der Text kommt zurück
+    try {
+      let imageUrl: string | null = null;
+      if (image) {
+        const uploaded = await uploadChatImage(chatId, image.file);
+        if ("error" in uploaded) return fail(uploaded.error);
+        imageUrl = uploaded.url;
+      }
+      const err = await guardSend(() =>
+        sendMessage(chatId, activeCharacterId, content, imageUrl, {
+          id,
+        }),
+      );
+      if (err) return fail(err);
+      setRows((prev) =>
+        prev.map((m) => (m.id === id ? { ...m, pending: false, image_url: imageUrl ?? m.image_url } : m)),
+      );
+      if (image) URL.revokeObjectURL(image.previewUrl);
+      return true;
+    } catch {
+      return fail(sendFailedMessage());
     }
-    const err = await sendMessage(chatId, activeCharacterId, content, imageUrl, {
-      id,
-    });
-    if (err) return fail(err);
-    setRows((prev) =>
-      prev.map((m) => (m.id === id ? { ...m, pending: false, image_url: imageUrl ?? m.image_url } : m)),
-    );
-    if (image) URL.revokeObjectURL(image.previewUrl);
-    return true;
   }
 
   // GIF per Link (Giphy/Tenor) senden: kein Hochladen
@@ -885,7 +900,7 @@ function RpThread({
       ...prev,
       { id, character_id: activeCharacterId, content: "", image_url: url, shared_post_id: null, story_id: null, created_at: new Date().toISOString(), pending: true },
     ]);
-    const err = await sendMessage(chatId, activeCharacterId, "", url, { id });
+    const err = await guardSend(() => sendMessage(chatId, activeCharacterId, "", url, { id }));
     if (err) {
       setRows((prev) => prev.filter((m) => m.id !== id));
       setError(err);

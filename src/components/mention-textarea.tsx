@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { encodeMention } from "@/lib/mentions";
+import { takeUnsent } from "@/lib/unsent";
 import { CharacterAvatar } from "./character-avatar";
 import { CustomEmojiPicker } from "./custom-emoji-picker";
 import { isSendKey, useEnterSends } from "@/lib/send-pref";
@@ -49,6 +50,17 @@ export function encodeMentionsInText(
   return result;
 }
 
+// Nach einem fehlgeschlagenen Senden: Text als Entwurf zurücklegen (vor einen inzwischen neu geschriebenen), damit das Feld ihn beim Neuaufbau zeigt
+export function restoreMentionDraft(draftKey: string, text: string) {
+  try {
+    const raw = localStorage.getItem(draftKey);
+    const current = raw ? (JSON.parse(raw) as { text?: string }).text : "";
+    localStorage.setItem(draftKey, JSON.stringify({ text: current ? `${text}\n\n${current}` : text, mentions: [] }));
+  } catch {
+    // ignore
+  }
+}
+
 export function MentionTextarea({
   name,
   characters,
@@ -85,13 +97,15 @@ export function MentionTextarea({
     if (!draftKey || initialText) return;
     try {
       const raw = localStorage.getItem(draftKey);
-      if (!raw) return;
-      const saved = JSON.parse(raw) as {
+      const saved = (raw ? JSON.parse(raw) : {}) as {
         text?: string;
         mentions?: { name: string; id: string }[];
       };
+      // Was beim Absenden nie vom Server bestätigt wurde (Neuladen, Server hängt), steht vor dem Entwurf wieder im Feld
+      const unsent = takeUnsent(localStorage, draftKey);
+      if (!saved.text && unsent.length === 0) return;
       Promise.resolve().then(() => {
-        if (saved.text) setText(saved.text);
+        setText([...unsent, saved.text ?? ""].filter(Boolean).join("\n\n"));
         if (saved.mentions) setMentions(saved.mentions);
       });
     } catch {

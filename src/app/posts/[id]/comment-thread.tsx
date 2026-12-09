@@ -8,7 +8,10 @@ import { createComment, createFakeComment, deleteComment, toggleLike, updateComm
 import { CharacterAvatar } from "@/components/character-avatar";
 import { AvatarUpload } from "@/components/avatar-upload";
 import { MentionText } from "@/components/mention-text";
-import { MentionTextarea } from "@/components/mention-textarea";
+import { MentionTextarea, restoreMentionDraft } from "@/components/mention-textarea";
+import { guardSend } from "@/lib/send-error";
+import { plainMentions } from "@/lib/mentions";
+import { holdUnsent, releaseUnsent } from "@/lib/unsent";
 import { timeAgoShort } from "@/lib/format";
 import type { Character, Comment } from "@/lib/types";
 
@@ -178,6 +181,29 @@ export function CommentThread({
   const roots = visible.filter((c) => !c.parent_id);
   const repliesOf = (id: string) => visible.filter((c) => c.parent_id === id);
 
+  // Bis der Server geantwortet hat, bleibt der Text im Browser vorgemerkt (Neuladen, Server hängt); schlägt das Senden fehl, kommt er ins Feld zurück
+  const draftKey = `draft:comment:${postId}`;
+  function holdText(content: string) {
+    try {
+      const id = holdUnsent(localStorage, draftKey, plainMentions(content));
+      localStorage.removeItem(draftKey);
+      return id;
+    } catch {
+      return "";
+    }
+  }
+  function settle(unsent: string, content: string, err: string | null) {
+    try {
+      releaseUnsent(localStorage, draftKey, unsent);
+    } catch {
+      // ignore
+    }
+    if (!err) return;
+    setError(err);
+    restoreMentionDraft(draftKey, plainMentions(content));
+    setResetKey((k) => k + 1);
+  }
+
   async function submit(formData: FormData) {
     const content = String(formData.get("content") ?? "").trim();
     if (!content) return;
@@ -205,11 +231,12 @@ export function CommentThread({
         pending: true,
       });
       if (replyTo) setExpanded((prev) => new Set(prev).add(replyTo.rootId));
+      const unsentFake = holdText(content);
       setResetKey((k) => k + 1);
       setReplyTo(null);
       setError(null);
-      const err = await createFakeComment(postId, null, formData);
-      if (err) setError(err);
+      const err = await guardSend(() => createFakeComment(postId, null, formData));
+      settle(unsentFake, content, err);
       return;
     }
 
@@ -226,16 +253,12 @@ export function CommentThread({
       pending: true,
     });
     if (replyTo) setExpanded((prev) => new Set(prev).add(replyTo.rootId));
-    try {
-      localStorage.removeItem(`draft:comment:${postId}`);
-    } catch {
-      // ignore
-    }
+    const unsent = holdText(content);
     setResetKey((k) => k + 1);
     setReplyTo(null);
     setError(null);
-    const err = await createComment(postId, null, formData);
-    if (err) setError(err);
+    const err = await guardSend(() => createComment(postId, null, formData));
+    settle(unsent, content, err);
   }
 
   async function handleDelete(id: string) {

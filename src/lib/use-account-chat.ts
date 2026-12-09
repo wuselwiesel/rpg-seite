@@ -7,6 +7,7 @@ import { useMarkRead } from "@/lib/use-mark-read";
 import { uploadChatImage } from "@/lib/chat-image";
 import type { ChatQuote } from "@/lib/clips";
 import type { QuoteDraft } from "@/lib/scene-quote";
+import { guardSend, sendFailedMessage } from "@/lib/send-error";
 import { deleteAccountMessage, sendAccountMessage, setAccountMessagePin, updateAccountMessage } from "@/app/redaktion/chat/actions";
 
 export type AccountMessage = {
@@ -185,17 +186,22 @@ export function useAccountChat(
       setError(message);
       return false;
     };
-    let imageUrl: string | null = null;
-    if (image) {
-      const uploaded = await uploadChatImage(`account/${chatId}`, image.file);
-      if ("error" in uploaded) return fail(uploaded.error);
-      imageUrl = uploaded.url;
+    // Scheitert der Aufruf selbst (Netz weg, Server nicht erreichbar), bleibt die Nachricht nicht hängen und der Text kommt zurück
+    try {
+      let imageUrl: string | null = null;
+      if (image) {
+        const uploaded = await uploadChatImage(`account/${chatId}`, image.file);
+        if ("error" in uploaded) return fail(uploaded.error);
+        imageUrl = uploaded.url;
+      }
+      const err = await guardSend(() => sendAccountMessage(chatId, text, id, imageUrl, replyToId, quoteDraft?.source ?? null));
+      if (err) return fail(err);
+      setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, pending: false, image_url: imageUrl ?? m.image_url } : m)));
+      if (image) URL.revokeObjectURL(image.previewUrl);
+      return true;
+    } catch {
+      return fail(sendFailedMessage());
     }
-    const err = await sendAccountMessage(chatId, text, id, imageUrl, replyToId, quoteDraft?.source ?? null);
-    if (err) return fail(err);
-    setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, pending: false, image_url: imageUrl ?? m.image_url } : m)));
-    if (image) URL.revokeObjectURL(image.previewUrl);
-    return true;
   }
 
   // GIF per Link (Giphy/Tenor) senden: kein Hochladen, die Nachricht zeigt gleich die Adresse
@@ -203,7 +209,7 @@ export function useAccountChat(
     const id = crypto.randomUUID();
     setError(null);
     setMessages((prev) => [...prev, { id, sender_id: userId, content: "", image_url: url, reply_to_id: null, quote: null, created_at: new Date().toISOString(), pending: true }]);
-    const err = await sendAccountMessage(chatId, "", id, url, null, null);
+    const err = await guardSend(() => sendAccountMessage(chatId, "", id, url, null, null));
     if (err) {
       setMessages((prev) => prev.filter((m) => m.id !== id));
       setError(err);

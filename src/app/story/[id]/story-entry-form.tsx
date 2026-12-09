@@ -7,7 +7,10 @@ import { RichTextEditor } from "@/components/rich-text-editor";
 import { hasContent } from "@/lib/has-content";
 import { BundleBuilder, type BundleSegment } from "./bundle-builder";
 import { suggestBundleCharacter } from "@/lib/bundle-suggest";
-import { mergeSceneDrafts } from "@/lib/scene-draft";
+import { mergeSceneDrafts, recoverUnsentScene, sceneUnsentKey, sceneUnsentValue } from "@/lib/scene-draft";
+import { holdUnsent, releaseUnsent } from "@/lib/unsent";
+import { sendFailedMessage } from "@/lib/send-error";
+import { UnsentNote } from "@/components/unsent-note";
 import { useDraft } from "@/lib/use-draft";
 import { ACTION_FAILED_EVENT } from "@/components/update-notice";
 import type { Character } from "@/lib/types";
@@ -55,13 +58,21 @@ export function StoryEntryForm({
   const others = selectable.filter((c) => !participantIds.includes(c.id));
   // Schlägt der Aufruf selbst fehl (Netz weg, Seite nach einem Update veraltet), bleibt der Text erhalten und eine Meldung erscheint,
   // statt dass die Nachricht stillschweigend verschwindet.
+  // Jeder Fehlschlag zählt hoch und bringt den Text zurück. Das darf nicht am Wechsel von „sendet“ zu „fertig“ hängen: Ohne Netz scheitert der
+  // Aufruf sofort, React zeichnet den Zwischenzustand dann gar nicht erst und der Text wäre verloren.
+  const [failures, setFailures] = useState(0);
+  const failedNow = useRef(false);
   const action = async (prev: string | null, formData: FormData) => {
+    let result: string | null;
     try {
-      return await createStoryEntry(storyPostId, worldId, prev, formData);
+      result = await createStoryEntry(storyPostId, worldId, prev, formData);
     } catch {
       window.dispatchEvent(new Event(ACTION_FAILED_EVENT));
-      return "Das Senden hat nicht geklappt. Dein Text ist noch da, bitte noch einmal absenden.";
+      result = sendFailedMessage();
     }
+    failedNow.current = Boolean(result);
+    if (result) setFailures((n) => n + 1);
+    return result;
   };
   const [error, formAction, pending] = useActionState(action, null);
   const [resetKey, setResetKey] = useState(0);
@@ -85,13 +96,21 @@ export function StoryEntryForm({
   const [bundleRestore, setBundleRestore] = useState<BundleSegment[] | null>(null);
   const [carryOver, setCarryOver] = useState("");
   // Muss vor den Entwürfen stehen: Effekte laufen in dieser Reihenfolge, so liest useDraft schon den zusammengeführten Stand
+  const [recoveredUnsent, setRecoveredUnsent] = useState(false);
   useEffect(() => {
     try {
       mergeSceneDrafts(localStorage, storyPostId);
+      // Nie bestätigte Nachricht (Seite beim Senden neu geladen, Server hing): kommt vor den Entwurf zurück
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- einmaliger Hinweis nach dem Laden
+      if (recoverUnsentScene(localStorage, storyPostId)) setRecoveredUnsent(true);
     } catch {
       /* egal */
     }
   }, [storyPostId]);
+  // Kennung der gerade gesendeten Nachricht, bis der Server geantwortet hat
+  const unsentId = useRef("");
+  // Das Leeren des Schreibfelds kurz nach dem Absenden; scheitert das Senden schneller, wird es abgebrochen
+  const clearTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Ein Schreibfeld je Szene: Der Text bleibt stehen, wenn man den Charakter wechselt oder als Erzähler:in schreibt
   const { draft, restored, update, clear } = useDraft(`draft:entry:${storyPostId}`, { content: "" });
   // Gebündelte Abschnitte werden wie das einfache Schreibfeld als Entwurf im Browser gesichert (je Szene) und nach dem Neuladen wiederhergestellt
@@ -220,6 +239,32 @@ export function StoryEntryForm({
     }
   }, [sentKey, ensureVisible]);
 
+  // Senden fehlgeschlagen (Server meldet einen Fehler oder ist nicht erreichbar): Der Text kommt ins Schreibfeld zurück
+  useEffect(() => {
+    if (failures === 0) return;
+    if (clearTimer.current) {
+      clearTimeout(clearTimer.current);
+      clearTimer.current = null;
+    }
+    try {
+      releaseUnsent(localStorage, sceneUnsentKey(storyPostId), unsentId.current);
+    } catch {
+      /* egal */
+    }
+    unsentId.current = "";
+    setRestoreText(sentHtml.current);
+    latestHtml.current = sentHtml.current;
+    update({ content: sentHtml.current });
+    npc.update({});
+    setResetKey((k) => k + 1);
+    if (sentSegs.current.length > 0) {
+      setBundleRestore(sentSegs.current);
+      setBundleKey((k) => k + 1);
+      stashBundle(sentSegs.current);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [failures]);
+
   // Nach dem Zurücksetzen steht der Cursor sofort wieder im Schreibfeld
   useEffect(() => {
     if (resetKey === 0) return;
@@ -242,13 +287,29 @@ export function StoryEntryForm({
     } catch {
       /* egal */
     }
-    sentHtml.current = latestHtml.current;
+    // Der Text kommt aus dem Formular selbst: latestHtml kennt ihn nicht, solange nach dem Neuladen oder nach einem Fehler noch nichts getippt wurde
+    // (sonst ginge der Text beim zweiten fehlgeschlagenen Senden verloren)
+    let submitted = "";
+    try {
+      const value = formRef.current ? new FormData(formRef.current).get("content") : null;
+      if (typeof value === "string") submitted = value;
+    } catch {
+      /* egal */
+    }
+    sentHtml.current = submitted || latestHtml.current;
     // Erst nach dem Absenden leeren: Das Formular hat seine Daten dann schon eingesammelt.
     // Der gespeicherte Entwurf wird sofort gelöscht: Sonst käme der gesendete Text nach einem Neuladen oder Neuaufbau der Seite zurück.
     // Schlägt das Senden fehl, holt der Fehlerfall den Text aus dem Speicher zurück.
     const wasBundling = bundling;
     sentSegs.current = bundleSegs.current;
-    setTimeout(() => {
+    // Bis der Server geantwortet hat, bleibt der Text im Browser vorgemerkt (Neuladen, Server hängt)
+    try {
+      unsentId.current = holdUnsent(localStorage, sceneUnsentKey(storyPostId), sceneUnsentValue(sentHtml.current, sentSegs.current));
+    } catch {
+      unsentId.current = "";
+    }
+    clearTimer.current = setTimeout(() => {
+      clearTimer.current = null;
       if (wasBundling) {
         // Wie beim einzelnen Schreibfeld: sofort leeren, bei einem Fehler kommt der Text zurück
         bundleSegs.current = [];
@@ -267,17 +328,16 @@ export function StoryEntryForm({
   }
 
   useEffect(() => {
-    if (wasPending.current && !pending && error) {
-      setRestoreText(sentHtml.current);
-      update({ content: sentHtml.current });
-      npc.update({});
-      setResetKey((k) => k + 1);
-      if (sentSegs.current.length > 0) {
-        setBundleRestore(sentSegs.current);
-        setBundleKey((k) => k + 1);
-        stashBundle(sentSegs.current);
+    // Der Server hat geantwortet: bei Erfolg ist die Nachricht da, bei einem Fehler kommt der Text gleich ins Schreibfeld zurück
+    if (wasPending.current && !pending) {
+      try {
+        releaseUnsent(localStorage, sceneUnsentKey(storyPostId), unsentId.current);
+      } catch {
+        /* egal */
       }
-    } else if (wasPending.current && !pending) {
+      unsentId.current = "";
+    }
+    if (wasPending.current && !pending && !failedNow.current) {
       sentSegs.current = [];
       setBundleRestore(null);
       // Rolle gespeichert: das nächste Erzähl-Stück startet wieder ohne Namen
@@ -386,6 +446,7 @@ export function StoryEntryForm({
       />
       ))}
       {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+      <UnsentNote show={recoveredUnsent} />
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="submit"

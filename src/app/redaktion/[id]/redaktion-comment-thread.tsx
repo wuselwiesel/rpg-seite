@@ -2,7 +2,10 @@
 
 import { confirmDialog, alertDialog } from "@/components/confirm-dialog";
 import { NameBadge } from "@/components/name-badge";
-import { MentionTextarea } from "@/components/mention-textarea";
+import { MentionTextarea, restoreMentionDraft } from "@/components/mention-textarea";
+import { guardSend } from "@/lib/send-error";
+import { plainMentions } from "@/lib/mentions";
+import { holdUnsent, releaseUnsent } from "@/lib/unsent";
 import { EmojiText } from "@/components/custom-emoji-provider";
 import Link from "next/link";
 import { useOptimistic, useState } from "react";
@@ -47,16 +50,29 @@ export function RedaktionCommentThread({
       author: null,
     });
     if (replyTo) setExpanded((prev) => new Set(prev).add(replyTo.rootId));
+    // Bis der Server geantwortet hat, bleibt der Text im Browser vorgemerkt; schlägt das Senden fehl, kommt er ins Feld zurück
+    const draftKey = `draft:redaktion-comment:${postId}`;
+    let unsent = "";
     try {
-      localStorage.removeItem(`draft:redaktion-comment:${postId}`);
+      unsent = holdUnsent(localStorage, draftKey, plainMentions(content));
+      localStorage.removeItem(draftKey);
     } catch {
       // ignore
     }
     setResetKey((k) => k + 1);
     setReplyTo(null);
     setError(null);
-    const err = await createRedaktionComment(postId, null, formData);
-    if (err) setError(err);
+    const err = await guardSend(() => createRedaktionComment(postId, null, formData));
+    try {
+      releaseUnsent(localStorage, draftKey, unsent);
+    } catch {
+      // ignore
+    }
+    if (err) {
+      setError(err);
+      restoreMentionDraft(draftKey, plainMentions(content));
+      setResetKey((k) => k + 1);
+    }
   }
 
   async function handleDelete(id: string) {

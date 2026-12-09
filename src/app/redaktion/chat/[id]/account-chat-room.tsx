@@ -1,6 +1,7 @@
 "use client";
 
 import { useStoredText } from "@/lib/use-stored-text";
+import { UnsentNote } from "@/components/unsent-note";
 import { alertDialog, confirmDialog } from "@/components/confirm-dialog";
 import { EmojiText } from "@/components/custom-emoji-provider";
 import { CustomEmojiPicker } from "@/components/custom-emoji-picker";
@@ -87,7 +88,7 @@ export function AccountChatRoom({
     initialReactions,
     olderBefore,
   );
-  const [draft, setDraft] = useStoredText(`draft:account-chat:${chatId}`);
+  const [draft, setDraft, outbox] = useStoredText(`draft:account-chat:${chatId}`);
   const image = useImageDraft();
   const typing = useTyping(`account-typing-${chatId}`, userId, selfName);
   const isDirect = kind === "direct";
@@ -177,12 +178,17 @@ export function AccountChatRoom({
     const text = draft;
     if (!text.trim() && !image.pending) return;
     const attached = image.take();
+    // Bis der Server geantwortet hat, bleibt der Text im Browser vorgemerkt (Neuladen, Server hängt)
+    const unsent = outbox.hold(text);
     setDraft("");
     const reply = replyTo;
     setReplyTo(null);
-    void send(text, attached, reply?.id).then((ok) => {
+    void send(text, attached, reply?.id)
+      .catch(() => false)
+      .then((ok) => {
+      outbox.release(unsent);
       if (ok) return;
-      setDraft((d) => d || text);
+      setDraft((d) => (d ? `${text}\n\n${d}` : text));
       setReplyTo((r) => r ?? reply);
       if (attached) image.restore(attached);
     });
@@ -633,6 +639,7 @@ export function AccountChatRoom({
       </div>
 
       {(error || image.error) && <p className="pb-1 text-xs text-red-600 dark:text-red-400">{error ?? image.error}</p>}
+      <UnsentNote show={outbox.recovered} className="pb-1" />
       {image.pending && (
         <div className="relative mb-2 w-fit">
           <AttachmentPreview url={image.pending.previewUrl} />

@@ -1,6 +1,8 @@
 "use client";
 
 import { useStoredText } from "@/lib/use-stored-text";
+import { guardSend, sendFailedMessage } from "@/lib/send-error";
+import { UnsentNote } from "@/components/unsent-note";
 import { confirmDialog, alertDialog } from "@/components/confirm-dialog";
 import { CustomEmojiPicker } from "@/components/custom-emoji-picker";
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
@@ -111,7 +113,7 @@ export function ChatRoom({
   const [receiptsOpen, setReceiptsOpen] = useState(false);
   const holdScroll = useRef(false);
   // Entwurf pro Chat im Browser merken (übersteht Tab-Wechsel und Neuladen), samt der darin erwähnten Charaktere
-  const [draft, setDraft] = useStoredText(`draft:chat:${chatId}`);
+  const [draft, setDraft, outbox] = useStoredText(`draft:chat:${chatId}`);
   const enterSends = useEnterSends();
   const [sending, setSending] = useState(false);
   const [pendingImage, setPendingImage] = useState<{ file: File; previewUrl: string } | null>(null);
@@ -415,6 +417,8 @@ export function ChatRoom({
     const reply = replyTo;
     const previousImage = pendingImage;
     setImageError(null);
+    // Bis der Server geantwortet hat, bleibt der Text im Browser vorgemerkt (Neuladen, Server hängt)
+    const unsent = outbox.hold(plainMentions(content));
 
     // Sofort anzeigen (optimistisch), Bild-Upload und Server laufen im Hintergrund.
     setMessages((prev) => [
@@ -439,34 +443,45 @@ export function ChatRoom({
     setPendingImage(null);
 
     function fail(message: string) {
+      outbox.release(unsent);
+      setSending(false);
       setMessages((prev) => prev.filter((m) => m.id !== id));
-      setDraft(plainMentions(content));
+      // Wer inzwischen schon weitergeschrieben hat, behält den neuen Text; der nicht gesendete kommt davor
+      setDraft((current) => (current ? `${plainMentions(content)}\n\n${current}` : plainMentions(content)));
       setReplyTo(reply);
       setPendingImage(previousImage);
       setImageError(message);
     }
 
-    let imageUrl: string | null = null;
-    if (previousImage) {
-      setSending(true);
-      const file = await resizeImage(previousImage.file);
-      const ext = file.type.startsWith("video/")
-        ? ({ "video/quicktime": "mov", "video/webm": "webm", "video/ogg": "ogv", "video/x-m4v": "m4v" }[file.type] ?? "mp4")
-        : file.name.split(".").pop() || "jpg";
-      const path = `${chatId}/${crypto.randomUUID()}.${ext}`;
-      const { error: uploadError } = await supabase.storage.from("chat-media").upload(path, file, { ...UPLOAD_CACHE, contentType: file.type || undefined });
-      setSending(false);
-      if (uploadError) return fail(uploadError.message);
-      imageUrl = supabase.storage.from("chat-media").getPublicUrl(path).data.publicUrl;
-    }
+    // Auch wenn der Aufruf selbst scheitert (Netz weg, Server nicht erreichbar): Text und Bild kommen zurück, die Nachricht bleibt nicht hängen
+    try {
+      let imageUrl: string | null = null;
+      if (previousImage) {
+        setSending(true);
+        const file = await resizeImage(previousImage.file);
+        const ext = file.type.startsWith("video/")
+          ? ({ "video/quicktime": "mov", "video/webm": "webm", "video/ogg": "ogv", "video/x-m4v": "m4v" }[file.type] ?? "mp4")
+          : file.name.split(".").pop() || "jpg";
+        const path = `${chatId}/${crypto.randomUUID()}.${ext}`;
+        const { error: uploadError } = await supabase.storage.from("chat-media").upload(path, file, { ...UPLOAD_CACHE, contentType: file.type || undefined });
+        setSending(false);
+        if (uploadError) return fail(uploadError.message);
+        imageUrl = supabase.storage.from("chat-media").getPublicUrl(path).data.publicUrl;
+      }
 
-    const error = await sendMessage(chatId, activeCharacter.id, content, imageUrl, {
-      id,
-      replyToId: reply?.id ?? null,
-    });
-    if (error) return fail(error);
-    setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, pending: false, image_url: imageUrl ?? m.image_url } : m)));
-    if (previousImage) URL.revokeObjectURL(previousImage.previewUrl);
+      const error = await guardSend(() =>
+        sendMessage(chatId, activeCharacter.id, content, imageUrl, {
+          id,
+          replyToId: reply?.id ?? null,
+        }),
+      );
+      if (error) return fail(error);
+      setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, pending: false, image_url: imageUrl ?? m.image_url } : m)));
+      outbox.release(unsent);
+      if (previousImage) URL.revokeObjectURL(previousImage.previewUrl);
+    } catch {
+      fail(sendFailedMessage());
+    }
   }
 
   // "Gelesen" unter der letzten eigenen Nachricht (1:1) bzw. "Gelesen von N" (Gruppen).
@@ -925,6 +940,7 @@ export function ChatRoom({
           </div>
         )}
         {imageError && <p className="text-xs text-red-600 dark:text-red-400">{imageError}</p>}
+        <UnsentNote show={outbox.recovered} />
         <div className="relative flex items-end gap-2 sm:items-stretch">
           {gifOpen && (
             <div className="absolute bottom-full left-0 right-0 mb-2 sm:right-auto">
