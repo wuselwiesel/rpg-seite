@@ -10,7 +10,8 @@ describe("Kosten, Erschwernis und Kraft", () => {
   it("Stufe bestimmt Kosten, Erschwernis und Preis", () => {
     expect([1, 2, 3, 4].map(spellCost)).toEqual([1, 2, 3, 4]);
     expect([1, 2, 3, 4].map(spellPenalty)).toEqual([0, -2, -4, -6]);
-    expect([1, 2, 3, 4].map(spellHasPrice)).toEqual([false, false, true, true]);
+    expect([1, 2, 3, 4].map((l) => spellHasPrice(l))).toEqual([false, false, true, true]);
+    expect([1, 2].map((l) => spellHasPrice(l, "dunkel"))).toEqual([true, true]);
   });
   it("Höchstkraft aus Intelligenz und Intuition, mindestens 1", () => {
     expect(maxPower(14, 16)).toBe(5);

@@ -326,7 +326,7 @@ export function DiceRollForm({
         <p className={`-mt-1 rounded-lg border px-3 py-2 text-xs ${tooLittlePower ? "border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300" : "border-line bg-surface text-fg-soft"}`}>
           Magiekraft: {spellInfo.left} von {spellInfo.max}. „{spellInfo.spell.name}“ kostet {spellInfo.cost}.
           <span className="mt-0.5 block font-medium text-fg">{tooLittlePower ? "Zu wenig Kraft für diesen Zauber." : `${spellInfo.penalty === 0 ? "Keine Erschwernis aus Stufe und Erfahrung." : `${formatModifier(spellInfo.penalty)} auf diese Probe (Stufe und Erfahrung).`}`}</span>
-          {spellInfo.price && <span className="mt-0.5 block">Ab Stufe 3 verlangt die Natur einen Preis, den du im Spiel selbst beschreibst (Nasenbluten, Schwäche, ein Zeichen).</span>}
+          {spellInfo.price && <span className="mt-0.5 block">Dieser Zauber verlangt einen Preis. Welcher, wird beim Wurf zufällig bestimmt und steht im Eintrag (bei Misserfolg etwas härter).</span>}
         </p>
       )}
       {exhausted && (

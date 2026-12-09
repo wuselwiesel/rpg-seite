@@ -140,7 +140,7 @@ export function ChaboMagic({
       <div role="region" aria-label={`Beschreibung von ${s.name || "Zauber"}`} className="flex flex-col gap-2 rounded-xl border border-line bg-surface-2/60 p-3 text-sm">
         <p className="text-fg-soft [overflow-wrap:anywhere]">{lead ?? "Noch keine Beschreibung. Sie steht auf der Wiki-Seite des Zaubers."}</p>
         <p className="text-xs text-muted">
-          {branch?.name} · Stufe {s.level} ({LEVEL_LABELS[s.level]}) · {spellCost(s.level)} Kraft{spellHasPrice(s.level) ? " · verlangt einen Preis" : ""}
+          {branch?.name} · Stufe {s.level} ({LEVEL_LABELS[s.level]}) · {spellCost(s.level)} Kraft{spellHasPrice(s.level, s.branch) ? " · verlangt einen Preis" : ""}
         </p>
         {page ? (
           <Link href={`/wiki/${page.id}`} className="flex w-fit items-center gap-1.5 text-sm text-accent hover:underline">
@@ -303,7 +303,7 @@ export function ChaboMagic({
                 </div>
                 <p className={`text-xs ${branch?.id === "dunkel" ? "text-red-600 dark:text-red-400" : "text-muted"}`}>
                   {branch?.name}
-                  {spellHasPrice(s.level) ? " · verlangt einen Preis" : ""}
+                  {spellHasPrice(s.level, s.branch) ? " · verlangt einen Preis" : ""}
                 </p>
                 {s.note && <p className="text-sm text-fg-soft [overflow-wrap:anywhere]">{s.note}</p>}
                 {openInfo === s.id && <div className="mt-2">{infoPanel(s)}</div>}

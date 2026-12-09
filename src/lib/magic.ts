@@ -33,7 +33,7 @@ export const spellCost = (level: number): number => level;
 // Erschwernis für den Wurf: 0, −2, −4, −6
 export const spellPenalty = (level: number): number => (1 - Math.max(1, level)) * 2;
 // Ab Stufe 3 verlangt die Natur ein Gleichgewicht (Nasenbluten, Schwäche, ein Zeichen); das beschreibt die Spielerin selbst
-export const spellHasPrice = (level: number): boolean => level >= 3;
+export const spellHasPrice = (level: number, branch?: string): boolean => level >= 3 || branch === "dunkel";
 // Bei 0 Kraft sind alle Würfe um 2 schwerer
 export const EXHAUSTED_PENALTY = -2;
 

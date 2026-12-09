@@ -120,7 +120,7 @@ export function spellPage(spell: Pick<SpellTemplate, "name" | "branch" | "level"
     fields: [
       { icon: "✨", title: "Zweig", text: branchOf(spell.branch)?.name ?? spell.branch },
       { icon: "⭐", title: "Stufe", text: `${level} · ${LEVEL_LABELS[level]}` },
-      { icon: "🔮", title: "Kosten", text: `${spellCost(level)} Magiekraft${spellHasPrice(level) ? ", dazu ein Preis" : ""}` },
+      { icon: "🔮", title: "Kosten", text: `${spellCost(level)} Magiekraft${spellHasPrice(level, spell.branch) ? ", dazu ein Preis" : ""}` },
     ],
     tags: [SPELL_TAG],
   };

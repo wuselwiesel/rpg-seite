@@ -41,7 +41,7 @@ export function spellRoll(data: SheetData, statName: string): SpellRoll | null {
     cost: spellCost(spell.level),
     left: powerLeft(data.magic.used, max),
     max,
-    price: spellHasPrice(spell.level),
+    price: spellHasPrice(spell.level, spell.branch),
     attrs: branch.attrs.map(attrName),
   };
 }

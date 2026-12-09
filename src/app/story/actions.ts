@@ -29,6 +29,7 @@ import { getStatOptions } from "@/lib/charakterbogen-stats";
 import { normalizeSheet, type SheetData } from "@/lib/sheet-rules";
 import { natureHasMagic } from "@/lib/natures";
 import { normalizeMagic } from "@/lib/magic";
+import { drawPrice } from "@/lib/spell-price";
 import { exhaustedModifier, isSpellStat, spellRoll } from "@/lib/spell-roll";
 import { getCharacterNatures } from "@/lib/world-natures";
 import { DEFAULT_TALENTS, parseTalentConfig } from "@/lib/talents";
@@ -1363,14 +1364,14 @@ async function loadMagicSheet(supabase: SupabaseClient, characterId: string): Pr
 }
 
 // Was Magie an einer Probe ändert: beim Zauber die Erschwernis (Stufe und Erfahrung), bei jeder anderen Probe „ausgelaugt“ (0 Kraft)
-type MagicEffect = { modifier: number; text: string | null; spellAttrs: string[] | null; cost: number; max: number; price: boolean };
-const NO_MAGIC: MagicEffect = { modifier: 0, text: null, spellAttrs: null, cost: 0, max: 0, price: false };
+type MagicEffect = { modifier: number; text: string | null; spellAttrs: string[] | null; cost: number; max: number; price: boolean; level: number; branch: string };
+const NO_MAGIC: MagicEffect = { modifier: 0, text: null, spellAttrs: null, cost: 0, max: 0, price: false, level: 0, branch: "" };
 async function magicEffect(supabase: SupabaseClient, characterId: string, statName: string | null): Promise<MagicEffect> {
   const magic = await loadMagicSheet(supabase, characterId);
   if (!magic) return NO_MAGIC;
   if (isSpellStat(statName)) {
     const spell = spellRoll(magic, statName);
-    return spell ? { modifier: spell.penalty, text: `Stufe ${spell.spell.level}${spell.price ? ", Preis fällig" : ""}`, spellAttrs: spell.attrs, cost: spell.cost, max: spell.max, price: spell.price } : NO_MAGIC;
+    return spell ? { modifier: spell.penalty, text: `Stufe ${spell.spell.level}`, spellAttrs: spell.attrs, cost: spell.cost, max: spell.max, price: spell.price, level: spell.spell.level, branch: spell.spell.branch } : NO_MAGIC;
   }
   const modifier = exhaustedModifier(magic);
   return modifier ? { ...NO_MAGIC, modifier, text: "ausgelaugt" } : NO_MAGIC;
@@ -1498,7 +1499,9 @@ async function performDiceRoll(
   const effectiveValue = value === null ? null : effectiveRollValue(value, total, die);
   const success = effectiveValue === null ? null : rollSucceeds(result, effectiveValue, die);
   // Verborgener Charakter: weder die Zustände noch ihr Anteil am Wert erscheinen im Eintrag
-  const condition = mask ? null : effect.text;
+  // Der Preis eines Zaubers wird jetzt gezogen, wo Erfolg oder Misserfolg feststeht (bei Misserfolg etwas härter)
+  const price = magicFx.price && success !== null ? drawPrice({ level: magicFx.level, branch: magicFx.branch, failed: !success }) : null;
+  const condition = mask ? null : [effect.text, price ? `Preis: ${price}` : null].filter(Boolean).join(", ") || null;
   const shown = mask && effectiveValue !== null ? maskedRollValues(effectiveValue, params.bonus) : { value, bonus: total };
 
   const verb = spentLuck ? "setzt einen Glückspunkt ein und würfelt erneut auf" : "würfelt auf";
