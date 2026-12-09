@@ -7,7 +7,7 @@ import { WikiTypeIcon } from "@/components/wiki-type-icon";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { CalendarDays, ChevronRight, ChevronsDownUp, ChevronsUpDown, Clock, FileText, Folder, FolderPlus, House, LayoutList, Map as MapIcon, MoreHorizontal, Network, PanelLeftClose, PanelLeftOpen, Plus, Search, Shuffle, Contact, Settings, Theater, Users } from "lucide-react";
+import { CalendarDays, ChevronRight, ChevronsDownUp, ChevronsUpDown, Clock, FileText, Folder, FolderPlus, House, LayoutList, Map as MapIcon, MoreHorizontal, Network, PanelLeftClose, PanelLeftOpen, Plus, Quote, Search, Shuffle, Contact, Settings, Theater, Users } from "lucide-react";
 import {
   DndContext,
   DragOverlay,
@@ -81,6 +81,7 @@ const WIKI_TOOLS = [
   { href: "/wiki/graph", label: "Graph", Icon: Network },
   { href: "/wiki/zeitleiste", label: "Zeitleiste", Icon: Clock },
   { href: "/wiki/kalender", label: "Kalender", Icon: CalendarDays },
+  { href: "/wiki/zitate", label: "Zitate", title: "Gesammelte Zitate aus den Szenen", Icon: Quote },
   { href: "/wiki/zufall", label: "Zufällig", title: "Zufälliger Artikel", Icon: Shuffle },
   { href: "/wiki/besetzung", label: "Besetzung", Icon: Theater },
   { href: "/wiki/figuren", label: "Figuren", Icon: Contact },

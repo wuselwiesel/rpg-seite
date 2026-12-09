@@ -439,6 +439,9 @@ export default async function HelpPage() {
             <strong>Nur eine Textstelle:</strong> Markiere in einer Nachricht einen Satz oder ein paar Zeilen. Direkt daneben erscheinen „Im Chat zitieren“ und „Speichern“. Das Zitat steht im Chat mit Anführungszeichen und dem Namen; „Speichern“ legt nur die markierte Stelle in deine Sammlung (Dialog wie oben). Die Markierung kann auch über mehrere Nachrichten gehen.
           </li>
           <li>
+            <strong>Zitate im Wiki für alle:</strong> Markierte Stellen (oder gewählte Nachrichten) kannst du mit „Zitate“ in die gemeinsame Sammlung der Welt legen: Wiki › Zitate. Dort ordnest du sie in eigene Sammlungen (zum Beispiel „Liebeserklärungen“), alle in der Welt lesen sie, und ein Klick auf den Szenennamen springt zur Stelle. Aus geheimen Szenen geht das nicht. Löschen oder verschieben kann, wer das Zitat gespeichert hat, und die Leitung der Welt.
+          </li>
+          <li>
             <strong>Als Text oder PDF:</strong> Jede Sammlung lässt sich als Textdatei laden oder über die Druckansicht als PDF speichern.
           </li>
           <li>

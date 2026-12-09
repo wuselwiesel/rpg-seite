@@ -609,6 +609,7 @@ export default async function StoryPostDetailPage({
         ownCharacters={ownCharacters.map((c) => ({ id: c.id, name: c.name }))}
         activeCharacterId={activeCharacter?.id ?? null}
         canQuote={!storyPost.locked}
+        wikiWorldId={storyPost.is_private ? null : storyPost.world_id}
       >
       <ScrollToLast enabled={jumpToLast} />
       <ScrollToEntry />

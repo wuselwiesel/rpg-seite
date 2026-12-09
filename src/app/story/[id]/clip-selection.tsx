@@ -2,7 +2,7 @@
 
 import { createPortal } from "react-dom";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { BookOpen, Bookmark, Check, Copy, FileDown, NotebookPen, Quote, X } from "lucide-react";
+import { BookOpen, Bookmark, Check, Copy, FileDown, MessageSquareQuote, NotebookPen, Quote, X } from "lucide-react";
 import { copyEntries } from "@/lib/entry-copy";
 import { createClient } from "@/lib/supabase/client";
 import { defaultClipTitle } from "@/lib/clips";
@@ -11,6 +11,8 @@ import { requestQuote, visibleEntryElement, visibleEntryIds } from "@/lib/scene-
 import { exportSelectionPdf, previewSceneQuote, saveSceneClip } from "@/app/story/clip-actions";
 import { downloadBase64Pdf } from "@/lib/download-pdf";
 import { createNoteFromScene } from "@/app/notizen/actions";
+import { saveWikiQuote } from "@/app/wiki/zitate/actions";
+import { DEFAULT_QUOTE_COLLECTIONS } from "@/lib/wiki-quotes";
 
 type Ctx = {
   picking: boolean;
@@ -35,6 +37,7 @@ export function ClipSelectionProvider({
   ownCharacters,
   activeCharacterId,
   canQuote,
+  wikiWorldId,
   children,
 }: {
   storyPostId: string;
@@ -43,6 +46,8 @@ export function ClipSelectionProvider({
   activeCharacterId: string | null;
   // Zitieren geht nur, wo der Szenen-Chat offen ist (nicht in abgeschlossenen Szenen)
   canQuote: boolean;
+  // Welt für die Zitate-Sammlung im Wiki; null in geheimen Szenen (dort gibt es das Zitate-Symbol nicht)
+  wikiWorldId: string | null;
   children: React.ReactNode;
 }) {
   const [anchor, setAnchor] = useState<string | null>(null);
@@ -53,8 +58,11 @@ export function ClipSelectionProvider({
   const [quoteError, setQuoteError] = useState<string | null>(null);
   // Markierte Textstellen (statt ganzer Nachrichten), die gespeichert werden sollen
   const [excerptSave, setExcerptSave] = useState<Record<string, string> | null>(null);
+  // Zitat fürs Wiki: gewählte Nachrichten oder markierte Textstellen
+  const [wikiQuote, setWikiQuote] = useState<{ entryIds: string[]; excerpts?: Record<string, string> } | null>(null);
 
   const cancel = useCallback(() => {
+    setWikiQuote(null);
     setExcerptSave(null);
     setAnchor(null);
     setSelected([]);
@@ -86,11 +94,11 @@ export function ClipSelectionProvider({
   );
 
   useEffect(() => {
-    if (!anchor || dialog) return;
+    if (!anchor || dialog || wikiQuote) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && cancel();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [anchor, dialog, cancel]);
+  }, [anchor, dialog, wikiQuote, cancel]);
 
   useEffect(() => {
     if (!toast) return;
@@ -131,10 +139,12 @@ export function ClipSelectionProvider({
   return (
     <ClipSelectionContext.Provider value={value}>
       {children}
-      {!anchor && !dialog && (
+      {!anchor && !dialog && !wikiQuote && (
         <SelectionActions
           storyPostId={storyPostId}
           canQuote={canQuote}
+          canWiki={!!wikiWorldId}
+          onWiki={(excerpts) => setWikiQuote({ entryIds: Object.keys(excerpts), excerpts })}
           onQuoted={() => setToast("Zitat liegt im Chat bereit. Dort abschicken.")}
           onNote={async (excerpts) => {
             const err = await toNote(Object.keys(excerpts), excerpts);
@@ -153,10 +163,10 @@ export function ClipSelectionProvider({
         />
       )}
       {/* Per Portal an <body>: Der Seitenrahmen bildet einen eigenen Stapel, darin läge alles unter der Kopfzeile */}
-      {(anchor || toast || dialog) &&
+      {(anchor || toast || dialog || wikiQuote) &&
         createPortal(
           <>
-      {anchor && !dialog && (
+      {anchor && !dialog && !wikiQuote && (
         <div
           role="toolbar"
           aria-label="Auswahl"
@@ -232,6 +242,18 @@ export function ClipSelectionProvider({
               <FileDown className="h-3.5 w-3.5" strokeWidth={2} />
               PDF
             </button>
+            {wikiWorldId && (
+              <button
+                type="button"
+                title="Zu den Zitaten im Wiki"
+                aria-label="Zu den Zitaten im Wiki"
+                onClick={() => setWikiQuote({ entryIds: selected })}
+                className="flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-line px-3 py-1.5 text-sm font-medium text-fg-soft transition hover:bg-surface-2 hover:text-fg"
+              >
+                <MessageSquareQuote className="h-3.5 w-3.5" strokeWidth={2} />
+                Zitate
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setDialog(true)}
@@ -255,6 +277,19 @@ export function ClipSelectionProvider({
           onSaved={(count, wikiNote) => {
             cancel();
             setToast(wikiNote ?? (count > 1 ? `Gespeichert bei ${count} Charakteren` : "Gespeichert"));
+          }}
+        />
+      )}
+      {wikiQuote && wikiWorldId && (
+        <SaveWikiQuoteDialog
+          storyPostId={storyPostId}
+          worldId={wikiWorldId}
+          entryIds={wikiQuote.entryIds}
+          excerpts={wikiQuote.excerpts}
+          onClose={() => setWikiQuote(null)}
+          onSaved={() => {
+            cancel();
+            setToast("Im Wiki unter „Zitate“ gespeichert");
           }}
         />
       )}
@@ -425,6 +460,120 @@ function SaveClipDialog({
   );
 }
 
+// Zitat fürs Wiki speichern: Sammlung wählen oder neu benennen, optional eine Notiz. Alle in der Welt sehen es unter Wiki › Zitate.
+function SaveWikiQuoteDialog({
+  storyPostId,
+  worldId,
+  entryIds,
+  excerpts,
+  onClose,
+  onSaved,
+}: {
+  storyPostId: string;
+  worldId: string;
+  entryIds: string[];
+  excerpts?: Record<string, string>;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [collection, setCollection] = useState(DEFAULT_QUOTE_COLLECTIONS[0]);
+  const [existing, setExisting] = useState<string[]>([]);
+  const [note, setNote] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    createClient()
+      .from("wiki_quote_collections")
+      .select("name")
+      .eq("world_id", worldId)
+      .order("position")
+      .then(({ data }) => {
+        if (cancelled || !data?.length) return;
+        const names = data.map((r) => r.name as string);
+        setExisting(names);
+        setCollection(names[0]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [worldId]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const suggestions = Array.from(new Set([...existing, ...DEFAULT_QUOTE_COLLECTIONS]));
+
+  async function save() {
+    setPending(true);
+    setError(null);
+    let result: Awaited<ReturnType<typeof saveWikiQuote>>;
+    try {
+      result = await saveWikiQuote({ storyPostId, entryIds, excerpts, collectionName: collection, note });
+    } catch {
+      setPending(false);
+      return setError("Speichern hat nicht geklappt. Bitte noch einmal versuchen.");
+    }
+    setPending(false);
+    if ("error" in result) return setError(result.error);
+    onSaved();
+  }
+
+  return (
+    <div className="fixed inset-0 z-[70] flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label="Zitat im Wiki speichern">
+      <button type="button" aria-label="Schließen" onClick={onClose} className="absolute inset-0 bg-black/40" />
+      <div className="relative flex max-h-[90dvh] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-t-2xl bg-app p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-2xl">
+        <h2 className="font-serif text-xl text-fg">Zitat fürs Wiki</h2>
+        <p className="text-sm text-muted">Alle in der Welt sehen es unter Wiki › Zitate.</p>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="wiki-quote-collection" className="text-sm text-fg-soft">
+            Sammlung
+          </label>
+          <input id="wiki-quote-collection" value={collection} onChange={(e) => setCollection(e.target.value)} maxLength={60} className={field} />
+          <div className="flex flex-wrap gap-1.5">
+            {suggestions.map((name) => (
+              <button
+                key={name}
+                type="button"
+                onClick={() => setCollection(name)}
+                className={`rounded-full px-2.5 py-1 text-xs transition ${collection.trim().toLowerCase() === name.toLowerCase() ? "bg-surface-2 text-fg ring-1 ring-accent" : "bg-surface-2 text-muted hover:text-fg"}`}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+        </div>
+        <label className="flex flex-col gap-1 text-sm text-fg-soft">
+          Notiz (optional)
+          <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={2} className={`${field} resize-y`} />
+        </label>
+        {error && (
+          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+            {error}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className="rounded-md px-4 py-2 text-sm text-muted transition hover:text-fg">
+            Abbrechen
+          </button>
+          <button
+            type="button"
+            onClick={() => void save()}
+            disabled={pending || !collection.trim()}
+            className="rounded-md bg-accent-strong px-4 py-2 text-sm font-medium text-on-accent-strong transition hover:opacity-90 disabled:bg-surface-2 disabled:text-muted disabled:opacity-100"
+          >
+            {pending ? "Speichert…" : "Speichern"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 type TextSelection = { excerpts: Record<string, string>; rect: { top: number; bottom: number; left: number; width: number } };
 
 // Markierter Text innerhalb der Nachrichten der Szene: je Nachricht nur der markierte Teil
@@ -465,6 +614,8 @@ function readTextSelection(): TextSelection | null {
 function SelectionActions({
   storyPostId,
   canQuote,
+  canWiki,
+  onWiki,
   onQuoted,
   onNote,
   onSave,
@@ -472,6 +623,8 @@ function SelectionActions({
 }: {
   storyPostId: string;
   canQuote: boolean;
+  canWiki: boolean;
+  onWiki: (excerpts: Record<string, string>) => void;
   onQuoted: () => void;
   onNote: (excerpts: Record<string, string>) => Promise<string | null>;
   onSave: (excerpts: Record<string, string>) => void;
@@ -506,7 +659,7 @@ function SelectionActions({
   const coarse = window.matchMedia("(pointer: coarse)").matches;
   // Auf schmalen Bildschirmen stehen „Notiz“ und „PDF“ nur als Symbol, damit die Leiste ins Bild passt
   const narrow = window.innerWidth < 440;
-  const width = canQuote ? (narrow ? 330 : 400) : (narrow ? 190 : 270);
+  const width = (canQuote ? (narrow ? 330 : 400) : (narrow ? 190 : 270)) + (canWiki ? (narrow ? 40 : 100) : 0);
   const left = Math.min(Math.max(8, sel.rect.left + sel.rect.width / 2 - width / 2), window.innerWidth - width - 8);
   const top = coarse ? Math.min(sel.rect.bottom + 14, window.innerHeight - 56) : Math.max(8, sel.rect.top - 48);
   if (sel.rect.bottom < 0 || sel.rect.top > window.innerHeight) return null;
@@ -578,6 +731,23 @@ function SelectionActions({
           <FileDown className="h-3.5 w-3.5" strokeWidth={2} />
           <span className={narrow ? "sr-only" : ""}>PDF</span>
         </button>
+        {canWiki && (
+          <button
+            type="button"
+            disabled={busy}
+            title="Zu den Zitaten im Wiki"
+            onClick={() => {
+              const excerpts = sel.excerpts;
+              window.getSelection()?.removeAllRanges();
+              setSel(null);
+              onWiki(excerpts);
+            }}
+            className="flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium text-fg-soft transition hover:bg-surface-2 hover:text-fg disabled:opacity-50"
+          >
+            <MessageSquareQuote className="h-3.5 w-3.5" strokeWidth={2} />
+            <span className={narrow ? "sr-only" : ""}>Zitate</span>
+          </button>
+        )}
         <button
           type="button"
           onClick={() => {
