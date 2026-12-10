@@ -28,6 +28,10 @@ export type DiceCondition = {
   easier: string[];
   // Vorteil: ohne Attribut zählt er dazu statt abzuziehen
   advantage: boolean;
+  // Ohne Stufen (gespeichert als „leicht“, angezeigt nur mit Namen), z. B. Kampfunfähig
+  single?: boolean;
+  // Zusätzlicher Hinweis in der Auswahl
+  note?: string;
 };
 
 const ALL_ATTRS = ATTR_TABLE.map((a) => a.name);
@@ -43,6 +47,8 @@ export const DICE_CONDITIONS: DiceCondition[] = [
   condition("Körper", "krank", "Krank", ["Konstitution", "Körperkraft", "Intelligenz"]),
   condition("Körper", "verkatert", "Verkatert", ["Intelligenz", "Konstitution", "Selbstbeherrschung"]),
   condition("Körper", "vergiftet", "Vergiftet", ["Konstitution", "Körperkraft", "Gewandtheit", "Fingerfertigkeit"]),
+  // Kampfunfähig (Kampf, lib/combat.ts): am Boden; Würfe außer Selbstbeherrschung gehen nicht (prüft der Server)
+  { ...condition("Körper", "kampfunfaehig", "Kampfunfähig", []), single: true, note: "Am Boden: Würfe gehen nur noch auf Selbstbeherrschung." },
   condition("Körper", "unterkuehlt", "Unterkühlt", ["Fingerfertigkeit", "Gewandtheit", "Körperkraft"]),
   condition("Kopf und Gefühle", "ausnahmezustand", "Emotionaler Ausnahmezustand", ["Selbstbeherrschung", "Intelligenz"], ["Mut"]),
   condition("Kopf und Gefühle", "panik", "Panik", ["Selbstbeherrschung", "Intelligenz", "Mut", "Fingerfertigkeit"], ["Gewandtheit"]),
@@ -86,7 +92,7 @@ export const isCondition = (id: string, levelId: string): boolean => activeCondi
 
 // Text am Wurf: „Betrunken (stark), Verletzt (leicht)“; ohne Zustände null.
 export function conditionText(rows: StoredCondition[]): string | null {
-  return activeConditions(rows).map((c) => `${c.label} (${c.levelLabel.toLowerCase()})`).join(", ") || null;
+  return activeConditions(rows).map((c) => (c.single ? c.label : `${c.label} (${c.levelLabel.toLowerCase()})`)).join(", ") || null;
 }
 
 // Zu welchen Attributen gehört ein gewürfelter Wert? Attribut: es selbst; Talent: seine beiden; sonst null (frei).
@@ -127,6 +133,7 @@ export function effectLines(id: string, levelId: string, nature?: NatureState | 
   if (craving !== null && craving < 0) lines.push(`Schwerer (${formatModifier(craving)}): ${SELF_CONTROL}`);
   if (harder.length) lines.push(`Schwerer (${formatModifier(-HARDER * c.step)}): ${harder.join(", ")}`);
   if (c.easier.length) lines.push(`Leichter (${formatModifier(EASIER * c.step)}): ${c.easier.length === ALL_ATTRS.length ? "alle Attribute" : c.easier.join(", ")}`);
+  if (c.note) lines.push(c.note);
   return lines;
 }
 

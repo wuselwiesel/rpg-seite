@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FORCE_HIT_ENTRIES, FORCE_HIT_HOURS } from "@/lib/combat";
 import { HelpSearch } from "./help-search";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveWorld } from "@/lib/worlds";
@@ -128,7 +129,7 @@ export default async function HelpPage() {
             <ul>
               {DICE_CONDITIONS.map((c) => (
                 <li key={c.id}>
-                  {c.label}: {[c.harder.length ? `schwerer ${c.harder.join(", ")}` : "", c.easier.length ? `leichter ${c.easier.length === ATTR_TABLE.length ? "alle Attribute" : c.easier.join(", ")}` : ""].filter(Boolean).join("; ")}
+                  {c.label}: {[c.harder.length ? `schwerer ${c.harder.join(", ")}` : "", c.easier.length ? `leichter ${c.easier.length === ATTR_TABLE.length ? "alle Attribute" : c.easier.join(", ")}` : "", c.note ?? ""].filter(Boolean).join("; ")}
                 </li>
               ))}
             </ul>
@@ -137,7 +138,16 @@ export default async function HelpPage() {
             <strong>Ohne Wert:</strong> Es wird einfach nur gewürfelt, ohne Erfolg oder Misserfolg.
           </li>
           <li>
-            <strong>Gegen wen?</strong> Würfelst du auf eine andere Figur, bekommt sie eine Benachrichtigung und der Wurf steht mit ihrem Namen in der Szene.
+            <strong>Gegen wen?</strong> Würfelst du auf einen anderen Charakter, bekommt er eine Benachrichtigung und der Wurf steht mit seinem Namen in der Szene.
+          </li>
+          <li>
+            <strong>Kampf</strong> (in Welten mit den Kampftalenten Nahkampf, Waffenkampf, Ausweichen und Biss, z. B. Bloodlines): Würfelst du mit Nahkampf, Waffenkampf oder Biss gegen einen Charakter und gelingt der
+            Wurf, ist das ein <strong>Angriff</strong>. Am Eintrag steht „wartet auf Abwehr“, und wer angegriffen wird, bekommt den Knopf <strong>Abwehren</strong>: Ausweichen, Parieren (Nahkampf −2) oder Einstecken
+            (Konstitution). Gelingt Ausweichen oder Parieren mindestens so gut wie der Angriff (Abstand zwischen Wert und Wurf), geht er ins Leere; Einstecken lässt den Treffer durch, bei Erfolg aber eine Stufe leichter.
+            Ein Treffer erhöht den Zustand <strong>Verletzt</strong> um eine Stufe, ein sehr guter (Abstand 5 oder mehr oder eine 1) um zwei, und Vampire, Lykanthropen und Hybride richten gegen Menschen und
+            Halbsterbliche eine Stufe mehr an. Wer über „Sehr stark“ hinaus getroffen wird, ist <strong>kampfunfähig</strong> und kann nur noch auf Selbstbeherrschung würfeln. Beißen können nur Vampire, Lykanthropen und
+            Hybride. Mit <strong>Rückzug</strong> beendet ein Beteiligter den Kampf: offene Angriffe verfallen, und der Charakter kann in der Szene erst wieder angegriffen werden, wenn er selbst angreift. Antwortet das
+            Ziel nicht, kann der Angreifer den Angriff nach {FORCE_HIT_HOURS} Stunden oder {FORCE_HIT_ENTRIES} geschriebenen Beiträgen <strong>treffen lassen</strong>.
           </li>
         </ul>
         <div className={example}>

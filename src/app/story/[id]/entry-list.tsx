@@ -172,6 +172,8 @@ export function EntryList({
               roll_target_character: targetName ? { name: targetName } : null,
             };
             setLive((prev) => [...prev, entry]);
+            // Kampf: Stand der Angriffe kommt vom Server (der Angriff selbst wird kurz nach dem Eintrag gespeichert)
+            if (row.combat_kind) window.setTimeout(() => router.refresh(), 1500);
             // Beiträge anderer leuchten kurz auf (ohne zu scrollen), damit man sieht, was neu ist; eigene nicht
             if (!ids.includes(authorId) && !(mask && ownMaskIds.has(mask.id))) flashEntries([row.id]);
           })();

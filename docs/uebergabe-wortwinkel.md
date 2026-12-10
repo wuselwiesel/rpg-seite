@@ -1137,3 +1137,4 @@ Meldung der Nutzerin („am Handy verschwindet der geschriebene Text, auch als W
 
 
 - 10.12.2026: Bloodlines-Wesen (Mensch, Halbsterblich, Ungebunden, Gebunden, Blutadel, Lykanthrop, Hybrid) mit festen Ids `bl…` in `BLOODLINES_NATURES` (natures.ts) und `STAGED_NATURES` (nature-stages.ts); Gebundene haben „Macht des Meisters“ als Rang. Neuer Zustand „Erregung“. Kampfsystem und Erholen sind geplant in docs/vorschlag-bloodlines.md.
+- 10.12.2026: Kampf (Schritt 2): Angriff = Wurf mit Nahkampf/Waffenkampf/Biss gegen einen Charakter (lib/combat.ts), Stand in `combat_attacks` (migration_combat.sql), Abwehren/Rückzug/Treffen lassen an der Leiste `CombatBar` (story/[id]/combat.tsx), Schaden über Zustand „Verletzt“, neuer Zustand „Kampfunfähig“ (ohne Stufen). Aktiv in Welten mit den vier Kampftalenten in der Talentliste.

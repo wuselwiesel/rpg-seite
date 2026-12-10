@@ -36,6 +36,8 @@ import { ENTRIES_SELECT, maskCharacter, maskKey, realCharacterIds, withMask, typ
 import { getOwnMasks } from "@/lib/scene-mask-server";
 import { TurnTitle } from "@/components/turn-title";
 import { ClipSelectionProvider } from "./clip-selection";
+import { CombatProvider } from "./combat";
+import type { CombatAttack } from "@/lib/combat";
 import { SelectionToWiki } from "./selection-to-wiki";
 import { getWorldRights } from "@/lib/world-rights";
 import { ScrollToLast } from "./scroll-to-last";
@@ -158,6 +160,32 @@ export default async function StoryPostDetailPage({
     getOwnMasks(supabase, id),
   ]);
   const { data: branchRows } = await supabase.from("scene_branches").select("id, name, color, from_entry_id").eq("story_post_id", id).order("created_at").returns<SceneBranch[]>();
+  // Kampf: Angriffe der Szene und ihr Stand (offene mit der Zahl geschriebener Beiträge seither, für „Treffen lassen“)
+  const { data: attackRows } = await supabase
+    .from("combat_attacks")
+    .select("entry_id, attacker_id, target_id, talent, status, created_at")
+    .eq("story_post_id", id)
+    .order("created_at", { ascending: false })
+    .limit(200)
+    .returns<{ entry_id: string; attacker_id: string; target_id: string; talent: string; status: CombatAttack["status"]; created_at: string }[]>();
+  const combatAttacks: CombatAttack[] = await Promise.all(
+    (attackRows ?? []).map(async (a) => {
+      const later =
+        a.status === "open"
+          ? ((
+              await supabase
+                .from("story_entries")
+                .select("id", { count: "exact", head: true })
+                .eq("story_post_id", id)
+                .gt("created_at", a.created_at)
+                .is("roll_label", null)
+                .is("combat_kind", null)
+                .or(NOT_CHAPTER)
+            ).count ?? 0)
+          : 0;
+      return { entryId: a.entry_id, attackerId: a.attacker_id, targetId: a.target_id, talent: a.talent, status: a.status, createdAt: a.created_at, laterEntries: later };
+    }),
+  );
   const sceneMasks = maskRows ?? [];
   const ownMaskIds = new Set(ownMasks.map((m) => m.id));
   const foreignMasks = sceneMasks.filter((m) => !ownMaskIds.has(m.id));
@@ -633,6 +661,7 @@ export default async function StoryPostDetailPage({
         <ChapterOne storyPostId={storyPost.id} title={storyPost.chapter_one_title ?? null} label={storyPost.chapter_one_label ?? null} calendar={calendar} canEdit={isParticipant} />
       )}
 
+      <CombatProvider attacks={combatAttacks} mine={[...myCharacterIds]}>
       <EntryList
         chapterTools={isParticipant ? { canInsert: true, calendar, anchor: newChapterDay } : null}
         items={(() => {
@@ -678,6 +707,7 @@ export default async function StoryPostDetailPage({
         ownCharacters={ownCharacters}
         recentCharacterIds={recentIds}
       />
+      </CombatProvider>
 
       {linkedPosts && linkedPosts.length > 0 && (
         <section className="mb-8">

@@ -32,6 +32,7 @@ import { normalizeMagic } from "@/lib/magic";
 import { drawPrice } from "@/lib/spell-price";
 import { exhaustedModifier, isSpellStat, spellRoll } from "@/lib/spell-roll";
 import { getCharacterNatures } from "@/lib/world-natures";
+import { applyWound, attackStages, canBite, defendedStages, defenseOf, DEFENSES, isAttackTalent, KNOCKED_OUT, rollMargin, WOUND_LABELS, WOUNDED, type DefenseChoice } from "@/lib/combat";
 import { DEFAULT_TALENTS, parseTalentConfig } from "@/lib/talents";
 import { columnsFromDates, parsePageDates } from "@/lib/wiki-calendar";
 import { readSceneTime, type SceneTimeInput } from "@/lib/scene-clock";
@@ -1323,6 +1324,8 @@ type RollParams = {
   die: number;
   targetCharacterId: string | null;
   branchId?: string | null;
+  // Angriff mit einem Kampftalent auf einen Charakter (lib/combat.ts)
+  combat?: { attackerRace: string; targetRace: string } | null;
 };
 
 // Wurde ein Wert aus dem Charakterbogen übernommen (statName), zählt immer der Bogen des schreibenden Charakters,
@@ -1470,6 +1473,249 @@ async function notifyRollTarget(
   });
 }
 
+// ---- Kampf (lib/combat.ts, docs/vorschlag-bloodlines.md) ----
+
+// Stufe eines Zustands am Charakter (null = hat ihn nicht)
+async function conditionLevel(supabase: SupabaseClient, characterId: string, conditionId: string): Promise<string | null> {
+  const { data } = await supabase.from("character_conditions").select("level").eq("character_id", characterId).eq("condition_id", conditionId).maybeSingle<{ level: string }>();
+  return data?.level ?? null;
+}
+
+async function raceOf(supabase: SupabaseClient, characterId: string): Promise<string> {
+  const { data } = await supabase.from("character_sheets").select("data").eq("character_id", characterId).maybeSingle<{ data: unknown }>();
+  return natureStateOf(data?.data).race;
+}
+
+async function characterName(supabase: SupabaseClient, characterId: string): Promise<{ name: string; owner_id: string | null; avatar_url: string | null }> {
+  const { data } = await supabase.from("characters").select("name, owner_id, avatar_url").eq("id", characterId).maybeSingle<{ name: string; owner_id: string | null; avatar_url: string | null }>();
+  return data ?? { name: "Jemand", owner_id: null, avatar_url: null };
+}
+
+const escapeHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+// Kampfunfähig: nur noch Würfe auf Selbstbeherrschung
+async function knockedOutError(supabase: SupabaseClient, characterId: string, statName: string | null): Promise<string | null> {
+  if (statName === "Selbstbeherrschung") return null;
+  return (await conditionLevel(supabase, characterId, KNOCKED_OUT)) ? "Dein Charakter ist kampfunfähig: Würfe gehen nur noch auf Selbstbeherrschung." : null;
+}
+
+// Angriff vorbereiten: nur mit Kampftalent gegen einen (nicht verborgenen) anderen Charakter. null = kein Angriff, sondern ein normaler Wurf.
+async function prepareAttack(
+  supabase: SupabaseClient,
+  storyPostId: string,
+  worldId: string,
+  characterId: string,
+  statName: string | null,
+  targetRaw: string | null,
+): Promise<{ error: string } | { combat: { attackerRace: string; targetRace: string } } | null> {
+  if (!isAttackTalent(statName) || !targetRaw || isMaskKey(targetRaw) || targetRaw === characterId) return null;
+  const { data: target } = await supabase.from("characters").select("id, name, world_id").eq("id", targetRaw).maybeSingle<{ id: string; name: string; world_id: string }>();
+  if (!target || target.world_id !== worldId) return null;
+  if (await conditionLevel(supabase, target.id, KNOCKED_OUT)) return { error: `${target.name} ist kampfunfähig.` };
+  // Nach einem Rückzug ist der Kampf vorbei, bis der Charakter selbst wieder angreift
+  const [{ data: retreat }, { data: ownAttack }] = await Promise.all([
+    supabase.from("story_entries").select("created_at").eq("story_post_id", storyPostId).eq("character_id", target.id).eq("combat_kind", "retreat").order("created_at", { ascending: false }).limit(1).maybeSingle<{ created_at: string }>(),
+    supabase.from("combat_attacks").select("created_at").eq("story_post_id", storyPostId).eq("attacker_id", target.id).order("created_at", { ascending: false }).limit(1).maybeSingle<{ created_at: string }>(),
+  ]);
+  if (retreat && (!ownAttack || ownAttack.created_at < retreat.created_at)) return { error: `${target.name} hat sich aus dem Kampf zurückgezogen.` };
+  const attackerRace = await raceOf(supabase, characterId);
+  if (statName === "Biss" && !canBite(attackerRace)) return { error: "Beißen können nur Vampire, Lykanthropen und Hybride." };
+  return { combat: { attackerRace, targetRace: await raceOf(supabase, target.id) } };
+}
+
+type AttackRow = { entry_id: string; story_post_id: string; attacker_id: string; target_id: string; talent: string; margin: number; stages: number; status: string; created_at: string };
+
+async function loadAttack(supabase: SupabaseClient, entryId: string): Promise<AttackRow | null> {
+  const { data } = await supabase.from("combat_attacks").select("*").eq("entry_id", entryId).maybeSingle<AttackRow>();
+  return data;
+}
+
+async function ownsCharacter(supabase: SupabaseClient, userId: string, characterId: string): Promise<boolean> {
+  const { data } = await supabase.from("characters").select("id").eq("id", characterId).eq("owner_id", userId).is("deleted_at", null).maybeSingle();
+  return !!data;
+}
+
+export type DefenseOption = { id: DefenseChoice; label: string; value: number | null; hint: string };
+
+// Abwehrmöglichkeiten des Ziels mit ihren Werten (Zustände eingerechnet), bevor gewürfelt wird
+export async function getDefenseOptions(entryId: string): Promise<{ error: string | null; options: DefenseOption[] }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Nicht angemeldet.", options: [] };
+  const attack = await loadAttack(supabase, entryId);
+  if (!attack || attack.status !== "open") return { error: "Dieser Angriff ist schon entschieden.", options: [] };
+  if (!(await ownsCharacter(supabase, user.id, attack.target_id))) return { error: "Nur wer angegriffen wird, kann abwehren.", options: [] };
+  const { data: scene } = await supabase.from("story_posts").select("world_id").eq("id", attack.story_post_id).maybeSingle<{ world_id: string }>();
+  if (!scene) return { error: "Szene nicht gefunden.", options: [] };
+  const options = await Promise.all(
+    DEFENSES.map(async (d) => {
+      const fromSheet = await sheetStatValue(supabase, scene.world_id, attack.target_id, d.stat);
+      if (!fromSheet || "error" in fromSheet) return { id: d.id, label: d.label, value: null, hint: d.hint };
+      const cond = await conditionEffect(supabase, attack.target_id, d.stat);
+      return { id: d.id, label: d.label, value: effectiveRollValue(fromSheet.value, d.bonus + cond.modifier, 20), hint: d.hint };
+    }),
+  );
+  return { error: null, options };
+}
+
+// Abwehr: das Ziel würfelt, der Server vergleicht mit dem Angriff und trägt den Schaden beim Ziel ein
+export async function defendAttack(entryId: string, choice: string): Promise<{ error: string | null; outcome?: string }> {
+  const defense = defenseOf(choice);
+  if (!defense) return { error: "Ungültige Abwehr." };
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Nicht angemeldet." };
+  const attack = await loadAttack(supabase, entryId);
+  if (!attack || attack.status !== "open") return { error: "Dieser Angriff ist schon entschieden." };
+  const defenderId = attack.target_id;
+  if (!(await ownsCharacter(supabase, user.id, defenderId))) return { error: "Nur wer angegriffen wird, kann abwehren." };
+  const { data: scene } = await supabase.from("story_posts").select("world_id").eq("id", attack.story_post_id).maybeSingle<{ world_id: string }>();
+  if (!scene) return { error: "Szene nicht gefunden." };
+  if (await conditionLevel(supabase, defenderId, KNOCKED_OUT)) return { error: "Dein Charakter ist kampfunfähig und kann nicht abwehren." };
+
+  const fromSheet = await sheetStatValue(supabase, scene.world_id, defenderId, defense.stat);
+  if (!fromSheet || "error" in fromSheet) return { error: `„${defense.stat}“ steht nicht im Charakterbogen.` };
+  const cond = await conditionEffect(supabase, defenderId, defense.stat);
+  const bonus = defense.bonus + cond.modifier;
+  const effective = effectiveRollValue(fromSheet.value, bonus, 20);
+  const result = 1 + Math.floor(Math.random() * 20);
+  const success = rollSucceeds(result, effective, 20);
+  const stages = defendedStages({ choice: defense.id, success, margin: success ? rollMargin(result, effective) : 0, attackMargin: attack.margin, stages: attack.stages });
+
+  // Zuerst den Angriff entscheiden: so kann niemand zweimal abwehren
+  const { data: claimed } = await supabase
+    .from("combat_attacks")
+    .update({ status: stages > 0 ? "hit" : "blocked", resolved_at: new Date().toISOString() })
+    .eq("entry_id", entryId)
+    .eq("status", "open")
+    .select("entry_id");
+  if (!claimed?.length) return { error: "Dieser Angriff ist schon entschieden." };
+
+  let outcome = defense.id === "einstecken" ? "weggesteckt" : "abgewehrt";
+  if (stages > 0) {
+    const wound = applyWound(await conditionLevel(supabase, defenderId, WOUNDED), stages);
+    const table = supabase.from("character_conditions");
+    await table.upsert({ character_id: defenderId, condition_id: WOUNDED, level: wound.level }, { onConflict: "character_id,condition_id" });
+    if (wound.knockedOut) await supabase.from("character_conditions").upsert({ character_id: defenderId, condition_id: KNOCKED_OUT, level: "leicht" }, { onConflict: "character_id,condition_id" });
+    outcome = wound.knockedOut ? "getroffen, kampfunfähig" : `getroffen, Verletzt ${WOUND_LABELS[wound.level ?? "leicht"].toLowerCase()}`;
+  }
+
+  const attacker = await characterName(supabase, attack.attacker_id);
+  const label = `Abwehr: ${defense.label}`;
+  const { error } = await supabase.from("story_entries").insert({
+    story_post_id: attack.story_post_id,
+    character_id: defenderId,
+    content: `würfelt auf „${label}“: ${result}/${effective} (W20) – ${success ? "Erfolg" : "Misserfolg"}, ${outcome}`,
+    roll_label: label,
+    roll_stat_name: defense.stat,
+    roll_value: fromSheet.value,
+    roll_bonus: bonus !== 0 ? bonus : null,
+    roll_die: 20,
+    roll_result: result,
+    roll_success: success,
+    roll_target_character_id: attack.attacker_id,
+    roll_condition: [cond.text, outcome].filter(Boolean).join(", "),
+    combat_kind: "defense",
+  });
+  if (error) return { error: error.message };
+
+  await afterWriting(supabase, attack.story_post_id, user.id, defenderId, attack.attacker_id, false);
+  if (attacker.owner_id && attacker.owner_id !== user.id) {
+    const defender = await characterName(supabase, defenderId);
+    await createNotification(supabase, {
+      userId: attacker.owner_id,
+      type: "roll",
+      actorName: defender.name,
+      actorAvatarUrl: defender.avatar_url,
+      link: `/story/${attack.story_post_id}`,
+      recipientName: attacker.name,
+      message: stages > 0 ? `wurde von deinem Angriff „${attack.talent}“ ${outcome}` : `hat deinen Angriff „${attack.talent}“ ${outcome}`,
+    });
+  }
+  revalidatePath(`/story/${attack.story_post_id}`);
+  return { error: null, outcome };
+}
+
+// Rückzug: beendet den Kampf an dieser Stelle. Offene Angriffe von und gegen den Charakter in der Szene verfallen.
+export async function retreatFromCombat(entryId: string): Promise<{ error: string | null }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Nicht angemeldet." };
+  const attack = await loadAttack(supabase, entryId);
+  if (!attack) return { error: "Angriff nicht gefunden." };
+  const ownTarget = await ownsCharacter(supabase, user.id, attack.target_id);
+  const characterId = ownTarget ? attack.target_id : (await ownsCharacter(supabase, user.id, attack.attacker_id)) ? attack.attacker_id : null;
+  if (!characterId) return { error: "Nur wer am Kampf beteiligt ist, kann sich zurückziehen." };
+  const now = new Date().toISOString();
+  await supabase.from("combat_attacks").update({ status: "void", resolved_at: now }).eq("story_post_id", attack.story_post_id).eq("status", "open").eq("target_id", characterId);
+  await supabase.from("combat_attacks").update({ status: "void", resolved_at: now }).eq("story_post_id", attack.story_post_id).eq("status", "open").eq("attacker_id", characterId);
+  const { error } = await supabase.from("story_entries").insert({
+    story_post_id: attack.story_post_id,
+    character_id: characterId,
+    content: "<p><em>zieht sich zurück. Der Kampf endet hier.</em></p>",
+    combat_kind: "retreat",
+  });
+  if (error) return { error: error.message };
+  const otherId = characterId === attack.target_id ? attack.attacker_id : attack.target_id;
+  const other = await characterName(supabase, otherId);
+  if (other.owner_id && other.owner_id !== user.id) {
+    const me = await characterName(supabase, characterId);
+    await createNotification(supabase, {
+      userId: other.owner_id,
+      type: "roll",
+      actorName: me.name,
+      actorAvatarUrl: me.avatar_url,
+      link: `/story/${attack.story_post_id}`,
+      recipientName: other.name,
+      message: "hat sich aus dem Kampf zurückgezogen",
+    });
+  }
+  revalidatePath(`/story/${attack.story_post_id}`);
+  return { error: null };
+}
+
+// Treffen lassen: Das Ziel hat nicht geantwortet (nach 12 Stunden oder 3 Beiträgen); der Angriff trifft ohne Abwehr
+export async function forceCombatHit(entryId: string): Promise<{ error: string | null }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Nicht angemeldet." };
+  const attack = await loadAttack(supabase, entryId);
+  if (!attack || attack.status !== "open") return { error: "Dieser Angriff ist schon entschieden." };
+  const { data: level, error: rpcError } = await supabase.rpc("combat_force_hit", { p_entry: entryId });
+  if (rpcError) return { error: rpcError.message };
+  if (!level) return { error: "Dieser Angriff ist schon entschieden." };
+  const target = await characterName(supabase, attack.target_id);
+  const result = level === KNOCKED_OUT ? "ist kampfunfähig" : `Verletzt ${WOUND_LABELS[level as string]?.toLowerCase() ?? level}`;
+  await supabase.from("story_entries").insert({
+    story_post_id: attack.story_post_id,
+    character_id: attack.attacker_id,
+    content: `<p><em>„${escapeHtml(attack.talent)}“ trifft ${escapeHtml(target.name)} ohne Abwehr: ${escapeHtml(result)}.</em></p>`,
+    combat_kind: "hit",
+  });
+  if (target.owner_id && target.owner_id !== user.id) {
+    const me = await characterName(supabase, attack.attacker_id);
+    await createNotification(supabase, {
+      userId: target.owner_id,
+      type: "roll",
+      actorName: me.name,
+      actorAvatarUrl: me.avatar_url,
+      link: `/story/${attack.story_post_id}`,
+      recipientName: target.name,
+      message: `hat dich ohne Abwehr getroffen (${result})`,
+    });
+  }
+  revalidatePath(`/story/${attack.story_post_id}`);
+  return { error: null };
+}
+
 // Würfelt, legt den story_entries-Eintrag an und benachrichtigt ein etwaiges Ziel - genutzt sowohl
 // vom normalen Wurf als auch vom Glücks-Reroll (identische Parameter, neuer Zufallswurf).
 async function performDiceRoll(
@@ -1519,7 +1765,15 @@ async function performDiceRoll(
   const target = targetCharacterId && scene ? await resolveRollTarget(supabase, storyPostId, scene.world_id, targetCharacterId) : null;
   if (targetCharacterId && !target) return { error: "Ungültiges Ziel.", luckRemaining: null };
 
-  const { error } = await supabase.from("story_entries").insert({
+  // Angriff: nur gegen einen echten Charakter (nicht gegen verborgene Profile)
+  const attackTarget = params.combat && target?.characterId && target.characterId !== characterId ? target.characterId : null;
+  if (attackTarget && spentLuck) {
+    // Glückspunkt: der frühere Angriff auf dasselbe Ziel zählt nicht mehr
+    await supabase.from("combat_attacks").update({ status: "void", resolved_at: new Date().toISOString() }).eq("story_post_id", storyPostId).eq("attacker_id", characterId).eq("target_id", attackTarget).eq("status", "open");
+  }
+
+  const { data: inserted, error } = await supabase.from("story_entries").insert({
+    ...(attackTarget ? { combat_kind: "attack" } : {}),
     story_post_id: storyPostId,
     character_id: characterId,
     content,
@@ -1535,9 +1789,22 @@ async function performDiceRoll(
     roll_luck_remaining: luckRemaining,
     roll_condition: condition,
     branch_id: params.branchId ?? null,
-  });
+  }).select("id").single<{ id: string }>();
 
   if (error) return { error: error.message, luckRemaining: null };
+
+  if (attackTarget && success && effectiveValue !== null && params.combat && inserted) {
+    const margin = rollMargin(result, effectiveValue);
+    await supabase.from("combat_attacks").insert({
+      entry_id: inserted.id,
+      story_post_id: storyPostId,
+      attacker_id: characterId,
+      target_id: attackTarget,
+      talent: label.slice(0, 30),
+      margin: Math.min(40, margin),
+      stages: attackStages({ margin, result, attackerRace: params.combat.attackerRace, targetRace: params.combat.targetRace }),
+    });
+  }
 
   if (chargeSpell && magicFx.cost > 0) await spendMagic(supabase, characterId, magicFx.cost, magicFx.max);
 
@@ -1549,7 +1816,9 @@ async function performDiceRoll(
     const { data: actorRow } = await supabase.from("characters").select("name, avatar_url").eq("id", characterId).maybeSingle();
     const actor = mask ? { name: mask.label, avatar_url: null } : actorRow;
     const message =
-      success === null
+      attackTarget && success
+        ? `greift dich mit „${label}“ an – du kannst in der Szene abwehren`
+        : success === null
         ? `hat auf „${label}“ gegen dich gewürfelt`
         : success
           ? `hat erfolgreich auf „${label}“ gegen dich gewürfelt`
@@ -1599,6 +1868,13 @@ export async function createDiceRoll(
   const characterId = await resolveWriter(user.id, worldId, String(formData.get("character_id") ?? "").trim());
   if (!characterId) return { error: "Du brauchst zuerst einen Charakter in dieser Welt.", luckRemaining: null };
 
+  if (value !== null || statName) {
+    const knocked = await knockedOutError(supabase, characterId, statName);
+    if (knocked) return { error: knocked, luckRemaining: null };
+  }
+  const attack = await prepareAttack(supabase, storyPostId, worldId, characterId, statName, targetCharacterId);
+  if (attack && "error" in attack) return { error: attack.error, luckRemaining: null };
+
   let rollValue = value;
   const casting = isSpellStat(statName);
   if (statName) {
@@ -1620,7 +1896,7 @@ export async function createDiceRoll(
     supabase,
     user.id,
     storyPostId,
-    { characterId, label, statName, value: rollValue, bonus, die, targetCharacterId, branchId: branchIdFrom(formData) },
+    { characterId, label, statName, value: rollValue, bonus, die, targetCharacterId, branchId: branchIdFrom(formData), combat: attack?.combat ?? null },
     luckRemaining,
     false,
     casting,
@@ -1750,7 +2026,12 @@ export async function rerollWithLuck(
     if (fromSheet) rollValue = fromSheet.value;
   }
 
-  return performDiceRoll(supabase, user.id, storyPostId, { ...rollParams, characterId, value: rollValue }, current - 1, true);
+  const knocked = await knockedOutError(supabase, characterId, rollParams.statName);
+  if (knocked) return { error: knocked, luckRemaining: null };
+  const attack = await prepareAttack(supabase, storyPostId, worldId, characterId, rollParams.statName, rollParams.targetCharacterId);
+  if (attack && "error" in attack) return { error: attack.error, luckRemaining: null };
+
+  return performDiceRoll(supabase, user.id, storyPostId, { ...rollParams, characterId, value: rollValue, combat: attack?.combat ?? null }, current - 1, true);
 }
 
 // Anpinnen/Archivieren: Moderationswerkzeuge für Welt-Owner. Sperren/Entsperren ("Abschließen"/

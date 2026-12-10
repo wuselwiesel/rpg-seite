@@ -116,7 +116,7 @@ export function ConditionStrip({
             const text = (
               <>
                 <span className="font-medium">{a.label}</span>
-                <span className="text-muted">{a.levelLabel.toLowerCase()}</span>
+                {!a.single && <span className="text-muted">{a.levelLabel.toLowerCase()}</span>}
               </>
             );
             const effect = diceEnabled ? effectLines(a.id, a.levelId, c.nature).join(" · ") : "";
@@ -241,7 +241,7 @@ export function ConditionStrip({
                 <ul className="grid grid-cols-1 gap-0.5 min-[340px]:grid-cols-2">
                   {shown.map((c) => {
                     const has = chosen.conditions.find((x) => x.condition_id === c.id);
-                    const hasLabel = has ? CONDITION_LEVELS.find((l) => l.id === has.level)?.label : null;
+                    const hasLabel = has ? (c.single ? "aktiv" : CONDITION_LEVELS.find((l) => l.id === has.level)?.label) : null;
                     return (
                       <li key={c.id} className="min-w-0">
                         <button
@@ -263,7 +263,7 @@ export function ConditionStrip({
             </>
           )}
 
-          {condition && (
+          {condition && !condition.single && (
             <div role="radiogroup" aria-label="Stärke" className="grid grid-cols-4 gap-1 rounded-lg bg-surface-2 p-1">
               {CONDITION_LEVELS.map((l) => (
                 <button
