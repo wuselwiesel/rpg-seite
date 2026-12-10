@@ -1,4 +1,4 @@
-// Besondere Naturen des Charakterbogens: die Standard-Naturen (Werwolf, Vampir) und die frei anpassbare Liste je Welt (worlds.nature_config).
+// Besondere Naturen des Charakterbogens: die frei anpassbare Liste je Welt (worlds.nature_config); ohne Liste hat eine Welt keine.
 // Jede Natur setzt feste Boni bei den Attributen. Eigenständig (ohne Import von sheet-rules), damit beide Dateien sie benutzen können.
 export const NATURE_ATTR_CODES = ["MU", "IG", "GE", "KO", "IN", "KK", "FF", "CH", "SB"] as const;
 export type NatureAttr = (typeof NATURE_ATTR_CODES)[number];
@@ -6,17 +6,23 @@ export type NatureAttr = (typeof NATURE_ATTR_CODES)[number];
 // `magic`: Charaktere mit dieser Natur bekommen im Bogen den Bereich „Magie“ (magic.ts), zum Beispiel Hexen
 export type NatureDef = { id: string; name: string; bonuses: Partial<Record<NatureAttr, number>>; magic?: boolean };
 
-export const DEFAULT_NATURES: NatureDef[] = [
+// Werwolf und Vampir (Pinewood; auch Grundlage für Würfel-Zufall und Tests)
+export const CLASSIC_NATURES: NatureDef[] = [
   { id: "werwolf", name: "Werwolf", bonuses: { MU: 3, GE: 5, KO: 5, KK: 5, CH: 1, SB: -5 } },
   { id: "vampir", name: "Vampir", bonuses: { GE: 5, KO: 5, IN: 3, KK: 3, CH: 5, SB: -5 } },
 ];
 
-// Vorlage für Welten mit Hexen (Variante A: Kopf und Gespür statt Körper); wird in den Welt-Einstellungen eingetragen, nicht automatisch
+// Welten ohne eigene Liste (nature_config null) haben keine besondere Natur: die Wesen aus Pinewood gehören nur nach Pinewood
+export const DEFAULT_NATURES: NatureDef[] = [];
+
 // Hybrid aus Werwolf und Vampir: nur für Pinewood (steht dort in der Naturliste, kein Knopf im Editor). Regeln zu Status, Rang und Zuständen
 // hängen an der festen Id „hybrid“ (lib/nature-stages.ts); Naturen aus dem Editor bekommen zufällige Ids und erben sie nie.
 export const HYBRID_NATURE: NatureDef = { id: "hybrid", name: "Hybrid", bonuses: { MU: 3, GE: 6, KO: 6, KK: 6, IN: 3, CH: 3, SB: -6 } };
 // Hexe: nur für Pinewood (steht dort in der Naturliste; kein Knopf im Editor, die Wesen aus Pinewood gehören nur nach Pinewood)
 export const HEXE_NATURE: NatureDef = { id: "hexe", name: "Hexe", magic: true, bonuses: { IG: 3, IN: 4, CH: 1, KO: -1, KK: -2 } };
+
+// Alle eingebauten Naturen: Rückfall, wenn ein Bogen ohne die Naturliste seiner Welt geprüft wird (damit dabei keine Natur verloren geht)
+export const KNOWN_NATURES: NatureDef[] = [...CLASSIC_NATURES, HEXE_NATURE, HYBRID_NATURE];
 
 export const MAX_NATURES = 12;
 export const MAX_NATURE_NAME = 30;
@@ -72,5 +78,5 @@ export function isDefaultNatures(list: NatureDef[]): boolean {
 // Hat die Natur (Id) in dieser Welt Magie? „none“ und unbekannte Naturen: nein.
 export function natureHasMagic(defs: NatureDef[] | undefined, race: string | null | undefined): boolean {
   if (!race || race === "none") return false;
-  return (defs ?? DEFAULT_NATURES).find((n) => n.id === race)?.magic === true;
+  return (defs ?? KNOWN_NATURES).find((n) => n.id === race)?.magic === true;
 }

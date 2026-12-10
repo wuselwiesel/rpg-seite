@@ -2,7 +2,7 @@
 // Rein und ohne DOM, damit Server (Speichern) und Oberfläche dieselben Zahlen benutzen. Datenform wie der alte Charakterbogen.
 import { ATTR_TABLE, luckPointsFromGl } from "@/lib/charakterbogen-stats";
 import { DEFAULT_TALENTS, talentSlug, RENAMED_TALENT_SLUGS, type TalentDef } from "@/lib/talents";
-import { DEFAULT_NATURES, type NatureDef } from "@/lib/natures";
+import { CLASSIC_NATURES, KNOWN_NATURES, type NatureDef } from "@/lib/natures";
 import { magicStatusBonus, natureRank, natureStatus, stagedNature } from "@/lib/nature-stages";
 import { MAGIC_BONUS_BUDGET, MAGIC_BONUS_MAX, MAGIC_BONUS_MIN, MAGIC_BRANCHES, MAGIC_VALUE_MAX, emptyMagic, maxPower, normalizeMagic, type BranchId, type MagicData } from "@/lib/magic";
 
@@ -31,16 +31,16 @@ export type Race = string;
 
 // Auswahl der Naturen für den Bogen: „Keine“ plus die Naturen der Welt
 export function raceOptions(defs?: NatureDef[]): { id: Race; label: string }[] {
-  return [{ id: "none", label: "Keine" }, ...(defs ?? DEFAULT_NATURES).map((n) => ({ id: n.id, label: n.name }))];
+  return [{ id: "none", label: "Keine" }, ...(defs ?? KNOWN_NATURES).map((n) => ({ id: n.id, label: n.name }))];
 }
 
 // Die Boni der zwei Standard-Naturen (für Würfel-Zufall und Tests)
-export const RACE_BONUSES = Object.fromEntries(DEFAULT_NATURES.map((n) => [n.id, n.bonuses])) as Record<string, Partial<Record<AttrCode, number>>>;
+export const RACE_BONUSES = Object.fromEntries(CLASSIC_NATURES.map((n) => [n.id, n.bonuses])) as Record<string, Partial<Record<AttrCode, number>>>;
 
 // Boni einer Natur (leer bei „none“ oder einer Natur, die es in der Welt nicht (mehr) gibt)
 export function natureBonuses(defs: NatureDef[] | undefined, race: Race): Partial<Record<string, number>> {
   if (race === "none") return {};
-  return (defs ?? DEFAULT_NATURES).find((n) => n.id === race)?.bonuses ?? {};
+  return (defs ?? KNOWN_NATURES).find((n) => n.id === race)?.bonuses ?? {};
 }
 
 // Standard-Talente: Name → die zwei Attribute, aus denen der Basiswert entsteht (die Liste je Welt kann abweichen, siehe talents.ts).
@@ -214,7 +214,7 @@ function applyStatusValue(attrBonus: Record<string, string>, race: string, statu
 // Werwolf und Vampir bekommen dabei gleich den mittleren Status; ein Rang wird beim Wechsel zurückgesetzt.
 export function applyRace(data: SheetData, requested: Race): SheetData {
   // Eine Natur, die es in dieser Welt nicht gibt, gilt als „Keine“
-  const race: Race = requested !== "none" && (data.natureDefs ?? DEFAULT_NATURES).some((n) => n.id === requested) ? requested : "none";
+  const race: Race = requested !== "none" && (data.natureDefs ?? KNOWN_NATURES).some((n) => n.id === requested) ? requested : "none";
   const same = race === data.race;
   const status = same ? data.natureStatus : (stagedNature(race)?.defaultStatus ?? "");
   const rank = same ? data.natureRank : "";
@@ -337,9 +337,9 @@ export function normalizeSheet(raw: unknown, talentDefs?: TalentDef[], natureDef
     ? blocks.slice(0, MAX_NOTE_BLOCKS).map((b) => ({ label: clip(rec(b).label, 60), html: clip(rec(b).html, MAX_NOTE_HTML), ...(rec(b).secret === true ? { secret: true } : {}) }))
     : base.notesBlocks;
 
-  // Gültig ist nur eine Natur der Welt (ohne Angabe: die Standard-Naturen). Alle Speicher-Wege übergeben die Naturen der Welt.
+  // Gültig ist nur eine Natur der Welt (ohne Angabe: alle eingebauten Naturen). Alle Speicher-Wege übergeben die Naturen der Welt.
   const rawRace = typeof r.race === "string" ? r.race : "none";
-  const race: Race = rawRace !== "none" && (natureDefs ?? DEFAULT_NATURES).some((n) => n.id === rawRace) ? rawRace : "none";
+  const race: Race = rawRace !== "none" && (natureDefs ?? KNOWN_NATURES).some((n) => n.id === rawRace) ? rawRace : "none";
   const portrait = typeof r.portraitUrl === "string" && /^https?:\/\//.test(r.portraitUrl) && r.portraitUrl.length <= 500 ? r.portraitUrl : null;
   const used = Number(r.luckPointsUsed);
 

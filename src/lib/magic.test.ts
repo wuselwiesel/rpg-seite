@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SPELL_TEMPLATES, MAGIC_BRANCHES, MAX_SPELLS, MAX_SPELL_TEMPLATES, isDefaultSpells, parseSpellConfig, emptyMagic, isExhausted, maxPower, normalizeMagic, powerLeft, spellCost, spellHasPrice, spellPenalty } from "./magic";
-import { HEXE_NATURE, isDefaultNatures, natureHasMagic, parseNatureConfig, DEFAULT_NATURES } from "./natures";
+import { CLASSIC_NATURES, HEXE_NATURE, isDefaultNatures, natureHasMagic, parseNatureConfig, DEFAULT_NATURES } from "./natures";
 import { magicStatusBonus, stagedNature } from "./nature-stages";
 import { applyRace, emptySheet, setNatureStatus, hasErrors, magicBranchValue, magicBudget, magicMax, magicRows, normalizeSheet, splitSecrets, mergeSecrets, validateSheet, type SheetData } from "./sheet-rules";
 
@@ -93,11 +93,13 @@ describe("Natur mit Magie", () => {
   it("Flag bleibt erhalten, Standardliste nicht mehr Standard", () => {
     expect(natures.find((n) => n.id === "hexe")?.magic).toBe(true);
     expect(isDefaultNatures(natures)).toBe(false);
-    expect(isDefaultNatures(DEFAULT_NATURES.map((n) => ({ ...n, magic: true })))).toBe(false);
+    expect(isDefaultNatures(CLASSIC_NATURES.map((n) => ({ ...n, magic: true })))).toBe(false);
     expect(natureHasMagic(natures, "hexe")).toBe(true);
     expect(natureHasMagic(natures, "werwolf")).toBe(false);
     expect(natureHasMagic(natures, "none")).toBe(false);
-    expect(natureHasMagic(undefined, "hexe")).toBe(false);
+    // Ohne Naturliste der Welt gelten die eingebauten Naturen: die Hexe bleibt Hexe
+    expect(natureHasMagic(undefined, "hexe")).toBe(true);
+    expect(natureHasMagic([], "hexe")).toBe(false);
   });
   it("Hexe setzt Variante A", () => {
     const d = applyRace({ ...emptySheet(), natureDefs: natures }, "hexe");
@@ -107,11 +109,15 @@ describe("Natur mit Magie", () => {
   it("Magie bleibt gespeichert, auch wenn der Bogen ohne Naturen der Welt gelesen wird", () => {
     const sheet = { ...emptySheet(), race: "hexe", magic: { ...emptyMagic(), used: 2, spells: [{ id: "ab1", name: "Ortungszauber", branch: "zauberei" as const, level: 1 as const, note: "" }] } };
     const ohneWelt = normalizeSheet(JSON.parse(JSON.stringify(sheet)));
-    expect(ohneWelt.race).toBe("none");
+    expect(ohneWelt.race).toBe("hexe");
     expect(ohneWelt.magic.used).toBe(2);
     expect(ohneWelt.magic.spells[0].name).toBe("Ortungszauber");
     const mitWelt = normalizeSheet(JSON.parse(JSON.stringify(sheet)), undefined, natures);
     expect(mitWelt.race).toBe("hexe");
+    // In einer Welt ohne Hexe wird sie zu „Keine“, die Magie bleibt gespeichert
+    const ohneHexe = normalizeSheet(JSON.parse(JSON.stringify(sheet)), undefined, []);
+    expect(ohneHexe.race).toBe("none");
+    expect(ohneHexe.magic.used).toBe(2);
   });
   it("übersteht das Trennen und Zusammensetzen von Geheimem", () => {
     const d = normalizeSheet({ ...emptySheet(), magic: { ...emptyMagic(), used: 3, bonus: { natur: "4" } } });
