@@ -32,7 +32,7 @@ import { normalizeMagic } from "@/lib/magic";
 import { drawPrice } from "@/lib/spell-price";
 import { exhaustedModifier, isSpellStat, spellRoll } from "@/lib/spell-roll";
 import { getCharacterNatures } from "@/lib/world-natures";
-import { applyWound, attackStages, canBite, canThreaten, defendedStages, defenseOf, DEFENSES, isAttackTalent, KNOCKED_OUT, restBonus, restRule, rollMargin, RUNE, STAKE_TALENT, THREAT_PENALTY, THREAT_STAT, WOLF_ATTACK_BONUS, WOLF_FORM, WOLF_TALENTS, wolfPause, WOUND_LABELS, WOUNDED, type DefenseChoice, type RollSpecial } from "@/lib/combat";
+import { applyWound, attackStages, canBite, AGAINST_MASTER, canThreaten, COMBAT_OUTCOME_SEP, combatMight, isBound, mightText, defendedStages, defenseOf, DEFENSES, isAttackTalent, KNOCKED_OUT, restBonus, restRule, rollMargin, RUNE, STAKE_TALENT, THREAT_PENALTY, THREAT_STAT, WOLF_ATTACK_BONUS, WOLF_FORM, WOLF_TALENTS, wolfPause, WOUND_LABELS, WOUNDED, type DefenseChoice, type RollSpecial } from "@/lib/combat";
 import { DEFAULT_TALENTS, parseTalentConfig } from "@/lib/talents";
 import { columnsFromDates, parsePageDates } from "@/lib/wiki-calendar";
 import { readSceneTime, type SceneTimeInput } from "@/lib/scene-clock";
@@ -1334,7 +1334,7 @@ type RollParams = {
   // Häkchen im Formular: Pflock oder Feuer (Waffenkampf), Jagdgesicht (Charisma des Blutadels)
   special?: RollSpecial | null;
 };
-type CombatInfo = { attackerRace: string; targetRace: string; wolf: boolean; stake: boolean; threat: boolean };
+type CombatInfo = { attackerRace: string; targetRace: string; wolf: boolean; stake: boolean; threat: boolean; might: number; againstMaster: boolean };
 
 // Wurde ein Wert aus dem Charakterbogen übernommen (statName), zählt immer der Bogen des schreibenden Charakters,
 // nie ein Wert aus dem Browser (zum Beispiel vom zuvor gewählten Charakter). null = Charakter hat keinen ChaBo (alter Bogen-Link), dann gilt der Wert aus dem Formular.
@@ -1494,6 +1494,15 @@ async function raceOf(supabase: SupabaseClient, characterId: string): Promise<st
   return natureStateOf(data?.data).race;
 }
 
+// Natur, Rang und Meister aus dem Bogen (Kampfmacht)
+async function natureOf(supabase: SupabaseClient, characterId: string): Promise<{ race: string; rank: string; status: string; master: string; bound: number }> {
+  const { data } = await supabase.from("character_sheets").select("data").eq("character_id", characterId).maybeSingle<{ data: unknown }>();
+  const state = natureStateOf(data?.data);
+  const raw = (data?.data as { natureMaster?: unknown } | null)?.natureMaster;
+  const { count } = await supabase.from("character_sheets").select("character_id", { count: "exact", head: true }).eq("data->>natureMaster", characterId).eq("data->>race", "blgeb");
+  return { race: state.race, rank: state.rank, status: state.status, master: typeof raw === "string" ? raw : "", bound: count ?? 0 };
+}
+
 async function characterName(supabase: SupabaseClient, characterId: string): Promise<{ name: string; owner_id: string | null; avatar_url: string | null }> {
   const { data } = await supabase.from("characters").select("name, owner_id, avatar_url").eq("id", characterId).maybeSingle<{ name: string; owner_id: string | null; avatar_url: string | null }>();
   return data ?? { name: "Jemand", owner_id: null, avatar_url: null };
@@ -1531,14 +1540,14 @@ async function prepareAttack(
   ]);
   if (retreat && (!ownAttack || ownAttack.created_at < retreat.created_at)) return { error: `${target.name} hat sich aus dem Kampf zurückgezogen.` };
   if (await openRest(supabase, characterId)) return { error: "Dein Charakter erholt sich gerade und kann nicht angreifen." };
-  const attackerRace = await raceOf(supabase, characterId);
+  const attacker = await natureOf(supabase, characterId);
+  const attackerRace = attacker.race;
   if (statName === "Biss" && !canBite(attackerRace)) return { error: "Beißen können nur Vampire, Lykanthropen und Hybride." };
   // Wolfsgestalt: keine Waffen; bei „Erste Verwandlungen“ erst nach einer geschriebenen Nachricht angreifen
   const { data: wolf } = await supabase.from("character_conditions").select("created_at").eq("character_id", characterId).eq("condition_id", WOLF_FORM).maybeSingle<{ created_at: string }>();
   if (wolf && statName === STAKE_TALENT) return { error: "In Wolfsgestalt gehen keine Waffen." };
   if (wolf) {
-    const { data: sheet } = await supabase.from("character_sheets").select("data").eq("character_id", characterId).maybeSingle<{ data: unknown }>();
-    const pause = wolfPause(attackerRace, natureStateOf(sheet?.data).status);
+    const pause = wolfPause(attackerRace, attacker.status);
     if (pause > 0) {
       const { count } = await supabase
         .from("story_entries")
@@ -1553,7 +1562,7 @@ async function prepareAttack(
   }
   const { count: threats } = await supabase.from("combat_threats").select("id", { count: "exact", head: true }).eq("story_post_id", storyPostId).eq("source_id", target.id).eq("target_id", characterId);
   return {
-    combat: { attackerRace, targetRace: await raceOf(supabase, target.id), wolf: !!wolf, stake: special === "pflock" && statName === STAKE_TALENT, threat: (threats ?? 0) > 0 },
+    combat: { attackerRace, targetRace: await raceOf(supabase, target.id), wolf: !!wolf, stake: special === "pflock" && statName === STAKE_TALENT, threat: (threats ?? 0) > 0, might: combatMight(attackerRace, attacker.rank, attacker.bound), againstMaster: isBound(attackerRace) && attacker.master === target.id },
   };
 }
 
@@ -1663,12 +1672,14 @@ export async function getDefenseOptions(entryId: string): Promise<{ error: strin
   if (!(await ownsCharacter(supabase, user.id, attack.target_id))) return { error: "Nur wer angegriffen wird, kann abwehren.", options: [] };
   const { data: scene } = await supabase.from("story_posts").select("world_id").eq("id", attack.story_post_id).maybeSingle<{ world_id: string }>();
   if (!scene) return { error: "Szene nicht gefunden.", options: [] };
+  const defender = await natureOf(supabase, attack.target_id);
+  const might = combatMight(defender.race, defender.rank, defender.bound);
   const options = await Promise.all(
     DEFENSES.map(async (d) => {
       const fromSheet = await sheetStatValue(supabase, scene.world_id, attack.target_id, d.stat);
       if (!fromSheet || "error" in fromSheet) return { id: d.id, label: d.label, value: null, hint: d.hint };
       const cond = await conditionEffect(supabase, attack.target_id, d.stat);
-      return { id: d.id, label: d.label, value: effectiveRollValue(fromSheet.value, d.bonus + cond.modifier, 20), hint: d.hint };
+      return { id: d.id, label: d.label, value: effectiveRollValue(fromSheet.value, d.bonus + cond.modifier + might, 20), hint: d.hint };
     }),
   );
   return { error: null, options };
@@ -1694,7 +1705,10 @@ export async function defendAttack(entryId: string, choice: string): Promise<{ e
 
   const fromSheet = await sheetStatValue(supabase, scene.world_id, defenderId, defense.stat);
   if (!fromSheet || "error" in fromSheet) return { error: `„${defense.stat}“ steht nicht im Charakterbogen.` };
-  const cond = await conditionEffect(supabase, defenderId, defense.stat);
+  const condRaw = await conditionEffect(supabase, defenderId, defense.stat);
+  const defender = await natureOf(supabase, defenderId);
+  const might = combatMight(defender.race, defender.rank, defender.bound);
+  const cond = might ? { text: [condRaw.text, mightText(might)].filter(Boolean).join(", "), modifier: condRaw.modifier + might } : condRaw;
   const bonus = defense.bonus + cond.modifier;
   const effective = effectiveRollValue(fromSheet.value, bonus, 20);
   const result = 1 + Math.floor(Math.random() * 20);
@@ -1736,7 +1750,8 @@ export async function defendAttack(entryId: string, choice: string): Promise<{ e
     roll_result: result,
     roll_success: success,
     roll_target_character_id: attack.attacker_id,
-    roll_condition: [cond.text, outcome].filter(Boolean).join(", "),
+    // Zustände und Ergebnis getrennt durch „ → “, so kann der Eintrag beides auseinanderhalten
+    roll_condition: cond.text ? `${cond.text}${COMBAT_OUTCOME_SEP}${outcome}` : outcome,
     combat_kind: "defense",
   });
   if (error) return { error: error.message };
@@ -1869,10 +1884,19 @@ async function performDiceRoll(
   // Kampf: Wolfsgestalt (Nahkampf, Biss +2) und Drohung durch Jagdgesicht (−2)
   const wolfBonus = params.combat?.wolf && statName && WOLF_TALENTS.includes(statName) ? WOLF_ATTACK_BONUS : 0;
   const threatMalus = params.combat?.threat ? THREAT_PENALTY : 0;
-  const combatText = [wolfBonus ? `Angriff in Wolfsgestalt ${formatModifier(wolfBonus)}` : null, threatMalus ? `Jagdgesicht ${formatModifier(threatMalus)}` : null, params.combat?.stake ? "Pflock oder Feuer" : null];
+  // Kampfmacht des Blutadels (nach Rang) und Angriff eines Gebundenen auf den eigenen Meister
+  const might = params.combat?.might ?? 0;
+  const masterMalus = params.combat?.againstMaster ? AGAINST_MASTER : 0;
+  const combatText = [
+    wolfBonus ? `Angriff in Wolfsgestalt ${formatModifier(wolfBonus)}` : null,
+    threatMalus ? `Jagdgesicht ${formatModifier(threatMalus)}` : null,
+    might ? mightText(might) : null,
+    masterMalus ? `gegen den eigenen Meister ${formatModifier(masterMalus)}` : null,
+    params.combat?.stake ? "Pflock oder Feuer" : null,
+  ];
   const effect = {
     text: [conditions.text, magicFx.text, ...combatText].filter(Boolean).join(", ") || null,
-    modifier: conditions.modifier + magicFx.modifier + (value === null ? 0 : wolfBonus + threatMalus),
+    modifier: conditions.modifier + magicFx.modifier + (value === null ? 0 : wolfBonus + threatMalus + might + masterMalus),
   };
   const total = params.bonus + effect.modifier;
 

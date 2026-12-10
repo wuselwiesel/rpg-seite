@@ -57,6 +57,7 @@ import {
   DEFAULT_FAMILY_TITLE,
 } from "@/lib/sheet-rules";
 import { formatModifier } from "@/lib/dice-conditions";
+import { boundMight, combatMight } from "@/lib/combat";
 import { BOTH_CRAVINGS, cravingModifier, magicStatusBonus, natureRank, natureStatus, stagedNature } from "@/lib/nature-stages";
 import { UPLOAD_CACHE } from "@/lib/upload-cache";
 
@@ -173,6 +174,7 @@ export function Chabo({
   legacyUrl,
   profileImageUrl,
   mentionCharacters = [],
+  boundCharacters = [],
   randomLists,
   variant = "page",
   diceEnabled,
@@ -191,6 +193,8 @@ export function Chabo({
   profileImageUrl?: string | null;
   // Charaktere der Welt für @-Erwähnungen in Feldern und Notizen
   mentionCharacters?: Character[];
+  // Gebundene, die diesen Charakter als Meister gewählt haben (Kampfmacht +1 je Gebundenem)
+  boundCharacters?: { id: string; name: string }[];
   // Eigene Zufallseinträge der Welt (werden unter die mitgelieferten gemischt)
   randomLists?: Partial<CustomPools>;
   // panel: kompakte Ansicht, z. B. im seitlichen Fenster einer Szene
@@ -275,6 +279,8 @@ export function Chabo({
   const statusDef = natureStatus(data.race, data.natureStatus);
   // Gebundene: Meister aus den Charakteren der Welt (Rune und geteilter Schmerz im Kampf)
   const masterChoices = mentionCharacters.filter((c) => c.id !== characterId).sort((a, b) => a.name.localeCompare(b.name, "de"));
+  const rankMight = combatMight(data.race, data.natureRank);
+  const might = combatMight(data.race, data.natureRank, boundCharacters.length);
   const masterName = data.race === "blgeb" && data.natureMaster ? (mentionCharacters.find((c) => c.id === data.natureMaster)?.name ?? null) : null;
   const rankDef = natureRank(data.race, data.natureRank);
   // Bei Werwolf und Vampir gibt es den Rang als Auswahl: das leere freie Feld „Rang“ entfällt dann (Ausgefülltes bleibt)
@@ -408,6 +414,15 @@ export function Chabo({
                   <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-medium text-fg-soft">{[raceLabel, statusDef?.label, rankDef?.label, masterName ? `Meister: ${masterName}` : null].filter(Boolean).join(" · ")}</span>
                 )}
               </p>
+              {dice && might > 0 && (
+                <p className="mt-1.5 text-sm text-fg-soft">
+                  Kampfmacht <span className="font-medium text-fg">{formatModifier(might)}</span> auf Angriff und Abwehr
+                  <span className="text-muted">
+                    {" "}
+                    ({[rankMight ? `${rankDef?.label ?? "Blutadel"} ${formatModifier(rankMight)}` : null, boundCharacters.length ? `gebunden: ${boundCharacters.map((c) => c.name).join(", ")} ${formatModifier(boundMight(boundCharacters.length))}` : null].filter(Boolean).join(", ")})
+                  </span>
+                </p>
+              )}
             </div>
           </div>
 

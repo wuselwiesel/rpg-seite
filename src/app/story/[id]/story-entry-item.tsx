@@ -1,6 +1,7 @@
 "use client";
 
 import { CombatBar } from "./combat";
+import { splitCombatCondition } from "@/lib/combat";
 import { isCradleLabel, yesNoAnswer } from "@/lib/cradle";
 import { confirmDialog, alertDialog } from "@/components/confirm-dialog";
 import { EmojiHtml } from "@/components/custom-emoji-provider";
@@ -89,6 +90,7 @@ export function StoryEntryItem({
   const { canCreate: canFork, forkHere, branches: sceneBranches, mainLabel, filter: branchFilter } = useSceneBranches();
   const [summaryFor, setSummaryFor] = useState<string>("main");
   const isRoll = !!entry.roll_label;
+  const rollParts = splitCombatCondition(entry.roll_condition ?? null, entry.combat_kind ?? null);
   const isNarrator = entry.kind === "narrator";
   // Gebündelte Nachricht (mehrere Figuren): Abschnitte mit Bild und Namen
   const segments = isNarrator ? null : splitSegments(displayHtml ?? entry.content);
@@ -676,70 +678,75 @@ export function StoryEntryItem({
             </div>
           </form>
         ) : isRoll ? (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-            <Dices className="h-4 w-4 shrink-0 text-muted" strokeWidth={2} />
-            <span className="text-fg-soft">
-              würfelt{entry.roll_secret ? " geheim" : ""} auf <span className="font-medium text-fg">„{entry.roll_label}“</span>
-              {entry.roll_stat_name && <span className="text-muted"> ({entry.roll_stat_name})</span>}
-              {entry.roll_condition && entry.combat_kind !== "defense" && entry.combat_kind !== "recover" && <span className="text-muted"> · {entry.roll_condition}</span>}
-              {entry.roll_target_character?.name && (
-                <>
-                  {" "}
-                  {isCradleLabel(entry.roll_label) ? "für" : "gegen"} <span className="font-medium text-fg">{entry.roll_target_character.name}</span>
-                </>
-              )}
-              :{" "}
-              {entry.roll_kind === "yesno" ? null : entry.roll_value != null ? (
-                <>
-                  {entry.roll_result}/{effectiveRollValue(entry.roll_value, entry.roll_bonus ?? 0, entry.roll_die ?? 20)}
-                  {entry.roll_bonus ? (
-                    <span className="text-muted">
+          <div className="flex items-start gap-2 text-sm">
+            <Dices className="mt-0.5 h-4 w-4 shrink-0 text-muted" strokeWidth={2} />
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="text-fg-soft">
+                  würfelt{entry.roll_secret ? " geheim" : ""} auf <span className="font-medium text-fg">„{entry.roll_label}“</span>
+                  {entry.roll_stat_name && entry.roll_stat_name !== entry.roll_label && <span className="text-muted"> ({entry.roll_stat_name})</span>}
+                  {entry.roll_target_character?.name && (
+                    <>
                       {" "}
-                      ({entry.roll_value}
-                      {entry.roll_bonus > 0 ? "+" : ""}
-                      {entry.roll_bonus})
-                    </span>
-                  ) : null}{" "}
-                  (W{entry.roll_die})
-                </>
-              ) : (
-                <>{entry.roll_result} (W{entry.roll_die})</>
-              )}
-            </span>
-            {entry.roll_kind === "yesno" && (
-              <span
-                className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                  isCradleLabel(entry.roll_label) ? "bg-accent/15 text-fg" : entry.roll_success ? "bg-green-500/15 text-green-700 dark:text-green-400" : "bg-red-500/15 text-red-700 dark:text-red-400"
-                }`}
-              >
-                {yesNoAnswer(entry.roll_label, entry.roll_success)}
-              </span>
-            )}
-            {entry.roll_secret && <EyeOff className="h-3.5 w-3.5 shrink-0 text-muted" strokeWidth={2} aria-label="Geheim" />}
-            {entry.roll_kind !== "yesno" && entry.roll_value != null && (
-              <span
-                className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                  entry.roll_success
-                    ? "bg-green-500/15 text-green-700 dark:text-green-400"
-                    : "bg-red-500/15 text-red-700 dark:text-red-400"
-                }`}
-              >
-                {entry.roll_success ? "Erfolg" : "Misserfolg"}
-              </span>
-            )}
-            {entry.roll_luck_remaining != null && (
-              <span
-                className="inline-flex items-center gap-0.5"
-                title={`${entry.roll_luck_remaining} Glückspunkt${entry.roll_luck_remaining === 1 ? "" : "e"} übrig`}
-              >
-                {Array.from({ length: entry.roll_luck_remaining }, (_, i) => (
-                  <Clover key={i} className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" strokeWidth={2} />
-                ))}
-                {entry.roll_luck_remaining === 0 && <span className="text-xs text-muted">0 Glück</span>}
-              </span>
-            )}
-            {(entry.combat_kind === "defense" || entry.combat_kind === "recover") && entry.roll_condition && <span className="text-xs font-medium text-fg-soft">→ {entry.roll_condition}</span>}
-            {entry.combat_kind === "attack" && <CombatBar entryId={entry.id} />}
+                      {isCradleLabel(entry.roll_label) ? "für" : "gegen"} <span className="font-medium text-fg">{entry.roll_target_character.name}</span>
+                    </>
+                  )}
+                  {entry.roll_kind === "yesno" ? null : (
+                    <>
+                      :{" "}
+                      <span className="whitespace-nowrap">
+                        <span className="font-medium tabular-nums text-fg">
+                          {entry.roll_result}
+                          {entry.roll_value != null && <>/{effectiveRollValue(entry.roll_value, entry.roll_bonus ?? 0, entry.roll_die ?? 20)}</>}
+                        </span>
+                        {entry.roll_value != null && entry.roll_bonus ? (
+                          <span className="text-muted">
+                            {" "}
+                            ({entry.roll_value}
+                            {entry.roll_bonus > 0 ? "+" : ""}
+                            {entry.roll_bonus})
+                          </span>
+                        ) : null}{" "}
+                        <span className="text-muted">(W{entry.roll_die})</span>
+                      </span>
+                    </>
+                  )}
+                </span>
+                {entry.roll_kind === "yesno" && (
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                      isCradleLabel(entry.roll_label) ? "bg-accent/15 text-fg" : entry.roll_success ? "bg-green-500/15 text-green-700 dark:text-green-400" : "bg-red-500/15 text-red-700 dark:text-red-400"
+                    }`}
+                  >
+                    {yesNoAnswer(entry.roll_label, entry.roll_success)}
+                  </span>
+                )}
+                {entry.roll_secret && <EyeOff className="h-3.5 w-3.5 shrink-0 text-muted" strokeWidth={2} aria-label="Geheim" />}
+                {entry.roll_kind !== "yesno" && entry.roll_value != null && (
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                      entry.roll_success ? "bg-green-500/15 text-green-700 dark:text-green-400" : "bg-red-500/15 text-red-700 dark:text-red-400"
+                    }`}
+                  >
+                    {entry.roll_success ? "Erfolg" : "Misserfolg"}
+                  </span>
+                )}
+                {entry.roll_luck_remaining != null && (
+                  <span
+                    className="inline-flex items-center gap-0.5"
+                    title={`${entry.roll_luck_remaining} Glückspunkt${entry.roll_luck_remaining === 1 ? "" : "e"} übrig`}
+                  >
+                    {Array.from({ length: entry.roll_luck_remaining }, (_, i) => (
+                      <Clover key={i} className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" strokeWidth={2} />
+                    ))}
+                    {entry.roll_luck_remaining === 0 && <span className="text-xs text-muted">0 Glück</span>}
+                  </span>
+                )}
+              </div>
+              {rollParts.conditions && <p className="text-xs leading-relaxed text-muted">{rollParts.conditions}</p>}
+              {rollParts.outcome && <p className="text-xs font-medium leading-relaxed text-fg">→ {rollParts.outcome}</p>}
+              {entry.combat_kind === "attack" && <CombatBar entryId={entry.id} />}
+            </div>
           </div>
         ) : (
           // Bereits serverseitig sanitisiert (siehe createStoryEntry/updateStoryEntry) -

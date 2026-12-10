@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { getBoundCharacters } from "@/lib/bound-characters";
 import { getCharacterSheet } from "@/lib/character-sheet-data";
 import { getWorldTalents } from "@/lib/world-talents";
 import { getWorldNatures } from "@/lib/world-natures";
@@ -68,7 +69,7 @@ export default async function ChaboPage({ params }: PageProps<"/characters/[id]/
           <ChaboSwitcher currentId={id} characters={ownChars.map((c) => ({ id: c.id, name: c.name }))} npcs={switcherNpcs.map((c) => ({ id: c.id, name: c.name }))} />
         </div>
       </div>
-      <Chabo key={id} diceEnabled={await getWorldDiceEnabled(character.world_id)} talentDefs={await getWorldTalents(character.world_id)} natureDefs={await getWorldNatures(character.world_id)} spellTemplates={await getWorldSpells(character.world_id)} characterId={id} characterName={character.name} profileImageUrl={character.avatar_url} initial={sheet} editable={isOwn} legacyUrl={isOwn ? character.sheet_url : null} choices={choiceEntries(character.choices, await getWorldChoiceLists(character.world_id).catch(() => []))} mentionCharacters={mentionCharacters} randomLists={randomLists} />
+      <Chabo key={id} diceEnabled={await getWorldDiceEnabled(character.world_id)} talentDefs={await getWorldTalents(character.world_id)} natureDefs={await getWorldNatures(character.world_id)} spellTemplates={await getWorldSpells(character.world_id)} characterId={id} characterName={character.name} profileImageUrl={character.avatar_url} initial={sheet} editable={isOwn} legacyUrl={isOwn ? character.sheet_url : null} choices={choiceEntries(character.choices, await getWorldChoiceLists(character.world_id).catch(() => []))} mentionCharacters={mentionCharacters} boundCharacters={await getBoundCharacters(supabase, id)} randomLists={randomLists} />
       <CharacterGallery characterId={id} canEdit={isOwn} />
       <CharacterScenesTimeline characterId={id} isOwn={isOwn} />
     </div>

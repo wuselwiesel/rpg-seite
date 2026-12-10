@@ -1153,3 +1153,5 @@ Meldung der Nutzerin („am Handy verschwindet der geschriebene Text, auch als W
 - Würfelformular: Häkchen „Pflock oder Feuer“ (Waffenkampf) und „Jagdgesicht zeigen“ (Charisma, nur Blutadel), Feld `combat_special`. Rune und Drohung enden beim nächsten eigenen geschriebenen Beitrag (`endUntilNextPost` in `createStoryEntry`).
 - ChaBo: Feld `natureMaster` für Gebundene (Auswahl „Meister“).
 - Lebenskraft: `healthOf` (5 = unverletzt, je Stufe „Verletzt“ einer weniger, kampfunfähig 0), Herzen in `components/health-meter.tsx`, im Würfelformular und neben den Namen über dem Schreibfeld (nur Welten mit Kampftalenten).
+- Kampfmacht (`combatMight` in `src/lib/combat.ts`): Blutadel nach Rang +1 bis +3, jeder Meister +1 je Gebundenem (höchstens +3), auf Angriff und Abwehr; Gebundener gegen eigenen Meister −3. Gebundene zählt `src/lib/bound-characters.ts` über `character_sheets.data->>natureMaster`; der ChaBo zeigt die Kampfmacht unter dem Abzeichen.
+- Würfeleinträge zweizeilig (Wurf oben, Zustände darunter, Ergebnis der Abwehr mit „→“); neue Abwehr-Einträge speichern `Zustände → Ergebnis` (`splitCombatCondition`).

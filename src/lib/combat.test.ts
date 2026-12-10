@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyWound, attackStages, canBite, canForceHit, canTakeWolfForm, defendedStages, hasCombat, healthOf, drinkHeal, drinksBlood, isAttackTalent, isLockedCondition, restBonus, restLeft, restRule, rollMargin, rollSpecialFor, wolfPause } from "./combat";
+import { applyWound, attackStages, canBite, canForceHit, canTakeWolfForm, combatMight, defendedStages, hasCombat, healthOf, drinkHeal, drinksBlood, isAttackTalent, isLockedCondition, restBonus, restLeft, restRule, rollMargin, rollSpecialFor, wolfPause } from "./combat";
 import { conditionText } from "./dice-conditions";
 
 describe("Kampf", () => {
@@ -96,5 +96,16 @@ describe("Kampf", () => {
     expect(healthOf([{ condition_id: "verletzt", level: "sehr_stark" }, { condition_id: "kampfunfaehig", level: "leicht" }])).toBe(0);
     expect(hasCombat([{ name: "Nahkampf" }])).toBe(true);
     expect(hasCombat([{ name: "Klettern" }])).toBe(false);
+  });
+
+  it("Kampfmacht des Blutadels nach Rang", () => {
+    expect(combatMight("bladel", "haupt")).toBe(3);
+    expect(combatMight("bladel", "patron")).toBe(2);
+    expect(combatMight("bladel", "mitglied")).toBe(1);
+    expect(combatMight("bladel", "")).toBe(1);
+    expect(combatMight("blgeb", "patron")).toBe(0);
+    expect(combatMight("blungeb", "soeldner")).toBe(0);
+    expect(combatMight("bladel", "patron", 2)).toBe(4);
+    expect(combatMight("bladel", "haupt", 7)).toBe(6);
   });
 });

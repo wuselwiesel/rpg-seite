@@ -172,3 +172,25 @@ export function healthOf(conditions: { condition_id: string; level: string }[]):
 }
 // Kampf gibt es in Welten, deren Talentliste ein Angriffstalent enthält
 export const hasCombat = (talents: { name: string }[]): boolean => talents.some((t) => ATTACK_TALENTS.includes(t.name));
+
+// Würfeleintrag einer Abwehr: „Zustände → Ergebnis“ (ältere Einträge haben nur das Ergebnis samt Zuständen)
+export const COMBAT_OUTCOME_SEP = " → ";
+export function splitCombatCondition(text: string | null, kind: string | null): { conditions: string | null; outcome: string | null } {
+  if (!text) return { conditions: null, outcome: null };
+  if (kind !== "defense" && kind !== "recover") return { conditions: text, outcome: null };
+  const at = text.lastIndexOf(COMBAT_OUTCOME_SEP);
+  return at < 0 ? { conditions: null, outcome: text } : { conditions: text.slice(0, at), outcome: text.slice(at + COMBAT_OUTCOME_SEP.length) };
+}
+
+// ---- Kampfmacht ----
+// Der Blutadel ist im Kampf stärker als Ungebundene und Gebundene, je höher der Rang, desto mehr (auf Angriff und Abwehr).
+// Ein Gebundener, der den eigenen Meister angreift, tut sich schwer: die Bindung hält die Hand zurück.
+export const MIGHT_BY_RANK: Record<string, number> = { haupt: 3, patron: 2, zeremonie: 1, mitglied: 1 };
+export const AGAINST_MASTER = -3;
+// Wer Gebundene hat (ihr Meister), bekommt je Gebundenem +1, höchstens BOUND_MIGHT_MAX
+export const BOUND_MIGHT_MAX = 3;
+export const boundMight = (bound: number): number => Math.min(Math.max(0, bound), BOUND_MIGHT_MAX);
+export function combatMight(race: string | null | undefined, rank: string | null | undefined, bound = 0): number {
+  return (race === "bladel" ? (MIGHT_BY_RANK[rank ?? ""] ?? 1) : 0) + boundMight(bound);
+}
+export const mightText = (might: number) => `Kampfmacht ${might > 0 ? "+" : ""}${might}`;

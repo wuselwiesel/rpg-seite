@@ -169,12 +169,14 @@ export function ConditionStrip({
   return (
     <section aria-label="Zustände" className="mb-3 flex flex-col gap-2">
       {affected.map((c) => (
-        <div key={c.id} className="flex flex-wrap items-center gap-1.5">
-          <span className="flex items-center gap-1.5 pr-1 text-sm text-fg-soft">
+        <div key={c.id} className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+          <span className="flex items-center gap-1.5 text-sm text-fg-soft">
             <CharacterAvatar name={c.name} avatarUrl={c.avatarUrl} size={22} />
             {c.name}
             {showHealth && <HealthMeter conditions={c.conditions} label={false} />}
           </span>
+          <span className="flex min-w-[11rem] flex-1 flex-wrap items-center gap-1.5">
+          {c.active.length === 0 && <span className="text-xs text-muted">keine Zustände</span>}
           {c.active.map((a) => {
             const text = (
               <>
@@ -209,6 +211,7 @@ export function ConditionStrip({
               </span>
             );
           })}
+          </span>
           {c.rest ? (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-600/40 bg-sky-500/10 px-2.5 py-1 text-xs text-fg" title="Kann solange weder angreifen noch abwehren.">
               <BedDouble className="h-3 w-3" strokeWidth={2.25} aria-hidden />

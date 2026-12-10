@@ -153,7 +153,8 @@ export default async function HelpPage() {
             Treffer eine Stufe mehr, keine Waffen; bei „Erste Verwandlungen“ geht der erste Angriff erst nach der nächsten geschriebenen Nachricht. Beißt ein Vampir oder Hybrid erfolgreich zu, <strong>trinkt</strong> er:
             eine Stufe „Verletzt“ weniger (bei Halbsterblichen zwei) und der Blutdurst sinkt um eine Stufe. Der Biss eines Hybriden <strong>vergiftet</strong> Vampire. Wird ein Halbsterblicher getroffen, bekommen Vampire und
             Hybride in der Szene Blutdurst „Leicht“. Mit dem Häkchen <strong>Pflock oder Feuer</strong> (Waffenkampf) richtet ein Treffer gegen Vampire eine Stufe mehr an. Blutadelige können beim Charisma-Wurf gegen jemanden
-            das <strong>Jagdgesicht</strong> zeigen: Gelingt es, greift der Bedrohte sie um 2 schwerer an, bis er selbst wieder schreibt. Gebundene tragen im ChaBo ihren <strong>Meister</strong> ein: Ist der Meister ab „Stark“
+            das <strong>Jagdgesicht</strong> zeigen: Gelingt es, greift der Bedrohte sie um 2 schwerer an, bis er selbst wieder schreibt. Der Blutadel hat <strong>Kampfmacht</strong> auf Angriff und Abwehr: Mitglied und Zeremonienmeister:in +1, Patron +2, Haupt des Hauses +3; dazu bekommt jeder Meister +1 je Gebundenem
+            (höchstens +3). Greift ein Gebundener den eigenen Meister an, ist das um 3 schwerer. Gebundene tragen im ChaBo ihren <strong>Meister</strong> ein: Ist der Meister ab „Stark“
             verletzt, spüren sie den Schmerz (Verletzt „Leicht“), und der Meister kann über dem Schreibfeld ihre <strong>Rune</strong> aktivieren (alle Würfe −2 bis zu ihrem nächsten Beitrag).
           </li>
         </ul>
