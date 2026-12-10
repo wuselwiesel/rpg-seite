@@ -1,4 +1,4 @@
-// Status und Rang für die Naturen Werwolf und Vampir, Erfahrung (Status) für die Hexe. Der Status bestimmt die Selbstbeherrschung,
+// Status und Rang für die Naturen Werwolf, Vampir und Hybrid (nur Pinewood), Erfahrung (Status) für die Hexe. Der Status bestimmt die Selbstbeherrschung,
 // dauerhaft (steht als Bonus im ChaBo) und beim passenden Zustand (Vollmond bzw. Blutdurst); der Rang gibt kleine Zusätze.
 // Bei der Hexe gibt der Status zusätzlich Magiekraft und eine Zugabe auf Zauberwürfe.
 // Eigene Naturen einer Welt haben das nicht. Alle Zahlen stehen nur hier.
@@ -26,8 +26,8 @@ export type NatureRank = {
 };
 
 export type StagedNature = {
-  // Zustand, bei dem die Natur durchschlägt (Vollmond, Blutdurst); die Hexe hat keinen
-  conditionId?: string;
+  // Zustände, bei denen die Natur durchschlägt (Vollmond, Blutdurst, beim Hybrid beide); die Hexe hat keinen
+  conditionIds?: string[];
   conditionLabel?: string;
   // Bezeichnung der Auswahl im Bogen (sonst „Status“)
   statusLabel?: string;
@@ -39,7 +39,7 @@ export type StagedNature = {
 
 export const STAGED_NATURES: Record<string, StagedNature> = {
   werwolf: {
-    conditionId: "vollmond",
+    conditionIds: ["vollmond"],
     conditionLabel: "Vollmond",
     defaultStatus: "jungwolf",
     statuses: [
@@ -56,7 +56,7 @@ export const STAGED_NATURES: Record<string, StagedNature> = {
     ],
   },
   vampir: {
-    conditionId: "blutdurst",
+    conditionIds: ["blutdurst"],
     conditionLabel: "Blutdurst",
     defaultStatus: "jung",
     statuses: [
@@ -70,6 +70,24 @@ export const STAGED_NATURES: Record<string, StagedNature> = {
       { id: "oberhaupt", label: "Clanoberhaupt", bonuses: { CH: 1, SB: 1 }, extra: 0 },
       { id: "mitglied", label: "Clanmitglied", bonuses: {}, extra: 0 },
       { id: "abtruennig", label: "Abtrünnig", bonuses: { IN: 1 }, extra: 1 },
+    ],
+  },
+  // Hybrid aus Werwolf und Vampir (nur Pinewood, feste Id „hybrid“): stärker als beide, dafür schlagen Vollmond und Blutdurst durch
+  // und jeder Status ist eine Stufe schlechter. Erschaffen, nie geboren.
+  hybrid: {
+    conditionIds: ["vollmond", "blutdurst"],
+    conditionLabel: "Vollmond und Blutdurst",
+    defaultStatus: "jung",
+    statuses: [
+      { id: "frisch", label: "Frisch verwandelt", permanent: -5, craving: [-7, -9, -11, -13] },
+      { id: "jung", label: "Jung", permanent: -3, craving: [-5, -6, -7, -9] },
+      { id: "gefestigt", label: "Gefestigt", permanent: -2, craving: [-2, -3, -4, -5] },
+      { id: "urhybrid", label: "Ur-Hybrid", permanent: -1, craving: [-1, -2, -3, -4] },
+    ],
+    ranks: [
+      { id: "erschaffer", label: "Erschaffer:in", bonuses: { MU: 1, CH: 1 }, extra: 0 },
+      { id: "frei", label: "Frei", bonuses: {}, extra: 0 },
+      { id: "gebunden", label: "Gebunden", bonuses: {}, extra: 1 },
     ],
   },
   hexe: {
@@ -110,8 +128,11 @@ export function natureStateOf(raw: unknown): NatureState {
 export function cravingModifier(conditionId: string, step: number, state: NatureState | null | undefined): number | null {
   if (!state) return null;
   const nature = stagedNature(state.race);
-  if (!nature || nature.conditionId !== conditionId) return null;
+  if (!nature || !nature.conditionIds?.includes(conditionId)) return null;
   const status = natureStatus(state.race, state.status) ?? natureStatus(state.race, nature.defaultStatus)!;
   const value = status.craving[step - 1];
   return value === undefined ? null : value - (natureRank(state.race, state.rank)?.extra ?? 0);
 }
+
+// Treffen mehrere Zustände der eigenen Natur zusammen (Hybrid bei Vollmond und Blutdurst), zählt der stärkere und zusätzlich so viel
+export const BOTH_CRAVINGS = 2;

@@ -57,7 +57,7 @@ import {
   DEFAULT_FAMILY_TITLE,
 } from "@/lib/sheet-rules";
 import { formatModifier } from "@/lib/dice-conditions";
-import { cravingModifier, magicStatusBonus, natureRank, natureStatus, stagedNature } from "@/lib/nature-stages";
+import { BOTH_CRAVINGS, cravingModifier, magicStatusBonus, natureRank, natureStatus, stagedNature } from "@/lib/nature-stages";
 import { UPLOAD_CACHE } from "@/lib/upload-cache";
 
 // Jedes Attribut hat einen festen Farbton (dieselben Töne wie bei Ordnern und Seitenarten im Wiki).
@@ -446,9 +446,10 @@ export function Chabo({
                   </label>}
                   <p className="w-full text-xs text-muted">
                     {statusDef ? `Selbstbeherrschung dauerhaft ${formatModifier(statusDef.permanent + (rankDef?.bonuses.SB ?? 0))}. ` : `Ohne ${(staged.statusLabel ?? "Status").toLowerCase()} bleibt die Selbstbeherrschung, wie sie ist. `}
-                    {staged.conditionId ? (
+                    {staged.conditionIds?.length ? (
                       <>
-                        {staged.conditionLabel} (leicht bis sehr stark): {[1, 4].map((step) => formatModifier(cravingModifier(staged.conditionId!, step, { race: data.race, status: data.natureStatus, rank: data.natureRank }) ?? 0)).join(" bis ")}.
+                        {staged.conditionLabel} (leicht bis sehr stark): {[1, 4].map((step) => formatModifier(cravingModifier(staged.conditionIds![0], step, { race: data.race, status: data.natureStatus, rank: data.natureRank }) ?? 0)).join(" bis ")}.
+                        {staged.conditionIds.length > 1 && ` Beides zugleich: der stärkere Wert und noch einmal ${formatModifier(-BOTH_CRAVINGS)}.`}
                       </>
                     ) : (
                       <>

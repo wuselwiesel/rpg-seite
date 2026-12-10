@@ -4,7 +4,7 @@
 
 import { ATTR_TABLE } from "@/lib/charakterbogen-stats";
 import type { TalentDef } from "@/lib/talents";
-import { cravingModifier, type NatureState } from "@/lib/nature-stages";
+import { BOTH_CRAVINGS, cravingModifier, type NatureState } from "@/lib/nature-stages";
 
 export const CONDITION_LEVELS = [
   { id: "leicht", label: "Leicht" },
@@ -98,12 +98,19 @@ export function attrsForStat(statName: string | null | undefined, talents: Talen
 
 // Was alle Zustände zusammen an einer Probe ändern (positiv = leichter). attrs null: frei eingetippter Wert.
 export function rollModifier(rows: StoredCondition[], attrs: string[] | null, nature?: NatureState | null): number {
-  const total = activeConditions(rows).reduce((sum, c) => {
+  const active = activeConditions(rows);
+  // Vollmond beim Werwolf, Blutdurst beim Vampir (beim Hybrid beide): die Selbstbeherrschung richtet sich nach Status und Rang.
+  // Mehrere davon zugleich: der stärkere zählt, dazu BOTH_CRAVINGS
+  const cravings = active.flatMap((c) => {
+    const v = cravingModifier(c.id, c.step, nature);
+    return v === null ? [] : [v];
+  });
+  const craving = cravings.length ? Math.min(...cravings) - (cravings.length > 1 ? BOTH_CRAVINGS : 0) : null;
+  const total = active.reduce((sum, c) => {
     if (!attrs) return sum + (c.advantage ? FREE : -FREE) * c.step;
-    // Vollmond beim Werwolf, Blutdurst beim Vampir: die Selbstbeherrschung richtet sich nach Status und Rang
-    const craving = cravingModifier(c.id, c.step, nature);
-    return sum + attrs.reduce((s, a) => s + (a === SELF_CONTROL && craving !== null ? craving : c.harder.includes(a) ? -HARDER * c.step : c.easier.includes(a) ? EASIER * c.step : 0), 0);
-  }, 0);
+    const own = cravingModifier(c.id, c.step, nature) !== null;
+    return sum + attrs.reduce((s, a) => s + (a === SELF_CONTROL && own ? 0 : c.harder.includes(a) ? -HARDER * c.step : c.easier.includes(a) ? EASIER * c.step : 0), 0);
+  }, 0) + (attrs && craving !== null ? attrs.filter((a) => a === SELF_CONTROL).length * craving : 0);
   // Durchschnitt der Attribute, halbe Werte weg von null (nie „−0“)
   const average = total / (attrs?.length || 1);
   return Math.sign(average) * Math.round(Math.abs(average)) || 0;

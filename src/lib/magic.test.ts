@@ -150,7 +150,7 @@ describe("Erfahrung der Hexe", () => {
 
   it("hat keinen Rang", () => {
     expect(stagedNature("hexe")?.ranks).toEqual([]);
-    expect(stagedNature("hexe")?.conditionId).toBeUndefined();
+    expect(stagedNature("hexe")?.conditionIds).toBeUndefined();
   });
 });
 
