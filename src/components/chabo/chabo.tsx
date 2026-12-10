@@ -434,7 +434,7 @@ export function Chabo({
                     </select>
                   </label>
                   {staged.ranks.length > 0 && <label className="flex items-center gap-2 text-fg-soft">
-                    Rang
+                    {staged.rankLabel ?? "Rang"}
                     <select value={data.natureRank} onChange={(e) => commit(setNatureRank(data, e.target.value))} className="rounded-lg border border-line bg-app px-2.5 py-1.5 text-sm text-fg outline-none focus:border-accent">
                       <option value="">Keiner</option>
                       {staged.ranks.map((x) => (
@@ -449,7 +449,7 @@ export function Chabo({
                     {staged.conditionIds?.length ? (
                       <>
                         {staged.conditionLabel} (leicht bis sehr stark): {[1, 4].map((step) => formatModifier(cravingModifier(staged.conditionIds![0], step, { race: data.race, status: data.natureStatus, rank: data.natureRank }) ?? 0)).join(" bis ")}.
-                        {staged.conditionIds.length > 1 && ` Beides zugleich: der stärkere Wert und noch einmal ${formatModifier(-BOTH_CRAVINGS)}.`}
+                        {staged.conditionIds.length > 1 && ` ${staged.conditionIds.length === 2 ? "Beides" : "Mehrere davon"} zugleich: der stärkere Wert und noch einmal ${formatModifier(-BOTH_CRAVINGS)}.`}
                       </>
                     ) : (
                       <>

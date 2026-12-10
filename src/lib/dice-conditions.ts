@@ -48,6 +48,7 @@ export const DICE_CONDITIONS: DiceCondition[] = [
   condition("Kopf und Gefühle", "panik", "Panik", ["Selbstbeherrschung", "Intelligenz", "Mut", "Fingerfertigkeit"], ["Gewandtheit"]),
   condition("Kopf und Gefühle", "wut", "Wut", ["Selbstbeherrschung", "Intelligenz", "Charisma"], ["Körperkraft", "Mut"]),
   condition("Kopf und Gefühle", "schock", "Unter Schock", ["Intelligenz", "Intuition", "Gewandtheit", "Charisma"]),
+  condition("Kopf und Gefühle", "erregung", "Erregung", ["Selbstbeherrschung", "Intelligenz"], ["Mut"]),
   condition("Kopf und Gefühle", "verliebt", "Abgelenkt", ["Intelligenz", "Selbstbeherrschung"], ["Charisma", "Mut"]),
   condition("Übernatürlich", "blutdurst", "Blutdurst", ["Selbstbeherrschung", "Intelligenz", "Charisma"], ["Körperkraft", "Gewandtheit"]),
   condition("Übernatürlich", "vollmond", "Vollmond", ["Selbstbeherrschung", "Intelligenz"], ["Körperkraft", "Intuition"]),

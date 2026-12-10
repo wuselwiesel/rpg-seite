@@ -21,8 +21,20 @@ export const HYBRID_NATURE: NatureDef = { id: "hybrid", name: "Hybrid", bonuses:
 // Hexe: nur für Pinewood (steht dort in der Naturliste; kein Knopf im Editor, die Wesen aus Pinewood gehören nur nach Pinewood)
 export const HEXE_NATURE: NatureDef = { id: "hexe", name: "Hexe", magic: true, bonuses: { IG: 3, IN: 4, CH: 1, KO: -1, KK: -2 } };
 
+// Wesen aus Bloodlines (nur dort, stehen in der Naturliste der Welt). Feste Ids mit „bl“, damit Status, Rang und Zustände
+// (lib/nature-stages.ts) nur für diese Welt gelten und nichts mit Pinewood vermischt wird.
+export const BLOODLINES_NATURES: NatureDef[] = [
+  { id: "blmensch", name: "Mensch", bonuses: {} },
+  { id: "blhalb", name: "Halbsterblich", bonuses: { GE: 1, KO: 3, KK: 2, IN: 2, CH: 2 } },
+  { id: "blungeb", name: "Ungebundener Vampir", bonuses: { GE: 4, KO: 4, KK: 3, IN: 3, CH: 3, SB: -5 } },
+  { id: "blgeb", name: "Gebundener Vampir", bonuses: { GE: 5, KO: 5, KK: 3, IN: 3, CH: 2, SB: -4 } },
+  { id: "bladel", name: "Blutadel", bonuses: { IG: 1, GE: 5, KO: 5, KK: 3, IN: 3, CH: 5, SB: -2 } },
+  { id: "bllyk", name: "Lykanthrop", bonuses: { MU: 3, GE: 4, KO: 5, KK: 6, IN: 2, SB: -5 } },
+  { id: "blhybrid", name: "Hybrid", bonuses: { MU: 3, GE: 6, KO: 6, KK: 6, IN: 3, CH: 3, SB: -6 } },
+];
+
 // Alle eingebauten Naturen: Rückfall, wenn ein Bogen ohne die Naturliste seiner Welt geprüft wird (damit dabei keine Natur verloren geht)
-export const KNOWN_NATURES: NatureDef[] = [...CLASSIC_NATURES, HEXE_NATURE, HYBRID_NATURE];
+export const KNOWN_NATURES: NatureDef[] = [...CLASSIC_NATURES, HEXE_NATURE, HYBRID_NATURE, ...BLOODLINES_NATURES];
 
 export const MAX_NATURES = 12;
 export const MAX_NATURE_NAME = 30;

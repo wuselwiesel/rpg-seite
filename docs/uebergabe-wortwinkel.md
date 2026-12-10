@@ -1135,3 +1135,5 @@ Meldung der Nutzerin („am Handy verschwindet der geschriebene Text, auch als W
 
 **Welt-Standard ohne Naturen (10. Dezember 2026):** `DEFAULT_NATURES` ist jetzt leer: Welten mit `nature_config = null` haben keine besondere Natur, der Knopf „Standardliste“ im Natur-Editor ist weg. Werwolf/Vampir heißen `CLASSIC_NATURES` (für Würfel-Zufall und Tests). Wo ein Bogen ohne die Naturliste seiner Welt geprüft wird (`sheet-rules`, `natureHasMagic`), gilt `KNOWN_NATURES` (Werwolf, Vampir, Hexe, Hybrid) als Rückfall, damit keine Natur verloren geht. Pinewood hat in der Datenbank Werwolf, Vampir, Hexe, Hybrid; Nebelhafen (Test) und Übungswelt behalten ihre eigenen Listen.
 
+
+- 10.12.2026: Bloodlines-Wesen (Mensch, Halbsterblich, Ungebunden, Gebunden, Blutadel, Lykanthrop, Hybrid) mit festen Ids `bl…` in `BLOODLINES_NATURES` (natures.ts) und `STAGED_NATURES` (nature-stages.ts); Gebundene haben „Macht des Meisters“ als Rang. Neuer Zustand „Erregung“. Kampfsystem und Erholen sind geplant in docs/vorschlag-bloodlines.md.

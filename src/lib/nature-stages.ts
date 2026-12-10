@@ -29,8 +29,9 @@ export type StagedNature = {
   // Zustände, bei denen die Natur durchschlägt (Vollmond, Blutdurst, beim Hybrid beide); die Hexe hat keinen
   conditionIds?: string[];
   conditionLabel?: string;
-  // Bezeichnung der Auswahl im Bogen (sonst „Status“)
+  // Bezeichnung der Auswahl im Bogen (sonst „Status“ bzw. „Rang“)
   statusLabel?: string;
+  rankLabel?: string;
   // Gilt, solange kein Status gewählt ist, und wird bei neu gewählter Natur eingetragen
   defaultStatus: string;
   statuses: NatureStatus[];
@@ -90,6 +91,86 @@ export const STAGED_NATURES: Record<string, StagedNature> = {
       { id: "gebunden", label: "Gebunden", bonuses: {}, extra: 1 },
     ],
   },
+  // ---- Bloodlines (feste Ids mit „bl“, nur dort in der Naturliste). Mensch und Halbsterblich haben weder Status noch Rang. ----
+  bladel: {
+    conditionIds: ["blutdurst"],
+    conditionLabel: "Blutdurst",
+    defaultStatus: "erwachsen",
+    statuses: [
+      { id: "jung", label: "Jung", permanent: -1, craving: [-2, -3, -4, -5] },
+      { id: "erwachsen", label: "Erwachsen", permanent: 0, craving: [-1, -2, -2, -3] },
+      { id: "alt", label: "Alt", permanent: 0, craving: [0, -1, -1, -2] },
+    ],
+    ranks: [
+      { id: "haupt", label: "Haupt des Hauses", bonuses: { MU: 1, CH: 1 }, extra: 0 },
+      { id: "zeremonie", label: "Zeremonienmeister:in", bonuses: { IG: 1, CH: 1 }, extra: 0 },
+      { id: "patron", label: "Patron", bonuses: { CH: 1 }, extra: 0 },
+      { id: "mitglied", label: "Mitglied des Hauses", bonuses: {}, extra: 0 },
+    ],
+  },
+  // Gebundene bekommen über den Rang die Macht ihres Meisters; abtrünnig verlieren sie sie
+  blgeb: {
+    conditionIds: ["blutdurst"],
+    conditionLabel: "Blutdurst",
+    rankLabel: "Macht des Meisters",
+    defaultStatus: "jung",
+    statuses: [
+      { id: "frisch", label: "Frisch verwandelt", permanent: -4, craving: [-6, -8, -10, -12] },
+      { id: "jung", label: "Jung", permanent: -2, craving: [-4, -5, -6, -8] },
+      { id: "gereift", label: "Gereift", permanent: -1, craving: [-1, -2, -3, -4] },
+    ],
+    ranks: [
+      { id: "haupt", label: "Meister ist Haupt eines Hauses", bonuses: { KK: 1, GE: 1, MU: 1 }, extra: 0 },
+      { id: "patron", label: "Meister ist Patron", bonuses: { KK: 1, GE: 1 }, extra: 0 },
+      { id: "adel", label: "Meister ist Blutadel", bonuses: { KK: 1 }, extra: 0 },
+      { id: "abtruennig", label: "Abtrünnig", bonuses: {}, extra: 1 },
+    ],
+  },
+  blungeb: {
+    conditionIds: ["blutdurst"],
+    conditionLabel: "Blutdurst",
+    defaultStatus: "jung",
+    statuses: [
+      { id: "frisch", label: "Frisch verwandelt", permanent: -4, craving: [-6, -8, -10, -12] },
+      { id: "jung", label: "Jung", permanent: -2, craving: [-4, -5, -6, -8] },
+      { id: "gereift", label: "Gereift", permanent: -1, craving: [-1, -2, -3, -4] },
+    ],
+    ranks: [
+      { id: "schutz", label: "Unter dem Schutz eines Hauses", bonuses: {}, extra: 0 },
+      { id: "soeldner", label: "Söldner:in", bonuses: { KK: 1 }, extra: 0 },
+      { id: "allein", label: "Auf sich gestellt", bonuses: { IN: 1 }, extra: 1 },
+    ],
+  },
+  bllyk: {
+    conditionIds: ["wut", "erregung", "vollmond"],
+    conditionLabel: "Wut, Erregung oder Vollmond",
+    defaultStatus: "erfahren",
+    statuses: [
+      { id: "erste", label: "Erste Verwandlungen", permanent: -4, craving: [-6, -8, -10, -12] },
+      { id: "erfahren", label: "Erfahren", permanent: -2, craving: [-3, -4, -5, -6] },
+      { id: "alt", label: "Alt", permanent: -1, craving: [-1, -2, -3, -4] },
+    ],
+    ranks: [
+      { id: "fuehrer", label: "Rudelführer:in", bonuses: { MU: 1, CH: 1 }, extra: 0 },
+      { id: "rudel", label: "Im Rudel", bonuses: {}, extra: 0 },
+      { id: "einzel", label: "Einzelgänger:in", bonuses: { IN: 1 }, extra: 1 },
+    ],
+  },
+  // Hybrid in Bloodlines: alles von Vampir und Lykanthrop schlägt durch; die Blutbindung wirkt kaum, daher kein „Gebunden“
+  blhybrid: {
+    conditionIds: ["blutdurst", "wut", "erregung", "vollmond"],
+    conditionLabel: "Blutdurst, Wut, Erregung oder Vollmond",
+    defaultStatus: "jung",
+    statuses: [
+      { id: "jung", label: "Jung", permanent: -3, craving: [-5, -6, -7, -9] },
+      { id: "gefestigt", label: "Gefestigt", permanent: -2, craving: [-2, -3, -4, -5] },
+      { id: "alt", label: "Alt", permanent: -1, craving: [-1, -2, -3, -4] },
+    ],
+    ranks: [
+      { id: "verborgen", label: "Verborgen", bonuses: {}, extra: 0 },
+      { id: "enttarnt", label: "Enttarnt", bonuses: { MU: 1 }, extra: 0 },
+    ],
+  },
   hexe: {
     statusLabel: "Erfahrung",
     defaultStatus: "lehrling",
@@ -134,5 +215,5 @@ export function cravingModifier(conditionId: string, step: number, state: Nature
   return value === undefined ? null : value - (natureRank(state.race, state.rank)?.extra ?? 0);
 }
 
-// Treffen mehrere Zustände der eigenen Natur zusammen (Hybrid bei Vollmond und Blutdurst), zählt der stärkere und zusätzlich so viel
+// Treffen mehrere Zustände der eigenen Natur zusammen (Hybrid bei Vollmond und Blutdurst, Lykanthrop bei Wut und Vollmond), zählt der stärkere und zusätzlich so viel
 export const BOTH_CRAVINGS = 2;

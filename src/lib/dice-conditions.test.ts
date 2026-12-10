@@ -6,9 +6,9 @@ import { DEFAULT_TALENTS } from "./talents";
 const one = (id: string, level: string) => [{ condition_id: id, level }];
 
 describe("Zustände", () => {
-  it("kennt alle zwanzig mit eigener Kennung und nur echten Attributen", () => {
-    expect(DICE_CONDITIONS).toHaveLength(20);
-    expect(new Set(DICE_CONDITIONS.map((c) => c.id)).size).toBe(20);
+  it("kennt alle einundzwanzig mit eigener Kennung und nur echten Attributen", () => {
+    expect(DICE_CONDITIONS).toHaveLength(21);
+    expect(new Set(DICE_CONDITIONS.map((c) => c.id)).size).toBe(21);
     const attrs = ATTR_TABLE.map((a) => a.name);
     for (const c of DICE_CONDITIONS) {
       expect([...c.harder, ...c.easier].every((a) => attrs.includes(a))).toBe(true);
