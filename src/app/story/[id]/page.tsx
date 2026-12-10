@@ -37,6 +37,7 @@ import { getOwnMasks } from "@/lib/scene-mask-server";
 import { TurnTitle } from "@/components/turn-title";
 import { ClipSelectionProvider } from "./clip-selection";
 import { SelectionToWiki } from "./selection-to-wiki";
+import { getWorldRights } from "@/lib/world-rights";
 import { ScrollToLast } from "./scroll-to-last";
 import { ScrollToEntry } from "./scroll-to-entry";
 import { JumpToLast, JumpToStartFloating } from "./jump-to-last";
@@ -756,7 +757,7 @@ export default async function StoryPostDetailPage({
           />
         </div>
       )}
-        <SelectionToWiki sceneId={storyPost.id} />
+        <SelectionToWiki sceneId={storyPost.id} canCreatePage={(await getWorldRights(storyPost.world_id, user.id)).wikiCreate} />
       </ClipSelectionProvider>
     </div>
     </div>

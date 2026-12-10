@@ -43,6 +43,18 @@ check("im Beitrag erscheint „Ins Wiki“", true);
 const box = await btn.boundingBox();
 check("Knopf liegt im Bildschirm", box && box.x >= 0 && box.x + box.width <= 700 && box.y >= 0 && box.y + box.height <= 600, JSON.stringify(box));
 
+// 2b. „Neue Seite“ daneben: führt ins Formular mit Titel, Zitat, Szene und Beitrag
+const newLink = page.getByRole("link", { name: "Neue Seite" });
+check("„Neue Seite“ steht neben „Ins Wiki“", (await newLink.count()) === 1);
+const newHref = new URL((await newLink.getAttribute("href")) ?? "", "http://x");
+check(
+  "„Neue Seite“ hat Titel, Zitat, Szene und Beitrag",
+  newHref.pathname === "/wiki/new" && newHref.searchParams.get("title") === "Lucian Marlowe" && newHref.searchParams.get("zitat") === "Lucian Marlowe" && newHref.searchParams.get("szene")?.startsWith("3333") && newHref.searchParams.get("beitrag")?.startsWith("1111"),
+  newHref.search,
+);
+const group = await newLink.boundingBox();
+check("beide Knöpfe liegen im Bildschirm", group && group.x + group.width <= 700 && box && box.x >= 0, JSON.stringify(group));
+
 // 3. Dialog: Notiz vorbefüllt, Seite vorgewählt (Titel kommt im Text vor)
 await btn.click();
 const dialog = page.getByRole("dialog", { name: "Ins Wiki" });
@@ -51,6 +63,15 @@ const note = await dialog.locator("textarea").inputValue();
 check("Notiz ist mit dem markierten Text vorbefüllt", note === "„Lucian Marlowe“", note);
 await dialog.getByText("Lucian Marlowe", { exact: true }).first().waitFor();
 check("Seite „Lucian Marlowe“ ist vorgewählt", (await dialog.getByRole("button", { name: "Ändern" }).count()) === 1);
+
+// 3b. Im Dialog: „Neue Seite … anlegen“ mit eigenem Titel aus der Suche, Zitat bleibt der markierte Text
+await dialog.getByRole("button", { name: "Ändern" }).click();
+await dialog.getByPlaceholder("Seite suchen").fill("Marlowe-Haus");
+const dlgLink = dialog.getByRole("link", { name: "Neue Seite „Marlowe-Haus“ anlegen" });
+const dlgHref = new URL((await dlgLink.getAttribute("href")) ?? "", "http://x");
+check("Dialog-Link nimmt den Suchbegriff als Titel und behält das Zitat", dlgHref.searchParams.get("title") === "Marlowe-Haus" && dlgHref.searchParams.get("zitat") === "Lucian Marlowe", dlgHref.search);
+await dialog.getByPlaceholder("Seite suchen").fill("Lucian");
+await dialog.getByRole("button", { name: "Lucian Marlowe" }).click();
 
 // 4. Anhängen
 await dialog.locator("textarea").fill("Lucian öffnet die Tür");

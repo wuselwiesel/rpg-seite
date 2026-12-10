@@ -1,14 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { BookMarked, X } from "lucide-react";
+import { BookMarked, FilePlus, X } from "lucide-react";
 import { appendSceneNote, listWikiTargets, type WikiTarget } from "@/app/wiki/scene-note-actions";
+import { newPageFromSelectionHref } from "@/lib/scene-note";
 
 type Sel = { text: string; entryId: string | null; x: number; y: number };
 
-// Text in der Szene markieren → „Ins Wiki“: eine Notiz mit Link zur Stelle an einen Wiki-Eintrag hängen (zum Beispiel an die Figur).
-export function SelectionToWiki({ sceneId }: { sceneId: string }) {
+// Text in der Szene markieren → „Ins Wiki“: eine Notiz mit Link zur Stelle an einen Wiki-Eintrag hängen (zum Beispiel an den Charakter),
+// oder „Neue Seite“: neuen Artikel anlegen, Titel und Zitat mit Link zur Stelle sind schon eingetragen (nur mit dem Recht, Seiten anzulegen).
+export function SelectionToWiki({ sceneId, canCreatePage = false }: { sceneId: string; canCreatePage?: boolean }) {
   const [sel, setSel] = useState<Sel | null>(null);
   const [open, setOpen] = useState<Sel | null>(null);
   const [targets, setTargets] = useState<WikiTarget[] | null>(null);
@@ -19,6 +21,7 @@ export function SelectionToWiki({ sceneId }: { sceneId: string }) {
   const [done, setDone] = useState<WikiTarget | null>(null);
   const [pending, start] = useTransition();
   const openRef = useRef(false);
+  const barRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     openRef.current = open !== null;
   }, [open]);
@@ -34,11 +37,19 @@ export function SelectionToWiki({ sceneId }: { sceneId: string }) {
       const f = (s.focusNode instanceof Element ? s.focusNode : s.focusNode?.parentElement)?.closest('[id^="beitrag-"]');
       if (!a || a !== f) return setSel(null);
       const r = s.getRangeAt(0).getBoundingClientRect();
-      setSel({ text, entryId: a.id.replace("beitrag-", ""), x: Math.min(Math.max(r.left + r.width / 2, 70), window.innerWidth - 70), y: Math.min(r.bottom + 8, window.innerHeight - 56) });
+      setSel({ text, entryId: a.id.replace("beitrag-", ""), x: r.left + r.width / 2, y: Math.min(r.bottom + 8, window.innerHeight - 56) });
     }
     document.addEventListener("selectionchange", onChange);
     return () => document.removeEventListener("selectionchange", onChange);
   }, []);
+
+  // Leiste unter der Auswahl mittig, aber immer ganz im Fenster (ihre Breite hängt davon ab, ob „Neue Seite“ dabei ist)
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    if (!sel || !bar) return;
+    const width = bar.offsetWidth;
+    bar.style.left = `${Math.min(Math.max(sel.x - width / 2, 8), Math.max(8, window.innerWidth - 8 - width))}px`;
+  }, [sel]);
 
   async function openDialog(s: Sel) {
     setOpen(s);
@@ -79,16 +90,26 @@ export function SelectionToWiki({ sceneId }: { sceneId: string }) {
   return (
     <>
       {sel && !open && (
-        <button
-          type="button"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => void openDialog(sel)}
-          style={{ left: sel.x, top: sel.y, transform: "translateX(-50%)" }}
-          className="fixed z-40 flex w-max items-center gap-1.5 whitespace-nowrap rounded-full bg-accent-strong px-3.5 py-2 text-sm font-medium text-on-accent-strong shadow-lg"
+        <div
+          ref={barRef}
+          style={{ top: sel.y }}
+          className="fixed z-40 flex w-max overflow-hidden whitespace-nowrap rounded-full bg-accent-strong text-sm font-medium text-on-accent-strong shadow-lg"
         >
-          <BookMarked className="h-4 w-4" strokeWidth={2} />
-          Ins Wiki
-        </button>
+          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => void openDialog(sel)} className="flex items-center gap-1.5 px-3.5 py-2 transition hover:bg-black/10">
+            <BookMarked className="h-4 w-4" strokeWidth={2} />
+            Ins Wiki
+          </button>
+          {canCreatePage && (
+            <Link
+              href={newPageFromSelectionHref(sel.text, sceneId, sel.entryId)}
+              onMouseDown={(e) => e.preventDefault()}
+              className="flex items-center gap-1.5 border-l border-on-accent-strong/25 px-3.5 py-2 transition hover:bg-black/10"
+            >
+              <FilePlus className="h-4 w-4" strokeWidth={2} />
+              Neue Seite
+            </Link>
+          )}
+        </div>
       )}
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center" role="dialog" aria-modal="true" aria-label="Ins Wiki">
@@ -135,6 +156,15 @@ export function SelectionToWiki({ sceneId }: { sceneId: string }) {
                         ))}
                         {targets !== null && matches.length === 0 && <li className="px-1 py-1 text-muted">Keine Seite gefunden.</li>}
                       </ul>
+                      {canCreatePage && (
+                        <Link
+                          href={newPageFromSelectionHref(open.text, sceneId, open.entryId, query.trim())}
+                          className="flex w-fit items-center gap-1.5 rounded-md px-3 py-2 text-fg-soft transition hover:bg-surface-2 hover:text-fg"
+                        >
+                          <FilePlus className="h-4 w-4" strokeWidth={2} />
+                          {query.trim() ? `Neue Seite „${query.trim()}“ anlegen` : "Neue Seite anlegen"}
+                        </Link>
+                      )}
                     </>
                   )}
                 </div>

@@ -33,6 +33,13 @@ const card = "flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 
 // Arten, bei denen ein Zeitpunkt im Formular angeboten wird; Seiten mit schon gesetztem Zeitpunkt zeigen ihn immer
 const DATED_TYPES = new Set(["ereignis", "wichtiger_moment", "ritual", "zeremonie"]);
 
+// Kurze, stabile Kennung für den Namen eines Entwurfs
+function draftHash(value: string): string {
+  let h = 0;
+  for (let i = 0; i < value.length; i++) h = (Math.imul(31, h) + value.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+
 export function WikiForm({
   page,
   folders,
@@ -54,7 +61,8 @@ export function WikiForm({
   linkTargets: { id: string; title: string }[];
   characters?: { id: string; name: string; avatar_url: string | null }[];
   calendar?: WikiCalendar;
-  defaults?: { title?: string; folder?: string; parent?: string; type?: string };
+  // content: Anfangstext, z. B. das Zitat aus einer Szene („Neue Seite“ beim Markieren)
+  defaults?: { title?: string; folder?: string; parent?: string; type?: string; content?: string };
   // Entwurf nur für die, die die Seite angelegt haben.
   canSetDraft?: boolean;
   // Geheime Felder der Seite einer Figur (nur für die Besitzer:in); null = diese Seite hat keine
@@ -70,12 +78,14 @@ export function WikiForm({
   const [error, formAction, pending] = useActionState(action, null);
   const isNew = !page;
   // Neue Einträge: Entwurf im Browser merken (Bearbeiten lädt immer den gespeicherten Stand).
-  const { draft, restored, update, clear } = useDraft("draft:wiki-new", {
+  // Mit Vorgaben aus einer Szene eigener Entwurf je Vorgabe, damit ein älterer Entwurf sie nicht überschreibt
+  const draftKey = defaults?.content ? `draft:wiki-new:${draftHash(`${defaults.title ?? ""}|${defaults.content}`)}` : "draft:wiki-new";
+  const { draft, restored, update, clear } = useDraft(draftKey, {
     title: defaults?.title ?? "",
     lead: "",
     aliases: "",
     tags: "",
-    content: "",
+    content: defaults?.content ?? "",
   });
   const [parent, setParent] = useState(page?.parent_page_id ?? defaults?.parent ?? "");
   const [folder, setFolder] = useState(page?.folder_id ?? defaults?.folder ?? "");
