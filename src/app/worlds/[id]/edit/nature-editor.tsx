@@ -2,7 +2,7 @@
 
 import { Plus, RotateCcw, X } from "lucide-react";
 import { ATTR_TABLE } from "@/lib/charakterbogen-stats";
-import { DEFAULT_NATURES, HEXE_NATURE, MAX_NATURES, MAX_NATURE_NAME, NATURE_BONUS_MAX, NATURE_BONUS_MIN, newNatureId, type NatureAttr, type NatureDef } from "@/lib/natures";
+import { DEFAULT_NATURES, MAX_NATURES, MAX_NATURE_NAME, NATURE_BONUS_MAX, NATURE_BONUS_MIN, newNatureId, type NatureAttr, type NatureDef } from "@/lib/natures";
 
 const field = "rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm text-fg outline-none focus:border-accent";
 // Glück bekommt keinen Bonus
@@ -77,16 +77,6 @@ export function NatureEditor({ rows, onChange }: { rows: NatureDef[]; onChange: 
           >
             <Plus className="h-4 w-4" strokeWidth={2} />
             Natur hinzufügen
-          </button>
-        )}
-        {rows.length < MAX_NATURES && !rows.some((n) => n.id === HEXE_NATURE.id || n.name.trim().toLowerCase() === HEXE_NATURE.name.toLowerCase()) && (
-          <button
-            type="button"
-            onClick={() => onChange([...rows, { ...HEXE_NATURE, bonuses: { ...HEXE_NATURE.bonuses } }])}
-            className="inline-flex items-center gap-1.5 text-sm text-accent hover:underline"
-          >
-            <Plus className="h-4 w-4" strokeWidth={2} />
-            Hexe hinzufügen
           </button>
         )}
         <button

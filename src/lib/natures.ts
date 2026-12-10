@@ -15,6 +15,7 @@ export const DEFAULT_NATURES: NatureDef[] = [
 // Hybrid aus Werwolf und Vampir: nur für Pinewood (steht dort in der Naturliste, kein Knopf im Editor). Regeln zu Status, Rang und Zuständen
 // hängen an der festen Id „hybrid“ (lib/nature-stages.ts); Naturen aus dem Editor bekommen zufällige Ids und erben sie nie.
 export const HYBRID_NATURE: NatureDef = { id: "hybrid", name: "Hybrid", bonuses: { MU: 3, GE: 6, KO: 6, KK: 6, IN: 3, CH: 3, SB: -6 } };
+// Hexe: nur für Pinewood (steht dort in der Naturliste; kein Knopf im Editor, die Wesen aus Pinewood gehören nur nach Pinewood)
 export const HEXE_NATURE: NatureDef = { id: "hexe", name: "Hexe", magic: true, bonuses: { IG: 3, IN: 4, CH: 1, KO: -1, KK: -2 } };
 
 export const MAX_NATURES = 12;
