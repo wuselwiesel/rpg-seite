@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { StoredCondition } from "@/lib/dice-conditions";
 import { natureStateOf } from "@/lib/nature-stages";
 import { restLeft } from "@/lib/combat";
-import { ConditionStrip, type ConditionCharacter } from "./condition-strip";
+import { ConditionStrip, type ConditionCharacter, type RuneChoice } from "./condition-strip";
 
 // Zustände der Charaktere dieser Szene: lädt selbst, was dafür nötig ist
 export async function SceneConditions({
@@ -11,6 +11,7 @@ export async function SceneConditions({
   activeId,
   diceEnabled,
   storyPostId,
+  combat = false,
 }: {
   // Alle, die in der Szene vorkommen (geschrieben oder „Mit dabei“)
   characterIds: string[];
@@ -19,6 +20,7 @@ export async function SceneConditions({
   activeId: string | null;
   diceEnabled: boolean;
   storyPostId: string;
+  combat?: boolean;
 }) {
   const ids = [...new Set([...ownIds, ...characterIds])];
   if (!ids.length) return null;
@@ -27,7 +29,11 @@ export async function SceneConditions({
     supabase.from("character_conditions").select("character_id, condition_id, level").in("character_id", ids).returns<(StoredCondition & { character_id: string })[]>(),
     supabase.from("characters").select("id, name, avatar_url").in("id", ids).is("deleted_at", null).order("name").returns<{ id: string; name: string; avatar_url: string | null }[]>(),
     // Natur samt Status und Rang: bei Vollmond und Blutdurst wirken sie anders
-    supabase.from("character_sheets").select("character_id, race:data->>race, natureStatus:data->>natureStatus, natureRank:data->>natureRank").in("character_id", ids).returns<{ character_id: string; race: string | null; natureStatus: string | null; natureRank: string | null }[]>(),
+    supabase
+      .from("character_sheets")
+      .select("character_id, race:data->>race, natureStatus:data->>natureStatus, natureRank:data->>natureRank, natureMaster:data->>natureMaster")
+      .in("character_id", ids)
+      .returns<{ character_id: string; race: string | null; natureStatus: string | null; natureRank: string | null; natureMaster: string | null }[]>(),
   ]);
   if (error) return null;
   // Kampf: laufende Erholungen und wie viele geschriebene Nachrichten noch fehlen
@@ -58,5 +64,13 @@ export async function SceneConditions({
     nature: natureStateOf(sheets?.find((s) => s.character_id === c.id)),
     rest: restInfo.get(c.id) ?? null,
   }));
-  return <ConditionStrip characters={list} activeId={activeId} diceEnabled={diceEnabled} storyPostId={storyPostId} />;
+  // Rune: Gebundene in der Szene, deren Meister ein eigener Charakter ist
+  const runes: RuneChoice[] = (sheets ?? [])
+    .filter((s) => s.race === "blgeb" && s.natureMaster && ownIds.includes(s.natureMaster) && s.character_id !== s.natureMaster)
+    .flatMap((s) => {
+      const bound = list.find((c) => c.id === s.character_id);
+      const master = list.find((c) => c.id === s.natureMaster);
+      return bound && master ? [{ boundId: bound.id, boundName: bound.name, masterName: master.name, active: bound.conditions.some((x) => x.condition_id === "rune") }] : [];
+    });
+  return <ConditionStrip characters={list} activeId={activeId} diceEnabled={diceEnabled} storyPostId={storyPostId} runes={runes} combat={combat} />;
 }

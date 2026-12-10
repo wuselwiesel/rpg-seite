@@ -37,7 +37,8 @@ import { getOwnMasks } from "@/lib/scene-mask-server";
 import { TurnTitle } from "@/components/turn-title";
 import { ClipSelectionProvider } from "./clip-selection";
 import { CombatProvider } from "./combat";
-import type { CombatAttack } from "@/lib/combat";
+import { hasCombat, type CombatAttack } from "@/lib/combat";
+import { getWorldTalents } from "@/lib/world-talents";
 import { SelectionToWiki } from "./selection-to-wiki";
 import { getWorldRights } from "@/lib/world-rights";
 import { ScrollToLast } from "./scroll-to-last";
@@ -766,6 +767,7 @@ export default async function StoryPostDetailPage({
             activeId={activeCharacter?.id ?? null}
             diceEnabled={world?.dice_enabled !== false}
             storyPostId={storyPost.id}
+            combat={hasCombat(await getWorldTalents(storyPost.world_id))}
           />
           <BranchPicker />
           <StoryComposer

@@ -32,6 +32,10 @@ export type DiceCondition = {
   single?: boolean;
   // Zusätzlicher Hinweis in der Auswahl
   note?: string;
+  // Nur für diese Naturen wählbar (Bloodlines-Kampf); fehlt es, für alle
+  natures?: string[];
+  // Kann man nicht selbst setzen (setzt z. B. der Meister)
+  auto?: boolean;
 };
 
 const ALL_ATTRS = ATTR_TABLE.map((a) => a.name);
@@ -61,6 +65,9 @@ export const DICE_CONDITIONS: DiceCondition[] = [
   condition("Übernatürlich", "verflucht", "Verflucht", ["Glück", "Intuition", "Mut"]),
   condition("Übernatürlich", "manipuliert", "Manipuliert", ["Selbstbeherrschung", "Intuition", "Intelligenz"]),
   condition("Übernatürlich", "geschwaecht", "Geschwächt", ["Körperkraft", "Konstitution", "Gewandtheit"]),
+  // Bloodlines-Kampf (lib/combat.ts): Wolfsgestalt wirkt nur im Kampf; die Rune setzt der Meister eines Gebundenen
+  { ...condition("Übernatürlich", "wolfsgestalt", "Wolfsgestalt", []), single: true, natures: ["bllyk", "blhybrid"], note: "Nahkampf und Biss +2, Treffer eine Stufe mehr; kein Sprechen, keine Waffen." },
+  { ...condition("Übernatürlich", "rune", "Rune", ALL_ATTRS), single: true, natures: ["blgeb"], auto: true, note: "Vom Meister aktiviert: alle Würfe um 2 schwerer, bis zum nächsten eigenen Beitrag." },
   condition("Vorteil", "adrenalin", "Adrenalin", ["Fingerfertigkeit", "Intelligenz"], ["Mut", "Körperkraft", "Gewandtheit"], true),
   condition("Vorteil", "ausgeruht", "Ausgeruht", [], ALL_ATTRS, true),
 ];

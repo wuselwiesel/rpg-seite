@@ -11,6 +11,8 @@ import { DEFAULT_NATURES, natureHasMagic, parseNatureConfig } from "@/lib/nature
 import { SPELL_PREFIX, exhaustedModifier, spellOptions, spellRoll } from "@/lib/spell-roll";
 import { EXHAUSTED_PENALTY, powerLeft } from "@/lib/magic";
 import { natureStateOf, type NatureState } from "@/lib/nature-stages";
+import { hasCombat, rollSpecialFor, type RollSpecial } from "@/lib/combat";
+import { HealthMeter } from "@/components/health-meter";
 import { attrsForStat, CONDITIONS_EVENT, conditionText, formatModifier, rollModifier, type StoredCondition } from "@/lib/dice-conditions";
 import { createClient } from "@/lib/supabase/client";
 import type { Character } from "@/lib/types";
@@ -28,6 +30,7 @@ type LastRoll = {
   bonus: number;
   die: number;
   targetCharacterId: string | null;
+  special: RollSpecial | null;
 };
 
 function CloverRow({ remaining }: { remaining: number }) {
@@ -67,6 +70,8 @@ export function DiceRollForm({
   const [nature, setNature] = useState<NatureState | null>(null);
   const [die, setDie] = useState(20);
   const [target, setTarget] = useState("");
+  // Kampf-Besonderheit als Häkchen: Pflock oder Feuer (Waffenkampf), Jagdgesicht (Charisma des Blutadels); nur mit Ziel
+  const [specialOn, setSpecialOn] = useState(false);
   const [statOptions, setStatOptions] = useState<StatOption[]>([]);
   // Bogen einer Hexe (sonst null): für die Zauber in der Auswahl; sheetVersion lädt ihn nach einem Wurf neu (die Kraft sinkt)
   const [magicSheet, setMagicSheet] = useState<SheetData | null>(null);
@@ -89,6 +94,8 @@ export function DiceRollForm({
   ];
   const stateText = conditionText(conditions);
   const spellInfo = magicSheet && statName ? spellRoll(magicSheet, statName) : null;
+  const specialKind = target ? rollSpecialFor(statName, nature?.race) : null;
+  const special = specialOn && specialKind ? specialKind : null;
   const stateModifier = rollModifier(conditions, spellInfo?.attrs ?? attrsForStat(statName, talents), nature);
   const exhausted = magicSheet !== null && !spellInfo && value !== "" && exhaustedModifier(magicSheet) !== 0;
   const tooLittlePower = spellInfo !== null && spellInfo.left < spellInfo.cost;
@@ -183,6 +190,7 @@ export function DiceRollForm({
         bonus: 0,
         die,
         targetCharacterId: target || null,
+        special,
       });
       // eslint-disable-next-line react-hooks/set-state-in-effect -- gehört zum Abschluss der Server-Action (siehe oben)
       if (state.luckRemaining !== null) setLuckRemaining(state.luckRemaining);
@@ -192,6 +200,7 @@ export function DiceRollForm({
       setStatName("");
       setValue("");
       setTarget("");
+      setSpecialOn(false);
       setRerollError(null);
       // Nach einem Zauber ist die Magiekraft gesunken: Bogen neu laden
       if (spellInfo) setSheetVersion((v) => v + 1);
@@ -234,6 +243,12 @@ export function DiceRollForm({
             {powerNow} von {powerMax}
             {powerNow === 0 ? " · ausgelaugt" : ""}
           </span>
+        </p>
+      )}
+
+      {hasCombat(talents) && (
+        <p>
+          <HealthMeter conditions={conditions} />
         </p>
       )}
 
@@ -329,6 +344,19 @@ export function DiceRollForm({
           />
         </label>
       )}
+
+      {specialKind && (
+        <label className="-mt-1 flex items-start gap-2 text-sm text-fg-soft">
+          <input type="checkbox" checked={specialOn} onChange={(e) => setSpecialOn(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--color-accent)]" />
+          <span>
+            {specialKind === "pflock" ? "Mit Pflock oder Feuer" : "Jagdgesicht zeigen (Drohung)"}
+            <span className="block text-xs text-muted">
+              {specialKind === "pflock" ? "Gegen Vampire richtet ein Treffer eine Stufe mehr an." : "Gelingt es, greift dich das Ziel um 2 schwerer an, bis es selbst wieder schreibt."}
+            </span>
+          </span>
+        </label>
+      )}
+      {special && <input type="hidden" name="combat_special" value={special} />}
 
       {state.error && <p className="text-sm text-red-600 dark:text-red-400">{state.error}</p>}
 

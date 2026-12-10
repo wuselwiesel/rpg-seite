@@ -59,6 +59,8 @@ export type SheetData = {
   // Nur bei Werwolf und Vampir (nature-stages.ts); leer = nicht gewählt
   natureStatus: string;
   natureRank: string;
+  // Gebundene in Bloodlines: Kennung des Meisters (Charakter derselben Welt); leer = keiner. Bleibt beim Natur-Wechsel erhalten.
+  natureMaster: string;
   portraitUrl: string | null;
   luckPointsUsed: number;
   personalFields: SheetItem[];
@@ -81,6 +83,7 @@ export function emptySheet(): SheetData {
     race: "none",
     natureStatus: "",
     natureRank: "",
+    natureMaster: "",
     portraitUrl: null,
     luckPointsUsed: 0,
     personalFields: PERSONAL_DEFAULT_LABELS.map((label) => ({ label, value: "" })),
@@ -349,6 +352,7 @@ export function normalizeSheet(raw: unknown, talentDefs?: TalentDef[], natureDef
     race,
     natureStatus: natureStatus(race, String(r.natureStatus ?? ""))?.id ?? "",
     natureRank: natureRank(race, String(r.natureRank ?? ""))?.id ?? "",
+    natureMaster: typeof r.natureMaster === "string" && /^[0-9a-f-]{36}$/i.test(r.natureMaster) ? r.natureMaster : "",
     portraitUrl: portrait,
     luckPointsUsed: Number.isInteger(used) && used >= 0 && used <= 99 ? used : 0,
     personalFields,

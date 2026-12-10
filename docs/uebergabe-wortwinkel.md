@@ -1146,3 +1146,10 @@ Meldung der Nutzerin („am Handy verschwindet der geschriebene Text, auch als W
 - Während der Erholung: kein Angriff, keine Abwehr; ein Angriff auf den Charakter trifft sofort (`combat_force_hit` ohne Zeitregel) und bricht die Erholung ab.
 - „Verletzt“ und „Kampfunfähig“ lassen sich nicht selbst entfernen oder abschwächen (`isRestOnly`), nur in der Oberfläche gesperrt; die Datenbank (RLS) erlaubt es dem Besitzer weiterhin.
 - Würfelformular: kein frei eingetragener Wert und kein eigener Bonus mehr; der Wert kommt nur aus dem Charakterbogen (auch serverseitig, auch beim Glückspunkt). Das Skript `e2e/anleitung/snap-wuerfeln.mjs` für die Anleitungsbilder nutzt noch die alten Felder.
+
+## Kampf: Besonderheiten der Wesen (Bloodlines, Schritt 4) und Lebenskraft
+- Migration `supabase/migration_combat_special.sql` (in Produktion ausgeführt): `combat_attacks.stat/dealt/effects_done`, Tabelle `combat_threats`, Funktionen `combat_after_hit` (Trinken, Hybridgift, geteilter Schmerz, Blut von Halbsterblichen; einmal je Treffer) und `combat_activate_rune`; `combat_force_hit` merkt sich `dealt`.
+- Zustände `wolfsgestalt` (nur bllyk ab Wut/Erregung/Vollmond „Mittel“, blhybrid) und `rune` (nur der Meister setzt sie) in `dice-conditions.ts` mit `natures`/`auto`; Regeln in `src/lib/combat.ts`.
+- Würfelformular: Häkchen „Pflock oder Feuer“ (Waffenkampf) und „Jagdgesicht zeigen“ (Charisma, nur Blutadel), Feld `combat_special`. Rune und Drohung enden beim nächsten eigenen geschriebenen Beitrag (`endUntilNextPost` in `createStoryEntry`).
+- ChaBo: Feld `natureMaster` für Gebundene (Auswahl „Meister“).
+- Lebenskraft: `healthOf` (5 = unverletzt, je Stufe „Verletzt“ einer weniger, kampfunfähig 0), Herzen in `components/health-meter.tsx`, im Würfelformular und neben den Namen über dem Schreibfeld (nur Welten mit Kampftalenten).

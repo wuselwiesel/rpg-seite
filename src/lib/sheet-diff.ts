@@ -49,6 +49,7 @@ export function diffSheets(prev: SheetData | null, next: SheetData): SheetChange
   if (prev.race === next.race) {
     if (prev.natureStatus !== next.natureStatus) changes.push({ key: "natureStatus", label: stagedNature(next.race)?.statusLabel ?? "Status", from: natureStatus(prev.race, prev.natureStatus)?.label ?? null, to: natureStatus(next.race, next.natureStatus)?.label ?? null });
     if (prev.natureRank !== next.natureRank) changes.push({ key: "natureRank", label: "Rang", from: natureRank(prev.race, prev.natureRank)?.label ?? null, to: natureRank(next.race, next.natureRank)?.label ?? null });
+    if ((prev.natureMaster ?? "") !== (next.natureMaster ?? "")) changes.push({ key: "natureMaster", label: "Meister", from: prev.natureMaster ? "gesetzt" : null, to: next.natureMaster ? "gesetzt" : null });
   }
 
   // Attribute: Anzeige als Gesamtwert (Glück: Basiswert). Änderungen, die nur die Natur ausgelöst hat, zählen nicht einzeln.

@@ -148,6 +148,13 @@ export default async function HelpPage() {
             Nachrichten in der Szene (von allen; Würfe zählen nicht) greift er nicht an und wehrt nicht ab. Menschen brauchen 4 Nachrichten (Konstitution −2), Halbsterbliche und Lykanthropen 3, Ungebundene und
             Gebundene 2 (bei Blutdurst ab „Stark“ −2), Blutadel und Hybride 1 (Konstitution +2). Danach würfelt die Seite auf Konstitution: Gelingt es, ist „Verletzt“ weg, sonst sinkt es um eine Stufe;
             „Kampfunfähig“ endet in beiden Fällen. Wird er währenddessen angegriffen, trifft der Angriff ohne Abwehr, und die Erholung bricht ab.
+            <br />
+            <strong>Besonderheiten der Wesen:</strong> Lykanthropen können ab Wut, Erregung oder Vollmond „Mittel“ den Zustand <strong>Wolfsgestalt</strong> wählen, Hybride jederzeit: Nahkampf und Biss +2, jeder
+            Treffer eine Stufe mehr, keine Waffen; bei „Erste Verwandlungen“ geht der erste Angriff erst nach der nächsten geschriebenen Nachricht. Beißt ein Vampir oder Hybrid erfolgreich zu, <strong>trinkt</strong> er:
+            eine Stufe „Verletzt“ weniger (bei Halbsterblichen zwei) und der Blutdurst sinkt um eine Stufe. Der Biss eines Hybriden <strong>vergiftet</strong> Vampire. Wird ein Halbsterblicher getroffen, bekommen Vampire und
+            Hybride in der Szene Blutdurst „Leicht“. Mit dem Häkchen <strong>Pflock oder Feuer</strong> (Waffenkampf) richtet ein Treffer gegen Vampire eine Stufe mehr an. Blutadelige können beim Charisma-Wurf gegen jemanden
+            das <strong>Jagdgesicht</strong> zeigen: Gelingt es, greift der Bedrohte sie um 2 schwerer an, bis er selbst wieder schreibt. Gebundene tragen im ChaBo ihren <strong>Meister</strong> ein: Ist der Meister ab „Stark“
+            verletzt, spüren sie den Schmerz (Verletzt „Leicht“), und der Meister kann über dem Schreibfeld ihre <strong>Rune</strong> aktivieren (alle Würfe −2 bis zu ihrem nächsten Beitrag).
           </li>
         </ul>
         <div className={example}>

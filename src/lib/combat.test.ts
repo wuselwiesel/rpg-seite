@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyWound, attackStages, canBite, canForceHit, defendedStages, isAttackTalent, restBonus, restLeft, restRule, rollMargin } from "./combat";
+import { applyWound, attackStages, canBite, canForceHit, canTakeWolfForm, defendedStages, hasCombat, healthOf, drinkHeal, drinksBlood, isAttackTalent, isLockedCondition, restBonus, restLeft, restRule, rollMargin, rollSpecialFor, wolfPause } from "./combat";
 import { conditionText } from "./dice-conditions";
 
 describe("Kampf", () => {
@@ -64,5 +64,37 @@ describe("Kampf", () => {
     expect(restBonus("bladel", "sehr_stark")).toBe(2);
     expect(restLeft(3, 1)).toBe(2);
     expect(restLeft(2, 5)).toBe(0);
+  });
+
+  it("Besonderheiten: Wolfsgestalt, Pflock und Feuer, Trinken, Jagdgesicht", () => {
+    expect(canTakeWolfForm("blhybrid", [])).toBe(true);
+    expect(canTakeWolfForm("bllyk", [{ condition_id: "wut", level: "leicht" }])).toBe(false);
+    expect(canTakeWolfForm("bllyk", [{ condition_id: "vollmond", level: "mittel" }])).toBe(true);
+    expect(canTakeWolfForm("blmensch", [{ condition_id: "wut", level: "sehr_stark" }])).toBe(false);
+    expect(wolfPause("bllyk", "erste")).toBe(1);
+    expect(wolfPause("bllyk", "alt")).toBe(0);
+    // Wolfsgestalt und Pflock je eine Stufe mehr, höchstens 4
+    expect(attackStages({ margin: 2, result: 8, attackerRace: "bllyk", targetRace: "bladel", wolf: true })).toBe(2);
+    expect(attackStages({ margin: 2, result: 8, attackerRace: "blmensch", targetRace: "blgeb", stake: true })).toBe(2);
+    expect(attackStages({ margin: 2, result: 8, attackerRace: "blmensch", targetRace: "bllyk", stake: true })).toBe(1);
+    expect(attackStages({ margin: 6, result: 3, attackerRace: "blhybrid", targetRace: "blmensch", wolf: true })).toBe(4);
+    expect(drinksBlood("blgeb")).toBe(true);
+    expect(drinksBlood("bllyk")).toBe(false);
+    expect(drinkHeal("blhalb")).toBe(2);
+    expect(drinkHeal("blmensch")).toBe(1);
+    expect(rollSpecialFor("Waffenkampf", "blmensch")).toBe("pflock");
+    expect(rollSpecialFor("Charisma", "bladel")).toBe("jagdgesicht");
+    expect(rollSpecialFor("Charisma", "blgeb")).toBeNull();
+    expect(isLockedCondition("rune")).toBe(true);
+    expect(isLockedCondition("wolfsgestalt")).toBe(false);
+  });
+
+  it("Lebenskraft folgt aus Verletzt", () => {
+    expect(healthOf([])).toBe(5);
+    expect(healthOf([{ condition_id: "verletzt", level: "leicht" }])).toBe(4);
+    expect(healthOf([{ condition_id: "verletzt", level: "sehr_stark" }])).toBe(1);
+    expect(healthOf([{ condition_id: "verletzt", level: "sehr_stark" }, { condition_id: "kampfunfaehig", level: "leicht" }])).toBe(0);
+    expect(hasCombat([{ name: "Nahkampf" }])).toBe(true);
+    expect(hasCombat([{ name: "Klettern" }])).toBe(false);
   });
 });

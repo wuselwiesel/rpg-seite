@@ -23,7 +23,7 @@ import { DEFAULT_AVATAR_URL } from "@/lib/default-avatar";
 import { parseMentionedCharacterIdsFromHtml } from "@/lib/mentions";
 import { isRateLimited } from "@/lib/rate-limit";
 import { natureStateOf } from "@/lib/nature-stages";
-import { attrsForStat, conditionText, rollModifier, type StoredCondition } from "@/lib/dice-conditions";
+import { attrsForStat, conditionText, formatModifier, rollModifier, type StoredCondition } from "@/lib/dice-conditions";
 import { effectiveRollValue, rollSucceeds } from "@/lib/roll-rules";
 import { getStatOptions } from "@/lib/charakterbogen-stats";
 import { normalizeSheet, type SheetData } from "@/lib/sheet-rules";
@@ -32,7 +32,7 @@ import { normalizeMagic } from "@/lib/magic";
 import { drawPrice } from "@/lib/spell-price";
 import { exhaustedModifier, isSpellStat, spellRoll } from "@/lib/spell-roll";
 import { getCharacterNatures } from "@/lib/world-natures";
-import { applyWound, attackStages, canBite, defendedStages, defenseOf, DEFENSES, isAttackTalent, KNOCKED_OUT, restBonus, restRule, rollMargin, WOUND_LABELS, WOUNDED, type DefenseChoice } from "@/lib/combat";
+import { applyWound, attackStages, canBite, canThreaten, defendedStages, defenseOf, DEFENSES, isAttackTalent, KNOCKED_OUT, restBonus, restRule, rollMargin, RUNE, STAKE_TALENT, THREAT_PENALTY, THREAT_STAT, WOLF_ATTACK_BONUS, WOLF_FORM, WOLF_TALENTS, wolfPause, WOUND_LABELS, WOUNDED, type DefenseChoice, type RollSpecial } from "@/lib/combat";
 import { DEFAULT_TALENTS, parseTalentConfig } from "@/lib/talents";
 import { columnsFromDates, parsePageDates } from "@/lib/wiki-calendar";
 import { readSceneTime, type SceneTimeInput } from "@/lib/scene-clock";
@@ -596,6 +596,8 @@ export async function createStoryEntry(
   );
 
   await afterWriting(supabase, storyPostId, user.id, characterId, nextChoice, true, narration, [...bundledIds, ...bundledMaskIds.map(maskKey)], branchIdFrom(formData));
+  // Kampf: Rune und Drohung (Jagdgesicht) gelten nur bis zum nächsten eigenen Beitrag
+  if (!narration) await endUntilNextPost(supabase, storyPostId, [characterId, ...bundledIds]);
 
   after(() => {
     // Verborgene Beiträge zählen erst nach dem Enttarnen (sonst verriete ein neues Badge den Charakter)
@@ -1326,9 +1328,13 @@ type RollParams = {
   die: number;
   targetCharacterId: string | null;
   branchId?: string | null;
-  // Angriff mit einem Kampftalent auf einen Charakter (lib/combat.ts)
-  combat?: { attackerRace: string; targetRace: string } | null;
+  // Angriff mit einem Kampftalent auf einen Charakter (lib/combat.ts): wolf = in Wolfsgestalt, stake = Pflock oder Feuer,
+  // threat = vom Ziel per Jagdgesicht bedroht
+  combat?: CombatInfo | null;
+  // Häkchen im Formular: Pflock oder Feuer (Waffenkampf), Jagdgesicht (Charisma des Blutadels)
+  special?: RollSpecial | null;
 };
+type CombatInfo = { attackerRace: string; targetRace: string; wolf: boolean; stake: boolean; threat: boolean };
 
 // Wurde ein Wert aus dem Charakterbogen übernommen (statName), zählt immer der Bogen des schreibenden Charakters,
 // nie ein Wert aus dem Browser (zum Beispiel vom zuvor gewählten Charakter). null = Charakter hat keinen ChaBo (alter Bogen-Link), dann gilt der Wert aus dem Formular.
@@ -1493,6 +1499,9 @@ async function characterName(supabase: SupabaseClient, characterId: string): Pro
   return data ?? { name: "Jemand", owner_id: null, avatar_url: null };
 }
 
+// Folgen-Text der Datenbank: beim Trinken steht dabei, wer trinkt
+const namedDrinker = (text: string, attackerName: string) => text.replace(/(^|; )trinkt:/, `$1${attackerName} trinkt:`);
+
 const escapeHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 // Kampfunfähig: nur noch Würfe auf Selbstbeherrschung
@@ -1509,7 +1518,8 @@ async function prepareAttack(
   characterId: string,
   statName: string | null,
   targetRaw: string | null,
-): Promise<{ error: string } | { combat: { attackerRace: string; targetRace: string } } | null> {
+  special: RollSpecial | null = null,
+): Promise<{ error: string } | { combat: CombatInfo } | null> {
   if (!isAttackTalent(statName) || !targetRaw || isMaskKey(targetRaw) || targetRaw === characterId) return null;
   const { data: target } = await supabase.from("characters").select("id, name, world_id").eq("id", targetRaw).maybeSingle<{ id: string; name: string; world_id: string }>();
   if (!target || target.world_id !== worldId) return null;
@@ -1523,7 +1533,70 @@ async function prepareAttack(
   if (await openRest(supabase, characterId)) return { error: "Dein Charakter erholt sich gerade und kann nicht angreifen." };
   const attackerRace = await raceOf(supabase, characterId);
   if (statName === "Biss" && !canBite(attackerRace)) return { error: "Beißen können nur Vampire, Lykanthropen und Hybride." };
-  return { combat: { attackerRace, targetRace: await raceOf(supabase, target.id) } };
+  // Wolfsgestalt: keine Waffen; bei „Erste Verwandlungen“ erst nach einer geschriebenen Nachricht angreifen
+  const { data: wolf } = await supabase.from("character_conditions").select("created_at").eq("character_id", characterId).eq("condition_id", WOLF_FORM).maybeSingle<{ created_at: string }>();
+  if (wolf && statName === STAKE_TALENT) return { error: "In Wolfsgestalt gehen keine Waffen." };
+  if (wolf) {
+    const { data: sheet } = await supabase.from("character_sheets").select("data").eq("character_id", characterId).maybeSingle<{ data: unknown }>();
+    const pause = wolfPause(attackerRace, natureStateOf(sheet?.data).status);
+    if (pause > 0) {
+      const { count } = await supabase
+        .from("story_entries")
+        .select("id", { count: "exact", head: true })
+        .eq("story_post_id", storyPostId)
+        .gt("created_at", wolf.created_at)
+        .is("roll_label", null)
+        .is("combat_kind", null)
+        .or("kind.is.null,kind.neq.chapter");
+      if ((count ?? 0) < pause) return { error: "Die erste Verwandlung braucht Zeit: Angreifen geht erst nach der nächsten geschriebenen Nachricht in der Szene." };
+    }
+  }
+  const { count: threats } = await supabase.from("combat_threats").select("id", { count: "exact", head: true }).eq("story_post_id", storyPostId).eq("source_id", target.id).eq("target_id", characterId);
+  return {
+    combat: { attackerRace, targetRace: await raceOf(supabase, target.id), wolf: !!wolf, stake: special === "pflock" && statName === STAKE_TALENT, threat: (threats ?? 0) > 0 },
+  };
+}
+
+// Rune und Drohung enden mit dem nächsten eigenen geschriebenen Beitrag
+async function endUntilNextPost(supabase: SupabaseClient, storyPostId: string, characterIds: string[]) {
+  const ids = characterIds.filter(Boolean);
+  if (!ids.length) return;
+  await Promise.all([
+    supabase.from("character_conditions").delete().in("character_id", ids).eq("condition_id", RUNE),
+    supabase.from("combat_threats").delete().eq("story_post_id", storyPostId).in("target_id", ids),
+  ]);
+}
+
+// Rune: der Meister macht alle Würfe seines Gebundenen schwerer, bis dieser wieder einen Beitrag schreibt
+export async function activateRune(storyPostId: string, boundId: string): Promise<{ error: string | null }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Nicht angemeldet." };
+  const { data: master, error: rpcError } = await supabase.rpc("combat_activate_rune", { p_story: storyPostId, p_bound: boundId });
+  if (rpcError || !master) return { error: rpcError?.message ?? "Die Rune ließ sich nicht aktivieren." };
+  const bound = await characterName(supabase, boundId);
+  await supabase.from("story_entries").insert({
+    story_post_id: storyPostId,
+    character_id: master as string,
+    content: `<p><em>aktiviert die Rune von ${escapeHtml(bound.name)}: alle Würfe um 2 schwerer bis zum nächsten eigenen Beitrag.</em></p>`,
+    combat_kind: "rune",
+  });
+  if (bound.owner_id && bound.owner_id !== user.id) {
+    const me = await characterName(supabase, master as string);
+    await createNotification(supabase, {
+      userId: bound.owner_id,
+      type: "roll",
+      actorName: me.name,
+      actorAvatarUrl: me.avatar_url,
+      link: `/story/${storyPostId}`,
+      recipientName: bound.name,
+      message: "hat deine Rune aktiviert (alle Würfe −2 bis zu deinem nächsten Beitrag)",
+    });
+  }
+  revalidatePath(`/story/${storyPostId}`);
+  return { error: null };
 }
 
 type AttackRow = { entry_id: string; story_post_id: string; attacker_id: string; target_id: string; talent: string; margin: number; stages: number; status: string; created_at: string };
@@ -1631,7 +1704,7 @@ export async function defendAttack(entryId: string, choice: string): Promise<{ e
   // Zuerst den Angriff entscheiden: so kann niemand zweimal abwehren
   const { data: claimed } = await supabase
     .from("combat_attacks")
-    .update({ status: stages > 0 ? "hit" : "blocked", resolved_at: new Date().toISOString() })
+    .update({ status: stages > 0 ? "hit" : "blocked", dealt: stages, resolved_at: new Date().toISOString() })
     .eq("entry_id", entryId)
     .eq("status", "open")
     .select("entry_id");
@@ -1644,6 +1717,9 @@ export async function defendAttack(entryId: string, choice: string): Promise<{ e
     await table.upsert({ character_id: defenderId, condition_id: WOUNDED, level: wound.level }, { onConflict: "character_id,condition_id" });
     if (wound.knockedOut) await supabase.from("character_conditions").upsert({ character_id: defenderId, condition_id: KNOCKED_OUT, level: "leicht" }, { onConflict: "character_id,condition_id" });
     outcome = wound.knockedOut ? "getroffen, kampfunfähig" : `getroffen, Verletzt ${WOUND_LABELS[wound.level ?? "leicht"].toLowerCase()}`;
+    // Folgen für andere (Trinken, Hybridgift, geteilter Schmerz, Blut von Halbsterblichen)
+    const { data: more } = await supabase.rpc("combat_after_hit", { p_entry: entryId });
+    if (more) outcome += `; ${namedDrinker(more as string, (await characterName(supabase, attack.attacker_id)).name)}`;
   }
 
   const attacker = await characterName(supabase, attack.attacker_id);
@@ -1744,10 +1820,12 @@ async function applyForcedHit(supabase: SupabaseClient, userId: string, attack: 
   if (!level) return "Dieser Angriff ist schon entschieden.";
   const target = await characterName(supabase, attack.target_id);
   const result = level === KNOCKED_OUT ? "ist kampfunfähig" : `Verletzt ${WOUND_LABELS[level as string]?.toLowerCase() ?? level}`;
+  const { data: rawMore } = await supabase.rpc("combat_after_hit", { p_entry: attack.entry_id });
+  const more = rawMore ? namedDrinker(rawMore as string, (await characterName(supabase, attack.attacker_id)).name) : null;
   await supabase.from("story_entries").insert({
     story_post_id: attack.story_post_id,
     character_id: attack.attacker_id,
-    content: `<p><em>„${escapeHtml(attack.talent)}“ trifft ${escapeHtml(target.name)} ${escapeHtml(how)}: ${escapeHtml(result)}.</em></p>`,
+    content: `<p><em>„${escapeHtml(attack.talent)}“ trifft ${escapeHtml(target.name)} ${escapeHtml(how)}: ${escapeHtml(result)}${more ? `; ${escapeHtml(more)}` : ""}.</em></p>`,
     combat_kind: "hit",
   });
   if (target.owner_id && target.owner_id !== userId) {
@@ -1788,7 +1866,14 @@ async function performDiceRoll(
   // damit niemand sie weglassen oder ändern kann
   const magicFx = value === null ? NO_MAGIC : await magicEffect(supabase, characterId, statName);
   const conditions = value === null ? { text: null, modifier: 0 } : await conditionEffect(supabase, characterId, statName, magicFx.spellAttrs);
-  const effect = { text: [conditions.text, magicFx.text].filter(Boolean).join(", ") || null, modifier: conditions.modifier + magicFx.modifier };
+  // Kampf: Wolfsgestalt (Nahkampf, Biss +2) und Drohung durch Jagdgesicht (−2)
+  const wolfBonus = params.combat?.wolf && statName && WOLF_TALENTS.includes(statName) ? WOLF_ATTACK_BONUS : 0;
+  const threatMalus = params.combat?.threat ? THREAT_PENALTY : 0;
+  const combatText = [wolfBonus ? `Angriff in Wolfsgestalt ${formatModifier(wolfBonus)}` : null, threatMalus ? `Jagdgesicht ${formatModifier(threatMalus)}` : null, params.combat?.stake ? "Pflock oder Feuer" : null];
+  const effect = {
+    text: [conditions.text, magicFx.text, ...combatText].filter(Boolean).join(", ") || null,
+    modifier: conditions.modifier + magicFx.modifier + (value === null ? 0 : wolfBonus + threatMalus),
+  };
   const total = params.bonus + effect.modifier;
 
   const result = 1 + Math.floor(Math.random() * die);
@@ -1821,6 +1906,10 @@ async function performDiceRoll(
     await supabase.from("combat_attacks").update({ status: "void", resolved_at: new Date().toISOString() }).eq("story_post_id", storyPostId).eq("attacker_id", characterId).eq("target_id", attackTarget).eq("status", "open");
   }
 
+  // Jagdgesicht: Charisma des Blutadels gegen einen Charakter; gelingt es, greift der Bedrohte ihn schwerer an
+  const threatens = params.special === "jagdgesicht" && statName === THREAT_STAT && !!success && !!target?.characterId && target.characterId !== characterId && canThreaten(await raceOf(supabase, characterId));
+  const shownCondition = mask ? null : [condition, params.special === "jagdgesicht" && statName === THREAT_STAT ? `Jagdgesicht${threatens ? `: ${target?.name} greift bis zum nächsten eigenen Beitrag um 2 schwerer an` : ""}` : null].filter(Boolean).join(", ") || null;
+
   const { data: inserted, error } = await supabase.from("story_entries").insert({
     ...(attackTarget ? { combat_kind: "attack" } : {}),
     story_post_id: storyPostId,
@@ -1836,9 +1925,13 @@ async function performDiceRoll(
     roll_target_character_id: target?.characterId ?? null,
     ...(target?.maskId ? { roll_target_mask_id: target.maskId } : {}),
     roll_luck_remaining: luckRemaining,
-    roll_condition: condition,
+    roll_condition: shownCondition,
     branch_id: params.branchId ?? null,
   }).select("id").single<{ id: string }>();
+  if (!error && threatens && target?.characterId) {
+    await supabase.from("combat_threats").delete().eq("story_post_id", storyPostId).eq("source_id", characterId).eq("target_id", target.characterId);
+    await supabase.from("combat_threats").insert({ story_post_id: storyPostId, source_id: characterId, target_id: target.characterId });
+  }
 
   if (error) return { error: error.message, luckRemaining: null };
 
@@ -1850,8 +1943,9 @@ async function performDiceRoll(
       attacker_id: characterId,
       target_id: attackTarget,
       talent: label.slice(0, 30),
+      stat: statName,
       margin: Math.min(40, margin),
-      stages: attackStages({ margin, result, attackerRace: params.combat.attackerRace, targetRace: params.combat.targetRace }),
+      stages: attackStages({ margin, result, attackerRace: params.combat.attackerRace, targetRace: params.combat.targetRace, wolf: params.combat.wolf && !!statName && WOLF_TALENTS.includes(statName), stake: params.combat.stake }),
     });
     // Erholt sich das Ziel gerade in dieser Szene, kann es nicht abwehren: der Angriff trifft sofort, die Erholung bricht ab
     const rest = await openRest(supabase, attackTarget);
@@ -1897,11 +1991,13 @@ export async function createDiceRoll(
   const bonus = 0;
   const die = Number(formData.get("die"));
   const targetCharacterId = String(formData.get("target_character_id") ?? "").trim() || null;
+  const rawSpecial = String(formData.get("combat_special") ?? "");
+  const special: RollSpecial | null = rawSpecial === "pflock" || rawSpecial === "jagdgesicht" ? rawSpecial : null;
   const rawLuckMax = String(formData.get("luck_max") ?? "").trim();
   const luckMax = rawLuckMax === "" ? null : Number(rawLuckMax);
 
   if (!label) return { error: "Bitte angeben, worauf du würfelst.", luckRemaining: null };
-  if (value !== null && (!Number.isFinite(value) || value < 1 || value > 999))
+  if (value !== null && (!Number.isFinite(value) || value < 0 || value > 999))
     return { error: "Ungültiger Wert.", luckRemaining: null };
   if (!ALLOWED_DICE.includes(die)) return { error: "Ungültiger Würfel.", luckRemaining: null };
   if (luckMax !== null && (!Number.isFinite(luckMax) || luckMax < 0 || luckMax > 99))
@@ -1922,7 +2018,7 @@ export async function createDiceRoll(
     const knocked = await knockedOutError(supabase, characterId, statName);
     if (knocked) return { error: knocked, luckRemaining: null };
   }
-  const attack = await prepareAttack(supabase, storyPostId, worldId, characterId, statName, targetCharacterId);
+  const attack = await prepareAttack(supabase, storyPostId, worldId, characterId, statName, targetCharacterId, special);
   if (attack && "error" in attack) return { error: attack.error, luckRemaining: null };
 
   let rollValue = value;
@@ -1946,7 +2042,7 @@ export async function createDiceRoll(
     supabase,
     user.id,
     storyPostId,
-    { characterId, label, statName, value: rollValue, bonus, die, targetCharacterId, branchId: branchIdFrom(formData), combat: attack?.combat ?? null },
+    { characterId, label, statName, value: rollValue, bonus, die, targetCharacterId, branchId: branchIdFrom(formData), combat: attack?.combat ?? null, special },
     luckRemaining,
     false,
     casting,
@@ -2080,10 +2176,11 @@ export async function rerollWithLuck(
 
   const knocked = await knockedOutError(supabase, characterId, rollParams.statName);
   if (knocked) return { error: knocked, luckRemaining: null };
-  const attack = await prepareAttack(supabase, storyPostId, worldId, characterId, rollParams.statName, rollParams.targetCharacterId);
+  const special: RollSpecial | null = rollParams.special === "pflock" || rollParams.special === "jagdgesicht" ? rollParams.special : null;
+  const attack = await prepareAttack(supabase, storyPostId, worldId, characterId, rollParams.statName, rollParams.targetCharacterId, special);
   if (attack && "error" in attack) return { error: attack.error, luckRemaining: null };
 
-  return performDiceRoll(supabase, user.id, storyPostId, { ...rollParams, characterId, value: rollValue, combat: attack?.combat ?? null }, current - 1, true);
+  return performDiceRoll(supabase, user.id, storyPostId, { ...rollParams, characterId, value: rollValue, combat: attack?.combat ?? null, special }, current - 1, true);
 }
 
 // Anpinnen/Archivieren: Moderationswerkzeuge für Welt-Owner. Sperren/Entsperren ("Abschließen"/

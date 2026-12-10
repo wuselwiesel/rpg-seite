@@ -273,6 +273,9 @@ export function Chabo({
   const ownPortrait = portraitSource && portraitSource !== DEFAULT_AVATAR_URL ? portraitSource : null;
   const staged = stagedNature(data.race);
   const statusDef = natureStatus(data.race, data.natureStatus);
+  // Gebundene: Meister aus den Charakteren der Welt (Rune und geteilter Schmerz im Kampf)
+  const masterChoices = mentionCharacters.filter((c) => c.id !== characterId).sort((a, b) => a.name.localeCompare(b.name, "de"));
+  const masterName = data.race === "blgeb" && data.natureMaster ? (mentionCharacters.find((c) => c.id === data.natureMaster)?.name ?? null) : null;
   const rankDef = natureRank(data.race, data.natureRank);
   // Bei Werwolf und Vampir gibt es den Rang als Auswahl: das leere freie Feld „Rang“ entfällt dann (Ausgefülltes bleibt)
   const replacedByRank = (f: { label: string; value: string }) => dice && staged !== null && staged.ranks.length > 0 && f.label.trim().toLowerCase() === "rang" && !f.value.trim();
@@ -402,7 +405,7 @@ export function Chabo({
               <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
                 <span>{dice ? "Charakterbogen" : "Steckbrief"}</span>
                 {dice && data.race !== "none" && raceLabel && (
-                  <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-medium text-fg-soft">{[raceLabel, statusDef?.label, rankDef?.label].filter(Boolean).join(" · ")}</span>
+                  <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-medium text-fg-soft">{[raceLabel, statusDef?.label, rankDef?.label, masterName ? `Meister: ${masterName}` : null].filter(Boolean).join(" · ")}</span>
                 )}
               </p>
             </div>
@@ -444,6 +447,20 @@ export function Chabo({
                       ))}
                     </select>
                   </label>}
+                  {data.race === "blgeb" && (
+                    <label className="flex items-center gap-2 text-fg-soft">
+                      Meister
+                      <select value={data.natureMaster} onChange={(e) => commit({ ...data, natureMaster: e.target.value })} className="max-w-full rounded-lg border border-line bg-app px-2.5 py-1.5 text-sm text-fg outline-none focus:border-accent">
+                        <option value="">Keiner</option>
+                        {data.natureMaster && !masterChoices.some((c) => c.id === data.natureMaster) && <option value={data.natureMaster}>Unbekannt</option>}
+                        {masterChoices.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   <p className="w-full text-xs text-muted">
                     {statusDef ? `Selbstbeherrschung dauerhaft ${formatModifier(statusDef.permanent + (rankDef?.bonuses.SB ?? 0))}. ` : `Ohne ${(staged.statusLabel ?? "Status").toLowerCase()} bleibt die Selbstbeherrschung, wie sie ist. `}
                     {staged.conditionIds?.length ? (
