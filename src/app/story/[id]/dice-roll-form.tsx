@@ -11,7 +11,8 @@ import { DEFAULT_NATURES, natureHasMagic, parseNatureConfig } from "@/lib/nature
 import { SPELL_PREFIX, exhaustedModifier, spellOptions, spellRoll } from "@/lib/spell-roll";
 import { EXHAUSTED_PENALTY, powerLeft } from "@/lib/magic";
 import { natureStateOf, type NatureState } from "@/lib/nature-stages";
-import { hasCombat, rollSpecialFor, type RollSpecial } from "@/lib/combat";
+import { canBite, hasCombat, isAttackTalent, rollSpecialFor, type RollSpecial } from "@/lib/combat";
+import { isMaskKey } from "@/lib/scene-mask";
 import { HealthMeter } from "@/components/health-meter";
 import { attrsForStat, CONDITIONS_EVENT, conditionText, formatModifier, rollModifier, type StoredCondition } from "@/lib/dice-conditions";
 import { createClient } from "@/lib/supabase/client";
@@ -89,12 +90,20 @@ export function DiceRollForm({
 
   const spellList = magicSheet ? spellOptions(magicSheet) : [];
   const pickerItems: PickerItem[] = [
-    ...statOptions.map((o): PickerItem => ({ name: o.name, label: o.name, value: o.value, kind: o.category })),
+    // Angriffstalente stehen unter „Kampf“ (mit Hinweis, dass ein Ziel dazugehört)
+    ...statOptions.filter((o) => o.name !== "Biss" || canBite(nature?.race)).map((o): PickerItem =>
+      o.category === "Talent" && isAttackTalent(o.name)
+        ? { name: o.name, label: o.name, value: o.value, kind: "Kampf", sub: "Angriff, unten das Ziel wählen" }
+        : { name: o.name, label: o.name, value: o.value, kind: o.category },
+    ),
     ...spellList.map((o): PickerItem => ({ name: o.name, label: o.name.replace(SPELL_PREFIX, ""), value: o.value, kind: "Zauber", sub: `Stufe ${o.level} · ${o.cost} Kraft` })),
   ];
   const stateText = conditionText(conditions);
   const spellInfo = magicSheet && statName ? spellRoll(magicSheet, statName) : null;
   const specialKind = target ? rollSpecialFor(statName, nature?.race) : null;
+  // Angriff: es muss immer ein Charakter gewählt sein, den er trifft
+  const isAttack = value !== "" && isAttackTalent(statName);
+  const missingTarget = isAttack && (!target || isMaskKey(target));
   const special = specialOn && specialKind ? specialKind : null;
   const stateModifier = rollModifier(conditions, spellInfo?.attrs ?? attrsForStat(statName, talents), nature);
   const exhausted = magicSheet !== null && !spellInfo && value !== "" && exhaustedModifier(magicSheet) !== 0;
@@ -331,14 +340,14 @@ export function DiceRollForm({
 
       {targets.length > 0 && (
         <label className="flex flex-col gap-1 text-sm text-fg-soft">
-          Gegen wen? (optional)
+          {isAttack ? "Wen trifft der Angriff?" : "Gegen wen? (optional)"}
           <SearchSelect
             name="target_character_id"
             value={target}
             onChange={setTarget}
             ariaLabel="Gegen wen"
             placeholder="Charakter suchen …"
-            emptyOption="Niemanden – nur für dich"
+            emptyOption={isAttack ? "Charakter wählen …" : "Niemanden – nur für dich"}
             className="rounded-md border border-line bg-app px-3 py-2 text-fg outline-none focus:border-accent"
             options={targets.map((c) => ({ value: c.id, label: c.name, avatar: true, avatarUrl: c.avatar_url }))}
           />
@@ -358,11 +367,17 @@ export function DiceRollForm({
       )}
       {special && <input type="hidden" name="combat_special" value={special} />}
 
+      {missingTarget && (
+        <p className="-mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">
+          {targets.length > 0 ? "Ein Angriff trifft immer jemanden: Wähle oben einen Charakter." : "Ein Angriff braucht ein Ziel, aber in dieser Szene ist noch kein anderer Charakter."}
+        </p>
+      )}
+
       {state.error && <p className="text-sm text-red-600 dark:text-red-400">{state.error}</p>}
 
       <button
         type="submit"
-        disabled={pending || tooLittlePower}
+        disabled={pending || tooLittlePower || missingTarget}
         className="flex items-center gap-2 self-start rounded-md bg-accent-strong px-4 py-1.5 text-sm font-medium text-on-accent-strong transition hover:opacity-90 disabled:opacity-50"
       >
         <Dices className="h-4 w-4" strokeWidth={2} />

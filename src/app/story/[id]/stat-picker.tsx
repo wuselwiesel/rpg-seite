@@ -9,7 +9,7 @@ export type PickerItem = {
   // Angezeigter Name
   label: string;
   value: number;
-  kind: "Attribut" | "Talent" | "Zauber";
+  kind: "Attribut" | "Talent" | "Kampf" | "Zauber";
   // Zusatz, zum Beispiel „Stufe 3 · 3 Kraft“
   sub?: string;
 };
@@ -17,6 +17,7 @@ export type PickerItem = {
 const TABS: { kind: PickerItem["kind"]; label: string }[] = [
   { kind: "Attribut", label: "Attribute" },
   { kind: "Talent", label: "Talente" },
+  { kind: "Kampf", label: "Kampf" },
   { kind: "Zauber", label: "Zauber" },
 ];
 
@@ -127,7 +128,7 @@ export function StatPicker({ items, selected, onPick, onClear }: { items: Picker
             aria-expanded={open}
             className="flex min-h-10 items-center justify-between gap-2 rounded-md border border-line bg-app px-3 py-2 text-left text-fg outline-none transition hover:border-accent focus-visible:border-accent"
           >
-            <span className="text-fg-soft">{open ? "Schließen" : "Attribut, Talent oder Zauber wählen …"}</span>
+            <span className="text-fg-soft">{open ? "Schließen" : `${kinds.map((t) => t.kind).join(", ").replace(/, ([^,]*)$/, " oder $1")} wählen …`}</span>
             <ChevronDown className={`h-4 w-4 shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`} strokeWidth={2} />
           </button>
         </>
@@ -182,7 +183,7 @@ export function StatPicker({ items, selected, onPick, onClear }: { items: Picker
           {shown.length === 0 ? (
             <p className="px-2 py-3 text-center text-sm text-muted">Nichts gefunden.</p>
           ) : (
-            <ul className={`grid max-h-60 gap-0.5 overflow-y-auto ${!q && activeTab === "Zauber" ? "grid-cols-1" : "grid-cols-1 min-[340px]:grid-cols-2"}`}>
+            <ul className={`grid max-h-60 gap-0.5 overflow-y-auto ${!q && (activeTab === "Zauber" || activeTab === "Kampf") ? "grid-cols-1" : "grid-cols-1 min-[340px]:grid-cols-2"}`}>
               {shown.map((i) => (
                 <li key={i.name} className="min-w-0">
                   <button type="button" onClick={() => pick(i)} className={`${tile} w-full`}>

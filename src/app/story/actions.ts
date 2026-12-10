@@ -1529,9 +1529,12 @@ async function prepareAttack(
   targetRaw: string | null,
   special: RollSpecial | null = null,
 ): Promise<{ error: string } | { combat: CombatInfo } | null> {
-  if (!isAttackTalent(statName) || !targetRaw || isMaskKey(targetRaw) || targetRaw === characterId) return null;
+  if (!isAttackTalent(statName)) return null;
+  // Ein Angriff trifft immer einen anderen Charakter der Welt (keine Maske, nicht sich selbst)
+  const noTarget = { error: "Ein Angriff braucht ein Ziel: Wähle bei „Wen trifft der Angriff?“ einen Charakter." };
+  if (!targetRaw || isMaskKey(targetRaw) || targetRaw === characterId) return noTarget;
   const { data: target } = await supabase.from("characters").select("id, name, world_id").eq("id", targetRaw).maybeSingle<{ id: string; name: string; world_id: string }>();
-  if (!target || target.world_id !== worldId) return null;
+  if (!target || target.world_id !== worldId) return noTarget;
   if (await conditionLevel(supabase, target.id, KNOCKED_OUT)) return { error: `${target.name} ist kampfunfähig.` };
   // Nach einem Rückzug ist der Kampf vorbei, bis der Charakter selbst wieder angreift
   const [{ data: retreat }, { data: ownAttack }] = await Promise.all([

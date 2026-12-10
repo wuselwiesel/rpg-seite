@@ -138,7 +138,7 @@ export default async function HelpPage() {
             <strong>Gegen wen?</strong> Würfelst du auf einen anderen Charakter, bekommt er eine Benachrichtigung und der Wurf steht mit seinem Namen in der Szene.
           </li>
           <li>
-            <strong>Kampf</strong> (in Welten mit den Kampftalenten Nahkampf, Waffenkampf, Ausweichen und Biss, z. B. Bloodlines): Würfelst du mit Nahkampf, Waffenkampf oder Biss gegen einen Charakter und gelingt der
+            <strong>Kampf</strong> (in Welten mit den Kampftalenten Nahkampf, Waffenkampf, Ausweichen und Biss, z. B. Bloodlines): Die Angriffstalente stehen in der Würfelauswahl unter dem Reiter „Kampf“, und ein Angriff braucht immer ein Ziel: Ohne gewählten Charakter lässt sich nicht würfeln. Würfelst du mit Nahkampf, Waffenkampf oder Biss gegen einen Charakter und gelingt der
             Wurf, ist das ein <strong>Angriff</strong>. Am Eintrag steht „wartet auf Abwehr“, und wer angegriffen wird, bekommt den Knopf <strong>Abwehren</strong>: Ausweichen, Parieren (Nahkampf −2) oder Einstecken
             (Konstitution). Gelingt Ausweichen oder Parieren mindestens so gut wie der Angriff (Abstand zwischen Wert und Wurf), geht er ins Leere; Einstecken lässt den Treffer durch, bei Erfolg aber eine Stufe leichter.
             Ein Treffer erhöht den Zustand <strong>Verletzt</strong> um eine Stufe, ein sehr guter (Abstand 5 oder mehr oder eine 1) um zwei, und Vampire, Lykanthropen und Hybride richten gegen Menschen und
