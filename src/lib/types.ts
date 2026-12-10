@@ -244,7 +244,7 @@ export type StoryEntry = {
   roll_luck_remaining?: number | null;
   roll_condition?: string | null;
   // Kampf: Angriff, Abwehr, Rückzug, Treffer ohne Abwehr (lib/combat.ts)
-  combat_kind?: "attack" | "defense" | "retreat" | "hit" | null;
+  combat_kind?: "attack" | "defense" | "retreat" | "hit" | "rest" | "recover" | null;
   // „yesno“: Ja/Nein-Wurf ohne Zahlen (roll_success = Ja); roll_secret: nur für die Besitzerin der würfelnden Figur sichtbar
   roll_kind?: "yesno" | null;
   // Verborgen geschrieben: statt eines Charakters das anonyme Schreibprofil (lib/scene-mask.ts)

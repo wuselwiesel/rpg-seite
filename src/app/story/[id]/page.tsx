@@ -765,6 +765,7 @@ export default async function StoryPostDetailPage({
             ownIds={ownCharacters.map((c) => c.id)}
             activeId={activeCharacter?.id ?? null}
             diceEnabled={world?.dice_enabled !== false}
+            storyPostId={storyPost.id}
           />
           <BranchPicker />
           <StoryComposer

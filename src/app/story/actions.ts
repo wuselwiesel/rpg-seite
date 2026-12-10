@@ -32,7 +32,7 @@ import { normalizeMagic } from "@/lib/magic";
 import { drawPrice } from "@/lib/spell-price";
 import { exhaustedModifier, isSpellStat, spellRoll } from "@/lib/spell-roll";
 import { getCharacterNatures } from "@/lib/world-natures";
-import { applyWound, attackStages, canBite, defendedStages, defenseOf, DEFENSES, isAttackTalent, KNOCKED_OUT, rollMargin, WOUND_LABELS, WOUNDED, type DefenseChoice } from "@/lib/combat";
+import { applyWound, attackStages, canBite, defendedStages, defenseOf, DEFENSES, isAttackTalent, KNOCKED_OUT, restBonus, restRule, rollMargin, WOUND_LABELS, WOUNDED, type DefenseChoice } from "@/lib/combat";
 import { DEFAULT_TALENTS, parseTalentConfig } from "@/lib/talents";
 import { columnsFromDates, parsePageDates } from "@/lib/wiki-calendar";
 import { readSceneTime, type SceneTimeInput } from "@/lib/scene-clock";
@@ -627,6 +627,8 @@ async function afterWriting(
   const mask = own.find((m) => m.characterId === characterId) ?? null;
   const chosen = own.find((m) => m.characterId === nextChoice);
   const next = await assignNextTurn(supabase, storyPostId, characterId, chosen ? maskKey(chosen.id) : nextChoice, mask ? [...alsoOwnIds, maskKey(mask.id)] : alsoOwnIds);
+  // Kampf: fällige Erholungen in der Szene auswürfeln (zählt geschriebene Nachrichten; ohne Kampf passiert nichts)
+  await supabase.rpc("combat_finish_rests", { p_story: storyPostId });
   const previous = before?.turn_mask_id ? maskKey(before.turn_mask_id as string) : before?.turn_character_id;
   if (notify && next && next !== previous && before) {
     await notifyTurn(supabase, storyPostId, await sceneNotificationTitle(supabase, storyPostId, before.title), userId, characterId, next, neutralActor, mask?.label ?? null, branchId);
@@ -1518,6 +1520,7 @@ async function prepareAttack(
     supabase.from("combat_attacks").select("created_at").eq("story_post_id", storyPostId).eq("attacker_id", target.id).order("created_at", { ascending: false }).limit(1).maybeSingle<{ created_at: string }>(),
   ]);
   if (retreat && (!ownAttack || ownAttack.created_at < retreat.created_at)) return { error: `${target.name} hat sich aus dem Kampf zurückgezogen.` };
+  if (await openRest(supabase, characterId)) return { error: "Dein Charakter erholt sich gerade und kann nicht angreifen." };
   const attackerRace = await raceOf(supabase, characterId);
   if (statName === "Biss" && !canBite(attackerRace)) return { error: "Beißen können nur Vampire, Lykanthropen und Hybride." };
   return { combat: { attackerRace, targetRace: await raceOf(supabase, target.id) } };
@@ -1533,6 +1536,44 @@ async function loadAttack(supabase: SupabaseClient, entryId: string): Promise<At
 async function ownsCharacter(supabase: SupabaseClient, userId: string, characterId: string): Promise<boolean> {
   const { data } = await supabase.from("characters").select("id").eq("id", characterId).eq("owner_id", userId).is("deleted_at", null).maybeSingle();
   return !!data;
+}
+
+// Laufende Erholung des Charakters (höchstens eine), samt Szene
+async function openRest(supabase: SupabaseClient, characterId: string): Promise<{ id: string; story_post_id: string } | null> {
+  const { data } = await supabase.from("combat_rests").select("id, story_post_id").eq("character_id", characterId).eq("status", "open").maybeSingle<{ id: string; story_post_id: string }>();
+  return data;
+}
+
+// Erholen: der Charakter setzt in dieser Szene ein paar Nachrichten aus, danach würfelt die Datenbank auf Konstitution (combat_finish_rests)
+export async function startRest(storyPostId: string, characterId: string): Promise<{ error: string | null }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Nicht angemeldet." };
+  if (!(await ownsCharacter(supabase, user.id, characterId))) return { error: "Nur für eigene Charaktere." };
+  const [wounded, knocked] = await Promise.all([conditionLevel(supabase, characterId, WOUNDED), conditionLevel(supabase, characterId, KNOCKED_OUT)]);
+  if (!wounded && !knocked) return { error: "Erholen geht nur, wenn der Charakter verletzt ist." };
+  if (await openRest(supabase, characterId)) return { error: "Dein Charakter erholt sich schon." };
+  const { data: scene } = await supabase.from("story_posts").select("world_id").eq("id", storyPostId).maybeSingle<{ world_id: string }>();
+  if (!scene) return { error: "Szene nicht gefunden." };
+  const fromSheet = await sheetStatValue(supabase, scene.world_id, characterId, "Konstitution");
+  if (!fromSheet || "error" in fromSheet) return { error: "Konstitution steht nicht im Charakterbogen." };
+  const race = await raceOf(supabase, characterId);
+  const cond = await conditionEffect(supabase, characterId, "Konstitution");
+  const target = Math.max(1, effectiveRollValue(fromSheet.value, restBonus(race, await conditionLevel(supabase, characterId, "blutdurst")) + cond.modifier, 20));
+  const needed = restRule(race).needed;
+  const { error: restError } = await supabase.from("combat_rests").insert({ story_post_id: storyPostId, character_id: characterId, needed, target });
+  if (restError) return { error: restError.message.includes("combat_rests_one_open") ? "Dein Charakter erholt sich schon." : restError.message };
+  const { error } = await supabase.from("story_entries").insert({
+    story_post_id: storyPostId,
+    character_id: characterId,
+    content: `<p><em>erholt sich (${needed} ${needed === 1 ? "Nachricht" : "Nachrichten"}, danach Erholungswurf auf Konstitution ${target}).</em></p>`,
+    combat_kind: "rest",
+  });
+  if (error) return { error: error.message };
+  revalidatePath(`/story/${storyPostId}`);
+  return { error: null };
 }
 
 export type DefenseOption = { id: DefenseChoice; label: string; value: number | null; hint: string };
@@ -1576,6 +1617,7 @@ export async function defendAttack(entryId: string, choice: string): Promise<{ e
   const { data: scene } = await supabase.from("story_posts").select("world_id").eq("id", attack.story_post_id).maybeSingle<{ world_id: string }>();
   if (!scene) return { error: "Szene nicht gefunden." };
   if (await conditionLevel(supabase, defenderId, KNOCKED_OUT)) return { error: "Dein Charakter ist kampfunfähig und kann nicht abwehren." };
+  if (await openRest(supabase, defenderId)) return { error: "Dein Charakter erholt sich gerade und kann nicht abwehren." };
 
   const fromSheet = await sheetStatValue(supabase, scene.world_id, defenderId, defense.stat);
   if (!fromSheet || "error" in fromSheet) return { error: `„${defense.stat}“ steht nicht im Charakterbogen.` };
@@ -1689,18 +1731,26 @@ export async function forceCombatHit(entryId: string): Promise<{ error: string |
   if (!user) return { error: "Nicht angemeldet." };
   const attack = await loadAttack(supabase, entryId);
   if (!attack || attack.status !== "open") return { error: "Dieser Angriff ist schon entschieden." };
-  const { data: level, error: rpcError } = await supabase.rpc("combat_force_hit", { p_entry: entryId });
-  if (rpcError) return { error: rpcError.message };
-  if (!level) return { error: "Dieser Angriff ist schon entschieden." };
+  const error = await applyForcedHit(supabase, user.id, attack, "ohne Abwehr");
+  if (error) return { error };
+  revalidatePath(`/story/${attack.story_post_id}`);
+  return { error: null };
+}
+
+// Treffer ohne Abwehr eintragen (Datenbankfunktion rechnet „Verletzt“ beim Ziel hoch); how: „ohne Abwehr“ oder „während der Erholung“
+async function applyForcedHit(supabase: SupabaseClient, userId: string, attack: Pick<AttackRow, "entry_id" | "story_post_id" | "attacker_id" | "target_id" | "talent">, how: string): Promise<string | null> {
+  const { data: level, error: rpcError } = await supabase.rpc("combat_force_hit", { p_entry: attack.entry_id });
+  if (rpcError) return rpcError.message;
+  if (!level) return "Dieser Angriff ist schon entschieden.";
   const target = await characterName(supabase, attack.target_id);
   const result = level === KNOCKED_OUT ? "ist kampfunfähig" : `Verletzt ${WOUND_LABELS[level as string]?.toLowerCase() ?? level}`;
   await supabase.from("story_entries").insert({
     story_post_id: attack.story_post_id,
     character_id: attack.attacker_id,
-    content: `<p><em>„${escapeHtml(attack.talent)}“ trifft ${escapeHtml(target.name)} ohne Abwehr: ${escapeHtml(result)}.</em></p>`,
+    content: `<p><em>„${escapeHtml(attack.talent)}“ trifft ${escapeHtml(target.name)} ${escapeHtml(how)}: ${escapeHtml(result)}.</em></p>`,
     combat_kind: "hit",
   });
-  if (target.owner_id && target.owner_id !== user.id) {
+  if (target.owner_id && target.owner_id !== userId) {
     const me = await characterName(supabase, attack.attacker_id);
     await createNotification(supabase, {
       userId: target.owner_id,
@@ -1709,11 +1759,10 @@ export async function forceCombatHit(entryId: string): Promise<{ error: string |
       actorAvatarUrl: me.avatar_url,
       link: `/story/${attack.story_post_id}`,
       recipientName: target.name,
-      message: `hat dich ohne Abwehr getroffen (${result})`,
+      message: `hat dich ${how} getroffen (${result})`,
     });
   }
-  revalidatePath(`/story/${attack.story_post_id}`);
-  return { error: null };
+  return null;
 }
 
 // Würfelt, legt den story_entries-Eintrag an und benachrichtigt ein etwaiges Ziel - genutzt sowohl
@@ -1804,6 +1853,9 @@ async function performDiceRoll(
       margin: Math.min(40, margin),
       stages: attackStages({ margin, result, attackerRace: params.combat.attackerRace, targetRace: params.combat.targetRace }),
     });
+    // Erholt sich das Ziel gerade in dieser Szene, kann es nicht abwehren: der Angriff trifft sofort, die Erholung bricht ab
+    const rest = await openRest(supabase, attackTarget);
+    if (rest?.story_post_id === storyPostId) await applyForcedHit(supabase, userId, { entry_id: inserted.id, story_post_id: storyPostId, attacker_id: characterId, target_id: attackTarget, talent: label.slice(0, 30) }, "während der Erholung");
   }
 
   if (chargeSpell && magicFx.cost > 0) await spendMagic(supabase, characterId, magicFx.cost, magicFx.max);
@@ -1838,12 +1890,11 @@ export async function createDiceRoll(
 ): Promise<DiceRollState> {
   const label = String(formData.get("label") ?? "").trim();
   const statName = String(formData.get("stat_name") ?? "").trim().slice(0, 60) || null;
-  const rawValue = String(formData.get("value") ?? "").trim();
-  // Ohne Wert wird nur der reine Würfelwurf angezeigt, ohne Erfolg/Misserfolg-Auswertung.
+  // Werte kommen nur aus dem Charakterbogen (kein frei eingetragener Wert, kein eigener Bonus); ohne Wert wird nur der reine
+  // Würfelwurf angezeigt, ohne Erfolg/Misserfolg-Auswertung. Die Zustände des Charakters kommen in performDiceRoll dazu.
+  const rawValue = statName ? String(formData.get("value") ?? "").trim() : "";
   const value = rawValue === "" ? null : Number(rawValue);
-  const rawBonus = String(formData.get("bonus") ?? "").trim();
-  // Eigener Bonus; die Zustände des Charakters kommen in performDiceRoll dazu
-  const bonus = rawBonus === "" ? 0 : Number(rawBonus);
+  const bonus = 0;
   const die = Number(formData.get("die"));
   const targetCharacterId = String(formData.get("target_character_id") ?? "").trim() || null;
   const rawLuckMax = String(formData.get("luck_max") ?? "").trim();
@@ -1852,7 +1903,6 @@ export async function createDiceRoll(
   if (!label) return { error: "Bitte angeben, worauf du würfelst.", luckRemaining: null };
   if (value !== null && (!Number.isFinite(value) || value < 1 || value > 999))
     return { error: "Ungültiger Wert.", luckRemaining: null };
-  if (!Number.isFinite(bonus) || bonus < -99 || bonus > 99) return { error: "Ungültiger Bonus.", luckRemaining: null };
   if (!ALLOWED_DICE.includes(die)) return { error: "Ungültiger Würfel.", luckRemaining: null };
   if (luckMax !== null && (!Number.isFinite(luckMax) || luckMax < 0 || luckMax > 99))
     return { error: "Ungültiger Glückswert.", luckRemaining: null };
@@ -1994,14 +2044,16 @@ async function postYesNoRoll(
   return { error: null, answer, secret };
 }
 
-// Glückspunkt einsetzen: derselbe Wurf (gleicher Wert/Bonus/Würfel/Ziel) wird noch einmal gewürfelt,
+// Glückspunkt einsetzen: derselbe Wurf (gleicher Wert/Würfel/Ziel) wird noch einmal gewürfelt,
 // nur solange in dieser Szene für diesen Charakter noch Glückspunkte übrig sind.
 export async function rerollWithLuck(
   storyPostId: string,
   worldId: string,
   params: RollParams & { luckMax: number },
 ): Promise<DiceRollState> {
-  const { luckMax, ...rollParams } = params;
+  const { luckMax, ...given } = params;
+  // Wie beim ersten Wurf: Wert nur aus dem Charakterbogen, kein eigener Bonus
+  const rollParams = { ...given, bonus: 0 };
   if (!Number.isFinite(luckMax) || luckMax < 1 || luckMax > 99) return { error: "Ungültiger Glückswert.", luckRemaining: null };
   if (!ALLOWED_DICE.includes(rollParams.die)) return { error: "Ungültiger Würfel.", luckRemaining: null };
 
@@ -2019,7 +2071,7 @@ export async function rerollWithLuck(
   const current = await getLuckRemaining(supabase, storyPostId, characterId, luckMax);
   if (current <= 0) return { error: "Keine Glückspunkte mehr übrig.", luckRemaining: 0 };
 
-  let rollValue = rollParams.value;
+  let rollValue = rollParams.statName ? rollParams.value : null;
   if (rollParams.statName) {
     const fromSheet = await sheetStatValue(supabase, worldId, characterId, rollParams.statName);
     if (fromSheet && "error" in fromSheet) return { error: fromSheet.error, luckRemaining: null };

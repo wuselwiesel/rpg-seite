@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyWound, attackStages, canBite, canForceHit, defendedStages, isAttackTalent, rollMargin } from "./combat";
+import { applyWound, attackStages, canBite, canForceHit, defendedStages, isAttackTalent, restBonus, restLeft, restRule, rollMargin } from "./combat";
 import { conditionText } from "./dice-conditions";
 
 describe("Kampf", () => {
@@ -49,5 +49,20 @@ describe("Kampf", () => {
 
   it("Kampfunfähig steht ohne Stufe am Wurf", () => {
     expect(conditionText([{ condition_id: "kampfunfaehig", level: "leicht" }, { condition_id: "verletzt", level: "stark" }])).toBe("Verletzt (stark), Kampfunfähig");
+  });
+
+  it("Erholen dauert je nach Natur 1 bis 4 Nachrichten, mit Zuschlag auf Konstitution", () => {
+    expect(restRule("blmensch")).toEqual({ needed: 4, bonus: -2, thirst: false });
+    expect(restRule("none").needed).toBe(4);
+    expect(restRule("blhalb").needed).toBe(3);
+    expect(restRule("bllyk").needed).toBe(3);
+    expect(restRule("blgeb").needed).toBe(2);
+    expect(restRule("bladel")).toEqual({ needed: 1, bonus: 2, thirst: false });
+    expect(restRule("blhybrid").needed).toBe(1);
+    expect(restBonus("blungeb", "stark")).toBe(-2);
+    expect(restBonus("blungeb", "mittel")).toBe(0);
+    expect(restBonus("bladel", "sehr_stark")).toBe(2);
+    expect(restLeft(3, 1)).toBe(2);
+    expect(restLeft(2, 5)).toBe(0);
   });
 });

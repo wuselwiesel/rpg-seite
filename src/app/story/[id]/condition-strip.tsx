@@ -2,14 +2,25 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Search, X } from "lucide-react";
+import { BedDouble, Plus, Search, X } from "lucide-react";
+import { startRest } from "../actions";
+import { isRestOnly } from "@/lib/combat";
 import { CharacterAvatar } from "@/components/character-avatar";
 import { SearchSelect } from "@/components/search-select";
 import type { NatureState } from "@/lib/nature-stages";
 import { activeConditions, applyConditionChanges, isCondition, CONDITION_GROUPS, CONDITION_LEVELS, CONDITIONS_EVENT, DICE_CONDITIONS, effectLines, type ActiveCondition, type StoredCondition } from "@/lib/dice-conditions";
 import { createClient } from "@/lib/supabase/client";
 
-export type ConditionCharacter = { id: string; name: string; avatarUrl: string | null; own: boolean; conditions: StoredCondition[]; nature: NatureState | null };
+// rest: laufende Erholung (Kampf) mit den noch fehlenden Nachrichten; here = in dieser Szene
+export type ConditionCharacter = {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  own: boolean;
+  conditions: StoredCondition[];
+  nature: NatureState | null;
+  rest?: { left: number; here: boolean } | null;
+};
 
 // Über dem Schreibfeld: wer in der Szene gerade welche Zustände hat. Bei eigenen Charakteren kann man sie setzen, ändern und entfernen.
 // Direkt aus dem Browser speichern (wer was darf, regelt die Datenbank): so baut sich nicht erst die ganze Szene neu auf
@@ -35,10 +46,12 @@ export function ConditionStrip({
   characters: loaded,
   activeId,
   diceEnabled,
+  storyPostId,
 }: {
   characters: ConditionCharacter[];
   activeId: string | null;
   diceEnabled: boolean;
+  storyPostId?: string;
 }) {
   const router = useRouter();
   // Eigene Änderungen erscheinen sofort; gespeichert wird im Hintergrund, nacheinander in der Reihenfolge der Klicks
@@ -54,6 +67,18 @@ export function ConditionStrip({
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState(CONDITION_GROUPS[0]);
+  const [resting, setResting] = useState<string | null>(null);
+
+  // Kampf: Erholen starten (der Server rechnet Dauer und Erholungswurf nach der Natur)
+  async function rest(characterId: string) {
+    if (!storyPostId) return;
+    setResting(characterId);
+    setError(null);
+    const res = await startRest(storyPostId, characterId);
+    setResting(null);
+    if (res.error) setError(res.error);
+    else router.refresh();
+  }
 
   const fallback = own.find((c) => c.id === activeId) ?? own[0];
   const chosen = own.find((c) => c.id === characterId) ?? fallback;
@@ -63,12 +88,19 @@ export function ConditionStrip({
   const shown = q ? DICE_CONDITIONS.filter((c) => c.label.toLowerCase().includes(q)) : DICE_CONDITIONS.filter((c) => c.group === tab);
 
   function pickCondition(id: string) {
+    if (isRestOnly(id) && chosen?.conditions.some((x) => x.condition_id === id)) return;
     setConditionId(id);
     setLevel(chosen?.conditions.find((c) => c.condition_id === id)?.level ?? CONDITION_LEVELS[0].id);
     setQuery("");
   }
 
   function change(targetId: string, id: string, next: string | null) {
+    // Verletzt und Kampfunfähig: nur Erholen nimmt sie weg (hinzufügen geht, ändern nicht)
+    if (isRestOnly(id) && characters.find((c) => c.id === targetId)?.conditions.some((x) => x.condition_id === id)) {
+      setError("Das geht nur durch Erholen weg.");
+      setOpen(false);
+      return;
+    }
     const before = changes[targetId]?.[id];
     const put = (value: string | null | undefined) =>
       setChanges((all) => {
@@ -121,7 +153,7 @@ export function ConditionStrip({
             );
             const effect = diceEnabled ? effectLines(a.id, a.levelId, c.nature).join(" · ") : "";
             const tone = a.advantage ? "border-emerald-600/40 bg-emerald-500/10" : "border-line bg-surface-2";
-            return c.own ? (
+            return c.own && !isRestOnly(a.id) ? (
               <span key={a.id} className={`inline-flex items-center rounded-full border text-xs text-fg ${tone}`}>
                 <button type="button" onClick={() => openFor(c.id, a)} title={effect ? `${effect} (zum Ändern antippen)` : "Stärke ändern"} className="inline-flex items-center gap-1.5 py-1 pl-2.5 pr-1">
                   {text}
@@ -137,11 +169,37 @@ export function ConditionStrip({
                 </button>
               </span>
             ) : (
-              <span key={a.id} title={effect || undefined} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs text-fg ${tone}`}>
+              <span
+                key={a.id}
+                title={[effect, c.own && isRestOnly(a.id) ? "Geht nur durch Erholen weg." : ""].filter(Boolean).join(" · ") || undefined}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs text-fg ${tone}`}
+              >
                 {text}
               </span>
             );
           })}
+          {c.rest ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-600/40 bg-sky-500/10 px-2.5 py-1 text-xs text-fg" title="Kann solange weder angreifen noch abwehren.">
+              <BedDouble className="h-3 w-3" strokeWidth={2.25} aria-hidden />
+              {c.rest.here ? (c.rest.left > 0 ? `erholt sich, noch ${c.rest.left} ${c.rest.left === 1 ? "Nachricht" : "Nachrichten"}` : "erholt sich, Wurf beim nächsten Beitrag") : "erholt sich in einer anderen Szene"}
+            </span>
+          ) : (
+            c.own &&
+            diceEnabled &&
+            storyPostId &&
+            c.active.some((a) => a.id === "verletzt" || a.id === "kampfunfaehig") && (
+              <button
+                type="button"
+                onClick={() => rest(c.id)}
+                disabled={resting === c.id}
+                title="Ein paar Nachrichten aussetzen, danach Erholungswurf auf Konstitution"
+                className="inline-flex items-center gap-1.5 rounded-full border border-line px-2.5 py-1 text-xs font-medium text-fg transition hover:border-accent hover:text-accent disabled:opacity-50"
+              >
+                <BedDouble className="h-3 w-3" strokeWidth={2.25} aria-hidden />
+                Erholen
+              </button>
+            )
+          )}
         </div>
       ))}
 
@@ -241,13 +299,16 @@ export function ConditionStrip({
                 <ul className="grid grid-cols-1 gap-0.5 min-[340px]:grid-cols-2">
                   {shown.map((c) => {
                     const has = chosen.conditions.find((x) => x.condition_id === c.id);
-                    const hasLabel = has ? (c.single ? "aktiv" : CONDITION_LEVELS.find((l) => l.id === has.level)?.label) : null;
+                    const locked = !!has && isRestOnly(c.id);
+                    const hasLabel = has ? (locked ? "nur Erholen" : c.single ? "aktiv" : CONDITION_LEVELS.find((l) => l.id === has.level)?.label) : null;
                     return (
                       <li key={c.id} className="min-w-0">
                         <button
                           type="button"
                           onClick={() => pickCondition(c.id)}
-                          className="flex min-h-10 w-full min-w-0 items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-fg transition hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none"
+                          disabled={locked}
+                          title={locked ? "Geht nur durch Erholen weg." : undefined}
+                          className="flex min-h-10 disabled:cursor-not-allowed disabled:opacity-60 w-full min-w-0 items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-fg transition hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none"
                         >
                           <span className="min-w-0">
                             <span className="block truncate">{c.label}</span>
@@ -286,7 +347,12 @@ export function ConditionStrip({
               ))}
             </ul>
           )}
-          {condition && <p className="text-xs text-muted">Bleibt bei {chosen.name}, bis du ihn entfernst. Alle in der Welt können ihn sehen.</p>}
+          {condition && (
+            <p className="text-xs text-muted">
+              {isRestOnly(condition.id) ? `Bleibt bei ${chosen.name}, bis Erholen ihn wegnimmt (selbst entfernen geht nicht).` : `Bleibt bei ${chosen.name}, bis du ihn entfernst.`} Alle in der Welt können ihn
+              sehen.
+            </p>
+          )}
           {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
           <div className="flex gap-2">
             {condition && (

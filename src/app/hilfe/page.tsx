@@ -115,17 +115,14 @@ export default async function HelpPage() {
         </p>
         <ul className="flex list-disc flex-col gap-1.5 pl-5 text-fg-soft">
           <li>
-            <strong>Mit Wert:</strong> Ist der Wurf <strong>kleiner oder gleich</strong> dem Wert, ist es ein Erfolg. Ist er größer, ist es ein Misserfolg. Als Wert nimmst du meist den Gesamtwert eines Attributs oder
-            Talents. Er wird dir beim Auswählen schon eingetragen.
+            <strong>Mit Wert:</strong> Ist der Wurf <strong>kleiner oder gleich</strong> dem Wert, ist es ein Erfolg. Ist er größer, ist es ein Misserfolg. Der Wert ist der Gesamtwert des Attributs, Talents oder Zaubers,
+            den du aus dem ChaBo auswählst. Selbst eintragen oder einen eigenen Bonus geben kannst du nicht.
           </li>
           <li>
-            <strong>W20:</strong> Beim W20 ist die <strong>20 immer ein Misserfolg</strong> und die <strong>1 immer ein Erfolg</strong>. Der Wert, gegen den gewürfelt wird, kann deshalb nie höher als 19 werden, auch nicht mit Bonus oder Zuständen.
+            <strong>W20:</strong> Beim W20 ist die <strong>20 immer ein Misserfolg</strong> und die <strong>1 immer ein Erfolg</strong>. Der Wert, gegen den gewürfelt wird, kann deshalb nie höher als 19 werden, auch nicht mit Zuständen.
           </li>
           <li>
-            <strong>Bonus:</strong> Ein positiver Bonus erleichtert die Probe, ein negativer erschwert sie. Er wird auf den Wert gerechnet, nicht auf den Wurf.
-          </li>
-          <li>
-            <strong>Zustände:</strong> Über dem Schreibfeld einer Szene gibst du deinem Charakter mit „+ Zustand“ einen oder mehrere Zustände, jeweils in vier Stufen. Sie bleiben, bis du sie entfernst, und alle in der Welt sehen sie. Bei jeder Probe mit Wert werden sie von selbst eingerechnet: Je Stufe wird ein betroffenes Attribut um 2 schwerer oder um 1 leichter. Bei Talenten zählt der Durchschnitt ihrer beiden Attribute, bei einem frei eingetippten Wert zählt jeder Zustand mit 2 je Stufe. Es gibt:
+            <strong>Zustände:</strong> Über dem Schreibfeld einer Szene gibst du deinem Charakter mit „+ Zustand“ einen oder mehrere Zustände, jeweils in vier Stufen. Sie bleiben, bis du sie entfernst, und alle in der Welt sehen sie. „Verletzt“ und „Kampfunfähig“ kannst du nicht selbst entfernen oder abschwächen: Sie gehen nur durch Erholen weg (siehe Kampf). Bei jeder Probe mit Wert werden sie von selbst eingerechnet: Je Stufe wird ein betroffenes Attribut um 2 schwerer oder um 1 leichter. Bei Talenten zählt der Durchschnitt ihrer beiden Attribute. Es gibt:
             <ul>
               {DICE_CONDITIONS.map((c) => (
                 <li key={c.id}>
@@ -135,7 +132,7 @@ export default async function HelpPage() {
             </ul>
           </li>
           <li>
-            <strong>Ohne Wert:</strong> Es wird einfach nur gewürfelt, ohne Erfolg oder Misserfolg.
+            <strong>Ohne Wert:</strong> Wählst du nichts aus dem ChaBo, wird einfach nur gewürfelt, ohne Erfolg oder Misserfolg.
           </li>
           <li>
             <strong>Gegen wen?</strong> Würfelst du auf einen anderen Charakter, bekommt er eine Benachrichtigung und der Wurf steht mit seinem Namen in der Szene.
@@ -147,12 +144,15 @@ export default async function HelpPage() {
             Ein Treffer erhöht den Zustand <strong>Verletzt</strong> um eine Stufe, ein sehr guter (Abstand 5 oder mehr oder eine 1) um zwei, und Vampire, Lykanthropen und Hybride richten gegen Menschen und
             Halbsterbliche eine Stufe mehr an. Wer über „Sehr stark“ hinaus getroffen wird, ist <strong>kampfunfähig</strong> und kann nur noch auf Selbstbeherrschung würfeln. Beißen können nur Vampire, Lykanthropen und
             Hybride. Mit <strong>Rückzug</strong> beendet ein Beteiligter den Kampf: offene Angriffe verfallen, und der Charakter kann in der Szene erst wieder angegriffen werden, wenn er selbst angreift. Antwortet das
-            Ziel nicht, kann der Angreifer den Angriff nach {FORCE_HIT_HOURS} Stunden oder {FORCE_HIT_ENTRIES} geschriebenen Beiträgen <strong>treffen lassen</strong>.
+            Ziel nicht, kann der Angreifer den Angriff nach {FORCE_HIT_HOURS} Stunden oder {FORCE_HIT_ENTRIES} geschriebenen Beiträgen <strong>treffen lassen</strong>. Wer verletzt ist, kann sich mit <strong>Erholen</strong> (neben dem Zustand über dem Schreibfeld) erholen: Für ein paar geschriebene
+            Nachrichten in der Szene (von allen; Würfe zählen nicht) greift er nicht an und wehrt nicht ab. Menschen brauchen 4 Nachrichten (Konstitution −2), Halbsterbliche und Lykanthropen 3, Ungebundene und
+            Gebundene 2 (bei Blutdurst ab „Stark“ −2), Blutadel und Hybride 1 (Konstitution +2). Danach würfelt die Seite auf Konstitution: Gelingt es, ist „Verletzt“ weg, sonst sinkt es um eine Stufe;
+            „Kampfunfähig“ endet in beiden Fällen. Wird er währenddessen angegriffen, trifft der Angriff ohne Abwehr, und die Erholung bricht ab.
           </li>
         </ul>
         <div className={example}>
-          <strong>Beispiel:</strong> Dein Talent „Klettern“ hat den Gesamtwert 13, du würfelst einen W20 und bekommst 9. 9 ist kleiner als 13, also ein Erfolg. Bei einer 15 wäre es ein Misserfolg. Mit einem Malus von −3
-          würde die Probe nur noch gegen 10 laufen. Hättest du Wert 19 und einen Bonus von +3, bliebe es bei 19, denn eine 20 ist immer ein Misserfolg.
+          <strong>Beispiel:</strong> Dein Talent „Klettern“ hat den Gesamtwert 13, du würfelst einen W20 und bekommst 9. 9 ist kleiner als 13, also ein Erfolg. Bei einer 15 wäre es ein Misserfolg. Macht ein Zustand die Probe um 3
+          schwerer, läuft sie nur noch gegen 10. Hättest du Wert 19 und ein Zustand machte es um 3 leichter, bliebe es bei 19, denn eine 20 ist immer ein Misserfolg.
         </div>
         <p className={p}>
           Das Ergebnis steht als Eintrag in der Szene, grün bei Erfolg und rot bei Misserfolg. Jeder Wurf kommt außerdem in den Würfelverlauf.

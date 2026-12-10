@@ -61,7 +61,6 @@ export function DiceRollForm({
   const [label, setLabel] = useState("");
   const [statName, setStatName] = useState("");
   const [value, setValue] = useState("");
-  const [bonus, setBonus] = useState("");
   // Zustände des Charakters und die Talente der Welt: nur zum Anzeigen, gerechnet wird auf dem Server
   const [conditions, setConditions] = useState<StoredCondition[]>([]);
   const [talents, setTalents] = useState<TalentDef[]>(DEFAULT_TALENTS);
@@ -125,7 +124,7 @@ export function DiceRollForm({
         const sheet = await fetchPublicSheet(ref);
         if (!cancelled) setStatOptions(sheet ? getStatOptions(sheet.data) : []);
       } catch {
-        // Ohne Bogen kann man trotzdem frei würfeln.
+        // Ohne Bogen kann man trotzdem würfeln (ohne Wert).
       }
     })();
 
@@ -180,8 +179,8 @@ export function DiceRollForm({
         label,
         statName: statName || null,
         value: value === "" ? null : Number(value),
-        // Nur der eigene Bonus; die Zustände rechnet der Server bei jedem Wurf selbst dazu
-        bonus: bonus === "" ? 0 : Number(bonus),
+        // Kein eigener Bonus; die Zustände rechnet der Server bei jedem Wurf selbst dazu
+        bonus: 0,
         die,
         targetCharacterId: target || null,
       });
@@ -192,7 +191,6 @@ export function DiceRollForm({
       setLabel("");
       setStatName("");
       setValue("");
-      setBonus("");
       setTarget("");
       setRerollError(null);
       // Nach einem Zauber ist die Magiekraft gesunken: Bogen neu laden
@@ -269,43 +267,18 @@ export function DiceRollForm({
           setStatName(item.name);
           setLabel((current) => current || item.label);
         }}
-        onClear={() => setStatName("")}
+        onClear={() => {
+          setStatName("");
+          setValue("");
+        }}
       />
 
       {statName && (
         <input type="hidden" name="stat_name" value={statName} />
       )}
+      {/* Der Wert kommt nur aus dem Charakterbogen; ohne Auswahl ist es ein einfacher Wurf ohne Erfolg/Misserfolg */}
+      {value !== "" && <input type="hidden" name="value" value={value} />}
       <div className="flex gap-3">
-        <label className="flex flex-1 flex-col gap-1 text-sm text-fg-soft">
-          Wert (optional)
-          <input
-            type="number"
-            name="value"
-            min={1}
-            max={999}
-            value={value}
-            onChange={(e) => {
-              setValue(e.target.value);
-              // Ein von Hand geänderter Wert gehört nicht mehr zum Eintrag im Charakterbogen
-              setStatName("");
-            }}
-            placeholder="frei würfeln"
-            className="rounded-md border border-line bg-app px-3 py-2 text-fg outline-none focus:border-accent"
-          />
-        </label>
-        <label className="flex w-24 flex-col gap-1 text-sm text-fg-soft">
-          Bonus
-          <input
-            type="number"
-            name="bonus"
-            min={-99}
-            max={99}
-            value={bonus}
-            onChange={(e) => setBonus(e.target.value)}
-            placeholder="±0"
-            className="rounded-md border border-line bg-app px-3 py-2 text-fg outline-none focus:border-accent"
-          />
-        </label>
         <label className="flex w-24 flex-col gap-1 text-sm text-fg-soft">
           Würfel
           <select

@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import type { StoredCondition } from "@/lib/dice-conditions";
 import { natureStateOf } from "@/lib/nature-stages";
+import { restLeft } from "@/lib/combat";
 import { ConditionStrip, type ConditionCharacter } from "./condition-strip";
 
 // Zustände der Charaktere dieser Szene: lädt selbst, was dafür nötig ist
@@ -9,6 +10,7 @@ export async function SceneConditions({
   ownIds,
   activeId,
   diceEnabled,
+  storyPostId,
 }: {
   // Alle, die in der Szene vorkommen (geschrieben oder „Mit dabei“)
   characterIds: string[];
@@ -16,6 +18,7 @@ export async function SceneConditions({
   ownIds: string[];
   activeId: string | null;
   diceEnabled: boolean;
+  storyPostId: string;
 }) {
   const ids = [...new Set([...ownIds, ...characterIds])];
   if (!ids.length) return null;
@@ -27,6 +30,25 @@ export async function SceneConditions({
     supabase.from("character_sheets").select("character_id, race:data->>race, natureStatus:data->>natureStatus, natureRank:data->>natureRank").in("character_id", ids).returns<{ character_id: string; race: string | null; natureStatus: string | null; natureRank: string | null }[]>(),
   ]);
   if (error) return null;
+  // Kampf: laufende Erholungen und wie viele geschriebene Nachrichten noch fehlen
+  const { data: rests } = await supabase.from("combat_rests").select("character_id, story_post_id, needed, created_at").in("character_id", ids).eq("status", "open").returns<{ character_id: string; story_post_id: string; needed: number; created_at: string }[]>();
+  const restInfo = new Map<string, { left: number; here: boolean }>();
+  for (const r of rests ?? []) {
+    const here = r.story_post_id === storyPostId;
+    const written = here
+      ? ((
+          await supabase
+            .from("story_entries")
+            .select("id", { count: "exact", head: true })
+            .eq("story_post_id", storyPostId)
+            .gt("created_at", r.created_at)
+            .is("roll_label", null)
+            .is("combat_kind", null)
+            .or("kind.is.null,kind.neq.chapter")
+        ).count ?? 0)
+      : 0;
+    restInfo.set(r.character_id, { left: restLeft(r.needed, written), here });
+  }
   const list: ConditionCharacter[] = (characters ?? []).map((c) => ({
     id: c.id,
     name: c.name,
@@ -34,6 +56,7 @@ export async function SceneConditions({
     own: ownIds.includes(c.id),
     conditions: (rows ?? []).filter((r) => r.character_id === c.id),
     nature: natureStateOf(sheets?.find((s) => s.character_id === c.id)),
+    rest: restInfo.get(c.id) ?? null,
   }));
-  return <ConditionStrip characters={list} activeId={activeId} diceEnabled={diceEnabled} />;
+  return <ConditionStrip characters={list} activeId={activeId} diceEnabled={diceEnabled} storyPostId={storyPostId} />;
 }

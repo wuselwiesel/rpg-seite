@@ -78,3 +78,37 @@ export type CombatAttack = {
 };
 
 export const STATUS_LABELS: Record<AttackStatus, string> = { open: "wartet auf Abwehr", blocked: "abgewehrt", hit: "getroffen", void: "Kampf beendet" };
+
+// ---- Erholen (docs/vorschlag-bloodlines.md 4.3) ----
+// Wer verletzt ist, kann sich erholen: Für `needed` geschriebene Nachrichten in der Szene (von allen, Würfe zählen nicht) greift er nicht an
+// und wehrt nicht ab. Danach würfelt der Server auf Konstitution (+ bonus): gelungen = „Verletzt“ weg, misslungen = eine Stufe weniger.
+// „Kampfunfähig“ endet in beiden Fällen. Wird er währenddessen angegriffen, trifft der Angriff, und die Erholung bricht ab.
+export type RestRule = { needed: number; bonus: number; thirst: boolean };
+const REST_FAST: RestRule = { needed: 1, bonus: 2, thirst: false };
+const REST_VAMPIRE: RestRule = { needed: 2, bonus: 0, thirst: true };
+const REST_MIDDLE: RestRule = { needed: 3, bonus: 0, thirst: false };
+const REST_HUMAN: RestRule = { needed: 4, bonus: -2, thirst: false };
+const REST_RULES: Record<string, RestRule> = {
+  bladel: REST_FAST,
+  blhybrid: REST_FAST,
+  hybrid: REST_FAST,
+  blungeb: REST_VAMPIRE,
+  blgeb: REST_VAMPIRE,
+  vampir: REST_VAMPIRE,
+  blhalb: REST_MIDDLE,
+  bllyk: REST_MIDDLE,
+  werwolf: REST_MIDDLE,
+};
+export const restRule = (race: string | null | undefined): RestRule => REST_RULES[race ?? ""] ?? REST_HUMAN;
+// Bei Vampiren macht Blutdurst ab „Stark“ die Erholung schwerer
+export const REST_THIRST_PENALTY = -2;
+export const restBonus = (race: string | null | undefined, thirstLevel: string | null | undefined): number => {
+  const rule = restRule(race);
+  return rule.bonus + (rule.thirst && (thirstLevel === "stark" || thirstLevel === "sehr_stark") ? REST_THIRST_PENALTY : 0);
+};
+// Wie viele Nachrichten noch fehlen
+export const restLeft = (needed: number, written: number): number => Math.max(0, needed - written);
+
+// Diese Zustände kommen aus dem Kampf und gehen nur durch Erholen weg: selbst entfernen oder abschwächen geht nicht
+export const REST_ONLY_CONDITIONS: readonly string[] = [WOUNDED, KNOCKED_OUT];
+export const isRestOnly = (conditionId: string): boolean => REST_ONLY_CONDITIONS.includes(conditionId);

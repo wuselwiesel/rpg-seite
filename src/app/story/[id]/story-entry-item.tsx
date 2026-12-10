@@ -681,7 +681,7 @@ export function StoryEntryItem({
             <span className="text-fg-soft">
               würfelt{entry.roll_secret ? " geheim" : ""} auf <span className="font-medium text-fg">„{entry.roll_label}“</span>
               {entry.roll_stat_name && <span className="text-muted"> ({entry.roll_stat_name})</span>}
-              {entry.roll_condition && entry.combat_kind !== "defense" && <span className="text-muted"> · {entry.roll_condition}</span>}
+              {entry.roll_condition && entry.combat_kind !== "defense" && entry.combat_kind !== "recover" && <span className="text-muted"> · {entry.roll_condition}</span>}
               {entry.roll_target_character?.name && (
                 <>
                   {" "}
@@ -738,7 +738,7 @@ export function StoryEntryItem({
                 {entry.roll_luck_remaining === 0 && <span className="text-xs text-muted">0 Glück</span>}
               </span>
             )}
-            {entry.combat_kind === "defense" && entry.roll_condition && <span className="text-xs font-medium text-fg-soft">→ {entry.roll_condition}</span>}
+            {(entry.combat_kind === "defense" || entry.combat_kind === "recover") && entry.roll_condition && <span className="text-xs font-medium text-fg-soft">→ {entry.roll_condition}</span>}
             {entry.combat_kind === "attack" && <CombatBar entryId={entry.id} />}
           </div>
         ) : (

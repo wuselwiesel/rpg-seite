@@ -1138,3 +1138,11 @@ Meldung der Nutzerin („am Handy verschwindet der geschriebene Text, auch als W
 
 - 10.12.2026: Bloodlines-Wesen (Mensch, Halbsterblich, Ungebunden, Gebunden, Blutadel, Lykanthrop, Hybrid) mit festen Ids `bl…` in `BLOODLINES_NATURES` (natures.ts) und `STAGED_NATURES` (nature-stages.ts); Gebundene haben „Macht des Meisters“ als Rang. Neuer Zustand „Erregung“. Kampfsystem und Erholen sind geplant in docs/vorschlag-bloodlines.md.
 - 10.12.2026: Kampf (Schritt 2): Angriff = Wurf mit Nahkampf/Waffenkampf/Biss gegen einen Charakter (lib/combat.ts), Stand in `combat_attacks` (migration_combat.sql), Abwehren/Rückzug/Treffen lassen an der Leiste `CombatBar` (story/[id]/combat.tsx), Schaden über Zustand „Verletzt“, neuer Zustand „Kampfunfähig“ (ohne Stufen). Aktiv in Welten mit den vier Kampftalenten in der Talentliste.
+
+## Kampf: Erholen (Bloodlines, Schritt 3)
+- Knopf „Erholen“ neben „Verletzt“/„Kampfunfähig“ über dem Schreibfeld (`condition-strip.tsx`, Aktion `startRest`). Tabelle `combat_rests` (Migration `supabase/migration_combat_rest.sql`, in Produktion ausgeführt).
+- Dauer und Zuschlag je Natur in `restRule`/`restBonus` (`src/lib/combat.ts`); der Zielwert (Konstitution samt Zuständen und Natur) wird beim Start gespeichert.
+- Nach jedem Beitrag ruft `afterWriting` die Datenbankfunktion `combat_finish_rests`: zählt geschriebene Nachrichten (keine Würfe, keine Kampfeinträge, keine Kapitel), würfelt, nimmt „Verletzt“ weg oder eine Stufe runter, beendet „Kampfunfähig“ und schreibt den Eintrag (`combat_kind` 'recover').
+- Während der Erholung: kein Angriff, keine Abwehr; ein Angriff auf den Charakter trifft sofort (`combat_force_hit` ohne Zeitregel) und bricht die Erholung ab.
+- „Verletzt“ und „Kampfunfähig“ lassen sich nicht selbst entfernen oder abschwächen (`isRestOnly`), nur in der Oberfläche gesperrt; die Datenbank (RLS) erlaubt es dem Besitzer weiterhin.
+- Würfelformular: kein frei eingetragener Wert und kein eigener Bonus mehr; der Wert kommt nur aus dem Charakterbogen (auch serverseitig, auch beim Glückspunkt). Das Skript `e2e/anleitung/snap-wuerfeln.mjs` für die Anleitungsbilder nutzt noch die alten Felder.
