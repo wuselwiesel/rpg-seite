@@ -1716,7 +1716,7 @@ export async function defendAttack(entryId: string, choice: string): Promise<{ e
   const effective = effectiveRollValue(fromSheet.value, bonus, 20);
   const result = 1 + Math.floor(Math.random() * 20);
   const success = rollSucceeds(result, effective, 20);
-  const stages = defendedStages({ choice: defense.id, success, margin: success ? rollMargin(result, effective) : 0, attackMargin: attack.margin, stages: attack.stages });
+  const stages = defendedStages({ choice: defense.id, success, stages: attack.stages });
 
   // Zuerst den Angriff entscheiden: so kann niemand zweimal abwehren
   const { data: claimed } = await supabase

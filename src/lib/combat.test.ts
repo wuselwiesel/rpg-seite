@@ -22,13 +22,13 @@ describe("Kampf", () => {
     expect(attackStages({ margin: 6, result: 4, attackerRace: "blhybrid", targetRace: "blhalb" })).toBe(3);
   });
 
-  it("Abwehr: mindestens so gut wie der Angriff wehrt ab, Einstecken nimmt eine Stufe weg", () => {
-    expect(defendedStages({ choice: "ausweichen", success: true, margin: 4, attackMargin: 4, stages: 2 })).toBe(0);
-    expect(defendedStages({ choice: "ausweichen", success: true, margin: 3, attackMargin: 4, stages: 2 })).toBe(2);
-    expect(defendedStages({ choice: "parieren", success: false, margin: 0, attackMargin: 0, stages: 1 })).toBe(1);
-    expect(defendedStages({ choice: "einstecken", success: true, margin: 9, attackMargin: 1, stages: 2 })).toBe(1);
-    expect(defendedStages({ choice: "einstecken", success: true, margin: 9, attackMargin: 1, stages: 1 })).toBe(0);
-    expect(defendedStages({ choice: "einstecken", success: false, margin: 0, attackMargin: 1, stages: 2 })).toBe(2);
+  it("Abwehr: gelungenes Ausweichen oder Parieren wehrt ganz ab, Einstecken nimmt eine Stufe weg", () => {
+    expect(defendedStages({ choice: "ausweichen", success: true, stages: 2 })).toBe(0);
+    expect(defendedStages({ choice: "parieren", success: true, stages: 4 })).toBe(0);
+    expect(defendedStages({ choice: "parieren", success: false, stages: 1 })).toBe(1);
+    expect(defendedStages({ choice: "einstecken", success: true, stages: 2 })).toBe(1);
+    expect(defendedStages({ choice: "einstecken", success: true, stages: 1 })).toBe(0);
+    expect(defendedStages({ choice: "einstecken", success: false, stages: 2 })).toBe(2);
   });
 
   it("Verletzt steigt; über „Sehr stark“ hinaus ist man kampfunfähig", () => {

@@ -27,8 +27,8 @@ export const canBite = (race: string | null | undefined): boolean => SUPERNATURA
 export type DefenseChoice = "ausweichen" | "parieren" | "einstecken";
 // stat: Wert aus dem Bogen des Ziels; bonus: Erschwernis der Abwehrart
 export const DEFENSES: { id: DefenseChoice; label: string; stat: string; bonus: number; hint: string }[] = [
-  { id: "ausweichen", label: "Ausweichen", stat: "Ausweichen", bonus: 0, hint: "Gelingt es mindestens so gut wie der Angriff, geht er ins Leere." },
-  { id: "parieren", label: "Parieren", stat: "Nahkampf", bonus: -2, hint: "Mit Nahkampf, um 2 schwerer. Gelingt es mindestens so gut wie der Angriff, geht er ins Leere." },
+  { id: "ausweichen", label: "Ausweichen", stat: "Ausweichen", bonus: 0, hint: "Gelingt es, geht der Angriff ins Leere." },
+  { id: "parieren", label: "Parieren", stat: "Nahkampf", bonus: -2, hint: "Mit Nahkampf, um 2 schwerer. Gelingt es, geht der Angriff ins Leere." },
   { id: "einstecken", label: "Einstecken", stat: "Konstitution", bonus: 0, hint: "Der Treffer kommt durch, gelingt der Wurf, aber eine Stufe leichter." },
 ];
 export const defenseOf = (id: string): (typeof DEFENSES)[number] | null => DEFENSES.find((d) => d.id === id) ?? null;
@@ -44,10 +44,11 @@ export function attackStages(p: { margin: number; result: number; attackerRace: 
   return Math.min(4, strong + extra);
 }
 
-// Ergebnis der Abwehr: so viele Stufen kommen an (0 = abgewehrt oder weggesteckt)
-export function defendedStages(p: { choice: DefenseChoice; success: boolean; margin: number; attackMargin: number; stages: number }): number {
-  if (p.choice === "einstecken") return p.success ? Math.max(0, p.stages - 1) : p.stages;
-  return p.success && p.margin >= p.attackMargin ? 0 : p.stages;
+// Ergebnis der Abwehr: so viele Stufen kommen an (0 = abgewehrt oder weggesteckt).
+// Gelungenes Ausweichen oder Parieren wehrt immer ganz ab; Einstecken nimmt bei Erfolg eine Stufe weg.
+export function defendedStages(p: { choice: DefenseChoice; success: boolean; stages: number }): number {
+  if (!p.success) return p.stages;
+  return p.choice === "einstecken" ? Math.max(0, p.stages - 1) : 0;
 }
 
 // Stufen des Zustands „Verletzt“ (wie CONDITION_LEVELS); darüber hinaus ist man kampfunfähig

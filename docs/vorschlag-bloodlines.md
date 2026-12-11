@@ -78,7 +78,7 @@ Ziel: passt zum Schreiben in Beiträgen (kein Zug-um-Zug-Brett), wenig Rechnen, 
 
 1. **Angriff:** Beim Würfeln „Gegen wen?“ wählen und als Wert ein Kampftalent. Gelingt der Wurf, steht im Eintrag „greift an“, und das Ziel bekommt wie bisher eine Benachrichtigung.
 2. **Abwehr:** Am Angriffseintrag erscheint für das Ziel ein Knopf **„Abwehren“**. Er öffnet das Würfelfenster schon ausgefüllt: Ausweichen, Nahkampf (Parieren, −2) oder Konstitution (Einstecken: Treffer wird um eine Stufe leichter).
-3. **Ergebnis:** Der Server vergleicht, wie gut beide gelungen sind (Abstand zwischen Wert und Wurf). Ist die Abwehr besser, geht der Angriff ins Leere. Sonst trifft er.
+3. **Ergebnis:** Gelingt Ausweichen oder Parieren, geht der Angriff ins Leere. Sonst trifft er. (Früher zählte, ob die Abwehr mindestens so gut gelang wie der Angriff; das führte zu „Erfolg, aber getroffen“ und wurde am 11.12.2026 geändert.)
 4. **Schaden** (ohne Lebenspunkte, über den vorhandenen Zustand **Verletzt**):
    - Ein Treffer erhöht „Verletzt“ um eine Stufe (Leicht → Mittel → Stark → Sehr stark).
    - Zwei Stufen bei: Angriff mit großem Abstand (5 oder mehr) oder einer 1.
