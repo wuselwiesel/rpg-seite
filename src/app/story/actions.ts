@@ -25,15 +25,15 @@ import { isRateLimited } from "@/lib/rate-limit";
 import { natureStateOf } from "@/lib/nature-stages";
 import { attrsForStat, conditionText, formatModifier, rollModifier, type StoredCondition } from "@/lib/dice-conditions";
 import { effectiveRollValue, rollSucceeds } from "@/lib/roll-rules";
-import { getStatOptions } from "@/lib/charakterbogen-stats";
-import { normalizeSheet, type SheetData } from "@/lib/sheet-rules";
+import { getStatOptions, luckPointsFromGl } from "@/lib/charakterbogen-stats";
+import { attrRows, normalizeSheet, talentRows, type SheetData } from "@/lib/sheet-rules";
 import { natureHasMagic } from "@/lib/natures";
 import { normalizeMagic } from "@/lib/magic";
 import { drawPrice } from "@/lib/spell-price";
 import { exhaustedModifier, isSpellStat, spellRoll } from "@/lib/spell-roll";
 import { getCharacterNatures } from "@/lib/world-natures";
-import { applyWound, attackStages, canBite, AGAINST_MASTER, canThreaten, COMBAT_OUTCOME_SEP, combatMight, isBound, mightText, defendedStages, defenseOf, DEFENSES, isAttackTalent, KNOCKED_OUT, restBonus, restRule, rollMargin, RUNE, STAKE_TALENT, THREAT_PENALTY, THREAT_STAT, WOLF_ATTACK_BONUS, WOLF_FORM, WOLF_TALENTS, wolfPause, WOUND_LABELS, WOUNDED, type DefenseChoice, type RollSpecial } from "@/lib/combat";
-import { DEFAULT_TALENTS, parseTalentConfig } from "@/lib/talents";
+import { applyWound, ATTACK_TALENTS, attackStages, attackValue, canBite, AGAINST_MASTER, canThreaten, COMBAT_FACTOR, COMBAT_OUTCOME_SEP, defenseValue, DODGE_TALENT, hardnessOf, hitChance, isAttackTalent, isBound, isVampire, KNOCKED_OUT, masterPower, restBonus, restRule, RUNE, STAKE_BONUS, STAKE_TALENT, THREAT_PENALTY, THREAT_STAT, WOLF_ATTACK_BONUS, WOLF_FORM, WOLF_TALENTS, wolfPause, WOUND_LABELS, WOUND_LEVELS, WOUNDED, type Fighter, type RollSpecial } from "@/lib/combat";
+import { DEFAULT_TALENTS, parseTalentConfig, talentSlug } from "@/lib/talents";
 import { columnsFromDates, parsePageDates } from "@/lib/wiki-calendar";
 import { readSceneTime, type SceneTimeInput } from "@/lib/scene-clock";
 import { saveNewSceneTime } from "@/lib/scene-clock-data";
@@ -1334,7 +1334,7 @@ type RollParams = {
   // Häkchen im Formular: Pflock oder Feuer (Waffenkampf), Jagdgesicht (Charisma des Blutadels)
   special?: RollSpecial | null;
 };
-type CombatInfo = { attackerRace: string; targetRace: string; wolf: boolean; stake: boolean; threat: boolean; might: number; againstMaster: boolean };
+type CombatInfo = { targetId: string; wolf: boolean; stake: boolean; threat: boolean; againstMaster: boolean };
 
 // Wurde ein Wert aus dem Charakterbogen übernommen (statName), zählt immer der Bogen des schreibenden Charakters,
 // nie ein Wert aus dem Browser (zum Beispiel vom zuvor gewählten Charakter). null = Charakter hat keinen ChaBo (alter Bogen-Link), dann gilt der Wert aus dem Formular.
@@ -1500,7 +1500,15 @@ async function natureOf(supabase: SupabaseClient, characterId: string): Promise<
   const state = natureStateOf(data?.data);
   const raw = (data?.data as { natureMaster?: unknown } | null)?.natureMaster;
   const { count } = await supabase.from("character_sheets").select("character_id", { count: "exact", head: true }).eq("data->>natureMaster", characterId).eq("data->>race", "blgeb");
-  return { race: state.race, rank: state.rank, status: state.status, master: typeof raw === "string" ? raw : "", bound: count ?? 0 };
+  const master = typeof raw === "string" ? raw : "";
+  // Die Macht des Meisters folgt aus seinem Rang im Blutadel (außer bei Abtrünnigen)
+  let rank = state.rank;
+  if (state.race === "blgeb" && master && rank !== "abtruennig") {
+    const { data: sheet } = await supabase.from("character_sheets").select("data").eq("character_id", master).maybeSingle<{ data: unknown }>();
+    const of = natureStateOf(sheet?.data);
+    if (of.race === "bladel") rank = masterPower(of.rank);
+  }
+  return { race: state.race, rank, status: state.status, master, bound: count ?? 0 };
 }
 
 async function characterName(supabase: SupabaseClient, characterId: string): Promise<{ name: string; owner_id: string | null; avatar_url: string | null }> {
@@ -1565,7 +1573,7 @@ async function prepareAttack(
   }
   const { count: threats } = await supabase.from("combat_threats").select("id", { count: "exact", head: true }).eq("story_post_id", storyPostId).eq("source_id", target.id).eq("target_id", characterId);
   return {
-    combat: { attackerRace, targetRace: await raceOf(supabase, target.id), wolf: !!wolf, stake: special === "pflock" && statName === STAKE_TALENT, threat: (threats ?? 0) > 0, might: combatMight(attackerRace, attacker.rank, attacker.bound), againstMaster: isBound(attackerRace) && attacker.master === target.id },
+    combat: { targetId: target.id, wolf: !!wolf, stake: special === "pflock" && statName === STAKE_TALENT, threat: (threats ?? 0) > 0, againstMaster: isBound(attackerRace) && attacker.master === target.id },
   };
 }
 
@@ -1592,7 +1600,7 @@ export async function activateRune(storyPostId: string, boundId: string): Promis
   await supabase.from("story_entries").insert({
     story_post_id: storyPostId,
     character_id: master as string,
-    content: `<p><em>aktiviert die Rune von ${escapeHtml(bound.name)}: alle Würfe um 2 schwerer bis zum nächsten eigenen Beitrag.</em></p>`,
+    content: `<p><em>aktiviert die Rune von ${escapeHtml(bound.name)}: alle Würfe um 2 schwerer (im Kampf um 10) bis zum nächsten eigenen Beitrag.</em></p>`,
     combat_kind: "rune",
   });
   if (bound.owner_id && bound.owner_id !== user.id) {
@@ -1661,119 +1669,280 @@ export async function startRest(storyPostId: string, characterId: string): Promi
   return { error: null };
 }
 
-export type DefenseOption = { id: DefenseChoice; label: string; value: number | null; hint: string };
+// Werte eines Charakters für den Kampf: Talente und Körperkraft aus dem Bogen, Wesen, Rang und Gebundene
+async function loadFighter(supabase: SupabaseClient, worldId: string, characterId: string): Promise<{ fighter: Fighter; talent: (name: string) => number }> {
+  const [{ data: sheet }, { data: world }, nature] = await Promise.all([
+    supabase.from("character_sheets").select("data").eq("character_id", characterId).maybeSingle<{ data: unknown }>(),
+    supabase.from("worlds").select("talent_config").eq("id", worldId).maybeSingle<{ talent_config: unknown }>(),
+    natureOf(supabase, characterId),
+  ]);
+  const data = sheet ? normalizeSheet(sheet.data, world?.talent_config ? parseTalentConfig(world.talent_config) : undefined) : null;
+  const totals = data ? new Map(talentRows(data).map((t) => [t.slug, t.total])) : new Map<string, number | null>();
+  return {
+    fighter: { race: nature.race, status: nature.status, rank: nature.rank, bound: nature.bound, strength: data ? (attrRows(data).find((r) => r.code === "KK")?.total ?? null) : null },
+    talent: (name) => totals.get(talentSlug(name)) ?? 0,
+  };
+}
 
-// Abwehrmöglichkeiten des Ziels mit ihren Werten (Zustände eingerechnet), bevor gewürfelt wird
-export async function getDefenseOptions(entryId: string): Promise<{ error: string | null; options: DefenseOption[] }> {
+// Abwehr und Härte eines Ziels (Zustände fünffach eingerechnet)
+async function defenseAgainst(supabase: SupabaseClient, worldId: string, targetId: string): Promise<{ defense: number; hardness: number; race: string }> {
+  const [{ fighter, talent }, cond] = await Promise.all([loadFighter(supabase, worldId, targetId), conditionEffect(supabase, targetId, DODGE_TALENT)]);
+  return { defense: defenseValue(talent(DODGE_TALENT), fighter).total + cond.modifier * COMBAT_FACTOR, hardness: hardnessOf(fighter), race: fighter.race };
+}
+
+// Alles, was zum Angriffswert dazukommt, mit Text für den Eintrag
+async function attackModifiers(supabase: SupabaseClient, characterId: string, statName: string, combat: CombatInfo | null, targetRace: string) {
+  const [cond, magic] = await Promise.all([conditionEffect(supabase, characterId, statName), magicEffect(supabase, characterId, statName)]);
+  const wolf = combat?.wolf && WOLF_TALENTS.includes(statName) ? WOLF_ATTACK_BONUS : 0;
+  const threat = combat?.threat ? THREAT_PENALTY : 0;
+  const master = combat?.againstMaster ? AGAINST_MASTER : 0;
+  const stake = !!combat?.stake && isVampire(targetRace);
+  const texts = [
+    cond.text,
+    magic.text,
+    wolf ? `Angriff in Wolfsgestalt ${formatModifier(wolf)}` : null,
+    threat ? `Jagdgesicht ${formatModifier(threat)}` : null,
+    master ? `gegen den eigenen Meister ${formatModifier(master)}` : null,
+    stake ? `Pflock oder Feuer ${formatModifier(STAKE_BONUS)}` : null,
+  ];
+  return { modifier: (cond.modifier + magic.modifier) * COMBAT_FACTOR + wolf + threat + master + (stake ? STAKE_BONUS : 0), text: texts.filter(Boolean).join(", ") || null, stake, wolf: wolf > 0 };
+}
+
+// Stand von „Verletzt“ vor einem Treffer, für den Glückspunkt: 0 bis 4, +10 wenn schon kampfunfähig, +20 wenn der Glückspunkt genutzt ist
+const woundStep = (level: string | null): number => (level ? WOUND_LEVELS.indexOf(level as (typeof WOUND_LEVELS)[number]) + 1 : 0);
+
+const woundText = (wound: { level: string | null; knockedOut: boolean }) => (wound.knockedOut ? "kampfunfähig" : `Verletzt ${WOUND_LABELS[wound.level ?? "leicht"].toLowerCase()}`);
+
+// Angriff: nur wer angreift, würfelt (W100 + Angriff gegen Abwehr, abzüglich Härte); der Treffer steht sofort fest
+async function performAttack(
+  supabase: SupabaseClient,
+  userId: string,
+  storyPostId: string,
+  params: RollParams,
+  combat: CombatInfo,
+  luckRemaining: number | null,
+  spentLuck: boolean,
+): Promise<DiceRollState> {
+  const { characterId, label, branchId } = params;
+  const statName = params.statName as string;
+  const mask = await getWriterMask(supabase, storyPostId, characterId);
+  if (await isRateLimited(supabase, "story_entries", mask ? "mask_id" : "character_id", mask?.id ?? characterId, 10, 15)) {
+    return { error: "Zu viele Würfe in kurzer Zeit. Kurz warten und nochmal versuchen.", luckRemaining: null };
+  }
+  const { data: scene } = await supabase.from("story_posts").select("world_id").eq("id", storyPostId).maybeSingle<{ world_id: string }>();
+  const target = scene ? await resolveRollTarget(supabase, storyPostId, scene.world_id, combat.targetId) : null;
+  if (!scene || !target?.characterId) return { error: "Ungültiges Ziel.", luckRemaining: null };
+  const targetId = target.characterId;
+
+  const attacker = await loadFighter(supabase, scene.world_id, characterId);
+  const value = attackValue(statName, attacker.talent(statName), attacker.fighter).total;
+  const against = await defenseAgainst(supabase, scene.world_id, targetId);
+  const mods = await attackModifiers(supabase, characterId, statName, combat, against.race);
+  const rest = await openRest(supabase, targetId);
+  const resting = rest?.story_post_id === storyPostId;
+
+  const result = 1 + Math.floor(Math.random() * 100);
+  const stages = attackStages({ roll: result, value: value + mods.modifier, defense: against.defense, hardness: against.hardness, ignoreHardness: mods.stake, extra: mods.wolf ? 1 : 0, sure: resting });
+  const [before, knockedBefore] = await Promise.all([conditionLevel(supabase, targetId, WOUNDED), conditionLevel(supabase, targetId, KNOCKED_OUT)]);
+  const wound = stages > 0 ? applyWound(before, stages) : null;
+
+  const total = value + mods.modifier + result;
+  const numbers = `Abwehr ${against.defense}${against.hardness && !mods.stake ? `, Härte ${against.hardness}` : ""}`;
+  let outcome = `${numbers}: ${wound ? `getroffen, ${woundText(wound)}` : "abgewehrt"}${resting ? " (in der Erholung)" : ""}`;
+  const conditionLine = (end: string) => (mask ? null : mods.text ? `${mods.text}${COMBAT_OUTCOME_SEP}${end}` : end);
+  const verb = spentLuck ? "setzt einen Glückspunkt ein und würfelt erneut auf" : "würfelt auf";
+  const shown = mask ? { value: null, bonus: 0 } : { value, bonus: mods.modifier };
+
+  const { data: inserted, error } = await supabase.from("story_entries").insert({
+    story_post_id: storyPostId,
+    character_id: characterId,
+    combat_kind: "attack",
+    content: `${verb} „${label}“: ${result} + ${value + mods.modifier} = ${total} (W100) – ${wound ? "getroffen" : "abgewehrt"}`,
+    roll_label: label,
+    roll_stat_name: statName,
+    roll_value: shown.value,
+    roll_bonus: shown.bonus !== 0 ? shown.bonus : null,
+    roll_die: 100,
+    roll_result: result,
+    roll_success: stages > 0,
+    roll_target_character_id: targetId,
+    roll_luck_remaining: luckRemaining,
+    roll_condition: conditionLine(outcome),
+    branch_id: branchId ?? null,
+  }).select("id").single<{ id: string }>();
+  if (error || !inserted) return { error: error?.message ?? "Der Wurf ließ sich nicht speichern.", luckRemaining: null };
+
+  const { error: attackError } = await supabase.from("combat_attacks").insert({
+    entry_id: inserted.id,
+    story_post_id: storyPostId,
+    attacker_id: characterId,
+    target_id: targetId,
+    talent: label.slice(0, 30),
+    stat: statName,
+    margin: woundStep(before) + (knockedBefore ? 10 : 0),
+    stages: Math.max(1, stages),
+  });
+  if (attackError) return { error: attackError.message, luckRemaining: null };
+  if (stages > 0) {
+    const { error: strikeError } = await supabase.rpc("combat_strike", { p_entry: inserted.id });
+    if (strikeError) return { error: `Der Treffer ließ sich nicht eintragen: ${strikeError.message}`, luckRemaining: null };
+    // Folgen für andere (Trinken, Hybridgift, geteilter Schmerz, Blut von Halbsterblichen)
+    const { data: more } = await supabase.rpc("combat_after_hit", { p_entry: inserted.id });
+    if (more) {
+      outcome += `; ${namedDrinker(more as string, (await characterName(supabase, characterId)).name)}`;
+      await supabase.from("story_entries").update({ roll_condition: conditionLine(outcome) }).eq("id", inserted.id);
+    }
+  } else {
+    await supabase.from("combat_attacks").update({ status: "blocked", dealt: 0, resolved_at: new Date().toISOString() }).eq("entry_id", inserted.id);
+  }
+
+  await afterWriting(supabase, storyPostId, userId, characterId, targetId, false, false, [], branchId ?? null);
+  if (targetId !== characterId) {
+    const { data: actorRow } = await supabase.from("characters").select("name, avatar_url").eq("id", characterId).maybeSingle();
+    const actor = mask ? { name: mask.label, avatar_url: null } : actorRow;
+    await notifyRollTarget(supabase, storyPostId, target, actor, wound ? `hat dich mit „${label}“ getroffen (${woundText(wound)})` : `hat dich mit „${label}“ angegriffen und nicht verletzt`);
+  }
+  revalidatePath(`/story/${storyPostId}`);
+  return { error: null, luckRemaining, success: stages > 0 };
+}
+
+export type CombatPreview = { values: Record<string, number>; target: null | { defense: number; hardness: number; chance: Record<string, number> } };
+
+// Für das Würfelformular: Angriffswerte des eigenen Charakters und, mit Ziel, Abwehr, Härte und Trefferchance (Zustände eingerechnet)
+export async function getCombatPreview(storyPostId: string, characterId: string, targetId: string | null, stake = false): Promise<CombatPreview | null> {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { error: "Nicht angemeldet.", options: [] };
-  const attack = await loadAttack(supabase, entryId);
-  if (!attack || attack.status !== "open") return { error: "Dieser Angriff ist schon entschieden.", options: [] };
-  if (!(await ownsCharacter(supabase, user.id, attack.target_id))) return { error: "Nur wer angegriffen wird, kann abwehren.", options: [] };
-  const { data: scene } = await supabase.from("story_posts").select("world_id").eq("id", attack.story_post_id).maybeSingle<{ world_id: string }>();
-  if (!scene) return { error: "Szene nicht gefunden.", options: [] };
-  const defender = await natureOf(supabase, attack.target_id);
-  const might = combatMight(defender.race, defender.rank, defender.bound);
-  const options = await Promise.all(
-    DEFENSES.map(async (d) => {
-      const fromSheet = await sheetStatValue(supabase, scene.world_id, attack.target_id, d.stat);
-      if (!fromSheet || "error" in fromSheet) return { id: d.id, label: d.label, value: null, hint: d.hint };
-      const cond = await conditionEffect(supabase, attack.target_id, d.stat);
-      return { id: d.id, label: d.label, value: effectiveRollValue(fromSheet.value, d.bonus + cond.modifier + might, 20), hint: d.hint };
-    }),
+  if (!user || !(await ownsCharacter(supabase, user.id, characterId))) return null;
+  const { data: scene } = await supabase.from("story_posts").select("world_id").eq("id", storyPostId).maybeSingle<{ world_id: string }>();
+  if (!scene) return null;
+  const me = await loadFighter(supabase, scene.world_id, characterId);
+  const names = ATTACK_TALENTS;
+  const values: Record<string, number> = Object.fromEntries(names.map((n) => [n, attackValue(n, me.talent(n), me.fighter).total]));
+  if (!targetId || isMaskKey(targetId) || targetId === characterId) return { values, target: null };
+  const against = await defenseAgainst(supabase, scene.world_id, targetId);
+  const wolf = !!(await conditionLevel(supabase, characterId, WOLF_FORM));
+  const attacker = await natureOf(supabase, characterId);
+  const { count: threats } = await supabase.from("combat_threats").select("id", { count: "exact", head: true }).eq("story_post_id", storyPostId).eq("source_id", targetId).eq("target_id", characterId);
+  const combat: CombatInfo = { targetId, wolf, stake, threat: (threats ?? 0) > 0, againstMaster: isBound(attacker.race) && attacker.master === targetId };
+  const resting = (await openRest(supabase, targetId))?.story_post_id === storyPostId;
+  const chance = Object.fromEntries(
+    await Promise.all(
+      names.map(async (n) => {
+        const mods = await attackModifiers(supabase, characterId, n, { ...combat, stake: stake && n === STAKE_TALENT }, against.race);
+        return [n, hitChance({ value: values[n] + mods.modifier, defense: against.defense, hardness: against.hardness, ignoreHardness: mods.stake, extra: mods.wolf ? 1 : 0, sure: resting })] as const;
+      }),
+    ),
   );
-  return { error: null, options };
+  return { values, target: { defense: against.defense, hardness: against.hardness, chance } };
 }
 
-// Abwehr: das Ziel würfelt, der Server vergleicht mit dem Angriff und trägt den Schaden beim Ziel ein
-export async function defendAttack(entryId: string, choice: string): Promise<{ error: string | null; outcome?: string }> {
-  const defense = defenseOf(choice);
-  if (!defense) return { error: "Ungültige Abwehr." };
+// Glückspunkt: Wer getroffen wurde, lässt den Angriff neu würfeln. Die Verletzung aus dem Treffer wird zurückgenommen und neu ausgerechnet.
+// Nur für den letzten Treffer gegen den Charakter und nur einmal; Folgen wie Trinken oder geteilter Schmerz bleiben.
+// Glückspunkte, die ein Charakter in dieser Szene noch hat (aus Glück im Charakterbogen)
+async function sceneLuck(supabase: SupabaseClient, storyPostId: string, characterId: string): Promise<number> {
+  const { data: sheet } = await supabase.from("character_sheets").select("data").eq("character_id", characterId).maybeSingle<{ data: unknown }>();
+  const glueck = sheet ? getStatOptions(normalizeSheet(sheet.data)).find((o) => o.category === "Attribut" && o.name === "Glück") : null;
+  const max = glueck ? luckPointsFromGl(glueck.base ?? glueck.value) : 0;
+  return max > 0 ? getLuckRemaining(supabase, storyPostId, characterId, max) : 0;
+}
+
+// Für den Knopf am Treffer: wie viele Glückspunkte das eigene Ziel noch hat
+export async function getHitLuck(entryId: string): Promise<number> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return 0;
+  const attack = await loadAttack(supabase, entryId);
+  if (!attack || !(await ownsCharacter(supabase, user.id, attack.target_id))) return 0;
+  return sceneLuck(supabase, attack.story_post_id, attack.target_id);
+}
+
+export async function rerollHit(entryId: string): Promise<{ error: string | null }> {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { error: "Nicht angemeldet." };
   const attack = await loadAttack(supabase, entryId);
-  if (!attack || attack.status !== "open") return { error: "Dieser Angriff ist schon entschieden." };
+  if (!attack || attack.status !== "hit" || attack.margin >= 20) return { error: "Für diesen Treffer geht das nicht mehr." };
   const defenderId = attack.target_id;
-  if (!(await ownsCharacter(supabase, user.id, defenderId))) return { error: "Nur wer angegriffen wird, kann abwehren." };
-  const { data: scene } = await supabase.from("story_posts").select("world_id").eq("id", attack.story_post_id).maybeSingle<{ world_id: string }>();
-  if (!scene) return { error: "Szene nicht gefunden." };
-  if (await conditionLevel(supabase, defenderId, KNOCKED_OUT)) return { error: "Dein Charakter ist kampfunfähig und kann nicht abwehren." };
-  if (await openRest(supabase, defenderId)) return { error: "Dein Charakter erholt sich gerade und kann nicht abwehren." };
+  if (!(await ownsCharacter(supabase, user.id, defenderId))) return { error: "Nur wer getroffen wurde, kann das." };
+  const { count: later } = await supabase.from("combat_attacks").select("entry_id", { count: "exact", head: true }).eq("target_id", defenderId).eq("status", "hit").gt("created_at", attack.created_at);
+  if (later) return { error: "Danach gab es schon einen weiteren Treffer." };
 
-  const fromSheet = await sheetStatValue(supabase, scene.world_id, defenderId, defense.stat);
-  if (!fromSheet || "error" in fromSheet) return { error: `„${defense.stat}“ steht nicht im Charakterbogen.` };
-  const condRaw = await conditionEffect(supabase, defenderId, defense.stat);
-  const defender = await natureOf(supabase, defenderId);
-  const might = combatMight(defender.race, defender.rank, defender.bound);
-  const cond = might ? { text: [condRaw.text, mightText(might)].filter(Boolean).join(", "), modifier: condRaw.modifier + might } : condRaw;
-  const bonus = defense.bonus + cond.modifier;
-  const effective = effectiveRollValue(fromSheet.value, bonus, 20);
-  const result = 1 + Math.floor(Math.random() * 20);
-  const success = rollSucceeds(result, effective, 20);
-  const stages = defendedStages({ choice: defense.id, success, stages: attack.stages });
+  const [{ data: scene }, { data: original }] = await Promise.all([
+    supabase.from("story_posts").select("world_id").eq("id", attack.story_post_id).maybeSingle<{ world_id: string }>(),
+    supabase.from("story_entries").select("roll_value, roll_bonus, roll_die, roll_result, roll_condition").eq("id", entryId).maybeSingle<{ roll_value: number | null; roll_bonus: number | null; roll_die: number | null; roll_result: number | null; roll_condition: string | null }>(),
+  ]);
+  if (!scene || original?.roll_value == null || original.roll_result == null || original.roll_die !== 100) return { error: "Für diesen Treffer geht das nicht." };
+  const current = await sceneLuck(supabase, attack.story_post_id, defenderId);
+  if (current <= 0) return { error: "Keine Glückspunkte mehr in dieser Szene." };
 
-  // Zuerst den Angriff entscheiden: so kann niemand zweimal abwehren
-  const { data: claimed } = await supabase
-    .from("combat_attacks")
-    .update({ status: stages > 0 ? "hit" : "blocked", dealt: stages, resolved_at: new Date().toISOString() })
-    .eq("entry_id", entryId)
-    .eq("status", "open")
-    .select("entry_id");
-  if (!claimed?.length) return { error: "Dieser Angriff ist schon entschieden." };
+  // Zuerst den Glückspunkt am Angriff festhalten: so geht es nur einmal
+  const { data: claimed } = await supabase.from("combat_attacks").update({ margin: attack.margin + 20 }).eq("entry_id", entryId).eq("margin", attack.margin).select("entry_id");
+  if (!claimed?.length) return { error: "Für diesen Treffer geht das nicht mehr." };
 
-  let outcome = defense.id === "einstecken" ? "weggesteckt" : "abgewehrt";
-  if (stages > 0) {
-    const wound = applyWound(await conditionLevel(supabase, defenderId, WOUNDED), stages);
-    const table = supabase.from("character_conditions");
-    await table.upsert({ character_id: defenderId, condition_id: WOUNDED, level: wound.level }, { onConflict: "character_id,condition_id" });
-    if (wound.knockedOut) await supabase.from("character_conditions").upsert({ character_id: defenderId, condition_id: KNOCKED_OUT, level: "leicht" }, { onConflict: "character_id,condition_id" });
-    outcome = wound.knockedOut ? "getroffen, kampfunfähig" : `getroffen, Verletzt ${WOUND_LABELS[wound.level ?? "leicht"].toLowerCase()}`;
-    // Folgen für andere (Trinken, Hybridgift, geteilter Schmerz, Blut von Halbsterblichen)
-    const { data: more } = await supabase.rpc("combat_after_hit", { p_entry: entryId });
-    if (more) outcome += `; ${namedDrinker(more as string, (await characterName(supabase, attack.attacker_id)).name)}`;
+  // Verletzung aus dem Treffer zurücknehmen
+  const beforeStep = attack.margin % 10;
+  const before = beforeStep > 0 ? WOUND_LEVELS[beforeStep - 1] : null;
+  const conditions = () => supabase.from("character_conditions");
+  if (before) await conditions().upsert({ character_id: defenderId, condition_id: WOUNDED, level: before }, { onConflict: "character_id,condition_id" });
+  else await conditions().delete().eq("character_id", defenderId).eq("condition_id", WOUNDED);
+  if (attack.margin < 10) await conditions().delete().eq("character_id", defenderId).eq("condition_id", KNOCKED_OUT);
+
+  const against = await defenseAgainst(supabase, scene.world_id, defenderId);
+  // Was beim ersten Wurf galt, steht an dessen Zeile: Pflock, Wolfsgestalt (eine Stufe mehr) und Erholung (trifft sicher)
+  const had = (text: string) => !!original.roll_condition?.includes(text);
+  const stake = had("Pflock oder Feuer");
+  const value = original.roll_value + (original.roll_bonus ?? 0);
+  // Ein Glückspunkt schadet nie: Es zählt der niedrigere der beiden Angriffswürfe
+  const rolled = 1 + Math.floor(Math.random() * 100);
+  const result = Math.min(rolled, original.roll_result);
+  const stages = attackStages({ roll: result, value, defense: against.defense, hardness: against.hardness, ignoreHardness: stake, extra: had("Angriff in Wolfsgestalt") ? 1 : 0, sure: had("(in der Erholung)") });
+  const wound = stages > 0 ? applyWound(before, stages) : null;
+  if (wound) {
+    await conditions().upsert({ character_id: defenderId, condition_id: WOUNDED, level: wound.level }, { onConflict: "character_id,condition_id" });
+    if (wound.knockedOut) await conditions().upsert({ character_id: defenderId, condition_id: KNOCKED_OUT, level: "leicht" }, { onConflict: "character_id,condition_id" });
   }
+  await supabase.from("combat_attacks").update({ status: stages > 0 ? "hit" : "blocked", dealt: stages, resolved_at: new Date().toISOString() }).eq("entry_id", entryId);
 
   const attacker = await characterName(supabase, attack.attacker_id);
-  const label = `Abwehr: ${defense.label}`;
+  const numbers = `Abwehr ${against.defense}${against.hardness && !stake ? `, Härte ${against.hardness}` : ""}`;
+  const outcome = `Neu gewürfelt: ${rolled}. ${numbers}: ${wound ? `getroffen, ${woundText(wound)}` : "abgewehrt"}`;
   const { error } = await supabase.from("story_entries").insert({
     story_post_id: attack.story_post_id,
     character_id: defenderId,
-    content: `würfelt auf „${label}“: ${result}/${effective} (W20) – ${success ? "Erfolg" : "Misserfolg"}, ${outcome}`,
-    roll_label: label,
-    roll_stat_name: defense.stat,
-    roll_value: fromSheet.value,
-    roll_bonus: bonus !== 0 ? bonus : null,
-    roll_die: 20,
-    roll_result: result,
-    roll_success: success,
-    roll_target_character_id: attack.attacker_id,
-    // Zustände und Ergebnis getrennt durch „ → “, so kann der Eintrag beides auseinanderhalten
-    roll_condition: cond.text ? `${cond.text}${COMBAT_OUTCOME_SEP}${outcome}` : outcome,
     combat_kind: "defense",
+    content: `setzt einen Glückspunkt ein, ${escapeHtml(attacker.name)} würfelt neu (${rolled}), es zählt ${result} + ${value} = ${result + value} (W100) – ${wound ? "getroffen" : "abgewehrt"}`,
+    roll_label: "Glückspunkt",
+    roll_value: original.roll_value,
+    roll_bonus: original.roll_bonus,
+    roll_die: 100,
+    roll_result: result,
+    roll_success: stages === 0,
+    roll_target_character_id: attack.attacker_id,
+    roll_luck_remaining: current - 1,
+    roll_condition: outcome,
   });
   if (error) return { error: error.message };
-
   await afterWriting(supabase, attack.story_post_id, user.id, defenderId, attack.attacker_id, false);
   if (attacker.owner_id && attacker.owner_id !== user.id) {
-    const defender = await characterName(supabase, defenderId);
+    const me = await characterName(supabase, defenderId);
     await createNotification(supabase, {
       userId: attacker.owner_id,
       type: "roll",
-      actorName: defender.name,
-      actorAvatarUrl: defender.avatar_url,
+      actorName: me.name,
+      actorAvatarUrl: me.avatar_url,
       link: `/story/${attack.story_post_id}`,
       recipientName: attacker.name,
-      message: stages > 0 ? `wurde von deinem Angriff „${attack.talent}“ ${outcome}` : `hat deinen Angriff „${attack.talent}“ ${outcome}`,
+      message: `hat mit einem Glückspunkt deinen Angriff neu würfeln lassen (${wound ? woundText(wound) : "abgewehrt"})`,
     });
   }
   revalidatePath(`/story/${attack.story_post_id}`);
-  return { error: null, outcome };
+  return { error: null };
 }
 
 // Rückzug: beendet den Kampf an dieser Stelle. Offene Angriffe von und gegen den Charakter in der Szene verfallen.
@@ -1874,6 +2043,7 @@ async function performDiceRoll(
   chargeSpell = false,
 ): Promise<DiceRollState> {
   const { characterId, label, statName, value, die, targetCharacterId } = params;
+  if (params.combat) return performAttack(supabase, userId, storyPostId, params, params.combat, luckRemaining, spentLuck);
   const mask = await getWriterMask(supabase, storyPostId, characterId);
 
   if (await isRateLimited(supabase, "story_entries", mask ? "mask_id" : "character_id", mask?.id ?? characterId, 10, 15)) {
@@ -1884,22 +2054,9 @@ async function performDiceRoll(
   // damit niemand sie weglassen oder ändern kann
   const magicFx = value === null ? NO_MAGIC : await magicEffect(supabase, characterId, statName);
   const conditions = value === null ? { text: null, modifier: 0 } : await conditionEffect(supabase, characterId, statName, magicFx.spellAttrs);
-  // Kampf: Wolfsgestalt (Nahkampf, Biss +2) und Drohung durch Jagdgesicht (−2)
-  const wolfBonus = params.combat?.wolf && statName && WOLF_TALENTS.includes(statName) ? WOLF_ATTACK_BONUS : 0;
-  const threatMalus = params.combat?.threat ? THREAT_PENALTY : 0;
-  // Kampfmacht des Blutadels (nach Rang) und Angriff eines Gebundenen auf den eigenen Meister
-  const might = params.combat?.might ?? 0;
-  const masterMalus = params.combat?.againstMaster ? AGAINST_MASTER : 0;
-  const combatText = [
-    wolfBonus ? `Angriff in Wolfsgestalt ${formatModifier(wolfBonus)}` : null,
-    threatMalus ? `Jagdgesicht ${formatModifier(threatMalus)}` : null,
-    might ? mightText(might) : null,
-    masterMalus ? `gegen den eigenen Meister ${formatModifier(masterMalus)}` : null,
-    params.combat?.stake ? "Pflock oder Feuer" : null,
-  ];
   const effect = {
-    text: [conditions.text, magicFx.text, ...combatText].filter(Boolean).join(", ") || null,
-    modifier: conditions.modifier + magicFx.modifier + (value === null ? 0 : wolfBonus + threatMalus + might + masterMalus),
+    text: [conditions.text, magicFx.text].filter(Boolean).join(", ") || null,
+    modifier: conditions.modifier + magicFx.modifier,
   };
   const total = params.bonus + effect.modifier;
 
@@ -1926,19 +2083,11 @@ async function performDiceRoll(
   const target = targetCharacterId && scene ? await resolveRollTarget(supabase, storyPostId, scene.world_id, targetCharacterId) : null;
   if (targetCharacterId && !target) return { error: "Ungültiges Ziel.", luckRemaining: null };
 
-  // Angriff: nur gegen einen echten Charakter (nicht gegen verborgene Profile)
-  const attackTarget = params.combat && target?.characterId && target.characterId !== characterId ? target.characterId : null;
-  if (attackTarget && spentLuck) {
-    // Glückspunkt: der frühere Angriff auf dasselbe Ziel zählt nicht mehr
-    await supabase.from("combat_attacks").update({ status: "void", resolved_at: new Date().toISOString() }).eq("story_post_id", storyPostId).eq("attacker_id", characterId).eq("target_id", attackTarget).eq("status", "open");
-  }
-
   // Jagdgesicht: Charisma des Blutadels gegen einen Charakter; gelingt es, greift der Bedrohte ihn schwerer an
   const threatens = params.special === "jagdgesicht" && statName === THREAT_STAT && !!success && !!target?.characterId && target.characterId !== characterId && canThreaten(await raceOf(supabase, characterId));
-  const shownCondition = mask ? null : [condition, params.special === "jagdgesicht" && statName === THREAT_STAT ? `Jagdgesicht${threatens ? `: ${target?.name} greift bis zum nächsten eigenen Beitrag um 2 schwerer an` : ""}` : null].filter(Boolean).join(", ") || null;
+  const shownCondition = mask ? null : [condition, params.special === "jagdgesicht" && statName === THREAT_STAT ? `Jagdgesicht${threatens ? `: ${target?.name} greift bis zum nächsten eigenen Beitrag mit −10 an` : ""}` : null].filter(Boolean).join(", ") || null;
 
-  const { data: inserted, error } = await supabase.from("story_entries").insert({
-    ...(attackTarget ? { combat_kind: "attack" } : {}),
+  const { error } = await supabase.from("story_entries").insert({
     story_post_id: storyPostId,
     character_id: characterId,
     content,
@@ -1954,30 +2103,13 @@ async function performDiceRoll(
     roll_luck_remaining: luckRemaining,
     roll_condition: shownCondition,
     branch_id: params.branchId ?? null,
-  }).select("id").single<{ id: string }>();
+  });
   if (!error && threatens && target?.characterId) {
     await supabase.from("combat_threats").delete().eq("story_post_id", storyPostId).eq("source_id", characterId).eq("target_id", target.characterId);
     await supabase.from("combat_threats").insert({ story_post_id: storyPostId, source_id: characterId, target_id: target.characterId });
   }
 
   if (error) return { error: error.message, luckRemaining: null };
-
-  if (attackTarget && success && effectiveValue !== null && params.combat && inserted) {
-    const margin = rollMargin(result, effectiveValue);
-    await supabase.from("combat_attacks").insert({
-      entry_id: inserted.id,
-      story_post_id: storyPostId,
-      attacker_id: characterId,
-      target_id: attackTarget,
-      talent: label.slice(0, 30),
-      stat: statName,
-      margin: Math.min(40, margin),
-      stages: attackStages({ margin, result, attackerRace: params.combat.attackerRace, targetRace: params.combat.targetRace, wolf: params.combat.wolf && !!statName && WOLF_TALENTS.includes(statName), stake: params.combat.stake }),
-    });
-    // Erholt sich das Ziel gerade in dieser Szene, kann es nicht abwehren: der Angriff trifft sofort, die Erholung bricht ab
-    const rest = await openRest(supabase, attackTarget);
-    if (rest?.story_post_id === storyPostId) await applyForcedHit(supabase, userId, { entry_id: inserted.id, story_post_id: storyPostId, attacker_id: characterId, target_id: attackTarget, talent: label.slice(0, 30) }, "während der Erholung");
-  }
 
   if (chargeSpell && magicFx.cost > 0) await spendMagic(supabase, characterId, magicFx.cost, magicFx.max);
 
@@ -1989,9 +2121,7 @@ async function performDiceRoll(
     const { data: actorRow } = await supabase.from("characters").select("name, avatar_url").eq("id", characterId).maybeSingle();
     const actor = mask ? { name: mask.label, avatar_url: null } : actorRow;
     const message =
-      attackTarget && success
-        ? `greift dich mit „${label}“ an – du kannst in der Szene abwehren`
-        : success === null
+      success === null
         ? `hat auf „${label}“ gegen dich gewürfelt`
         : success
           ? `hat erfolgreich auf „${label}“ gegen dich gewürfelt`

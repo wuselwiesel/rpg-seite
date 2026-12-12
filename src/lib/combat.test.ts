@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyWound, attackStages, canBite, canForceHit, canTakeWolfForm, combatMight, defendedStages, hasCombat, healthOf, drinkHeal, drinksBlood, isAttackTalent, isLockedCondition, restBonus, restLeft, restRule, rollMargin, rollSpecialFor, wolfPause } from "./combat";
+import { applyWound, attackStages, attackValue, boundBonus, canBite, canForceHit, canTakeWolfForm, defenseValue, hardnessOf, hasCombat, hitChance, masterPower, healthOf, drinkHeal, drinksBlood, isAttackTalent, isLockedCondition, restBonus, restLeft, restRule, rollSpecialFor, wolfPause } from "./combat";
 import { conditionText } from "./dice-conditions";
 
 describe("Kampf", () => {
@@ -12,23 +12,54 @@ describe("Kampf", () => {
     expect(canBite("blhalb")).toBe(false);
   });
 
-  it("Schaden: 1 Stufe, 2 bei großem Abstand oder einer 1, +1 für Übernatürliche gegen Menschen", () => {
-    expect(rollMargin(7, 15)).toBe(8);
-    expect(rollMargin(16, 15)).toBe(0);
-    expect(attackStages({ margin: 3, result: 12, attackerRace: "bladel", targetRace: "bllyk" })).toBe(1);
-    expect(attackStages({ margin: 5, result: 10, attackerRace: "bladel", targetRace: "bllyk" })).toBe(2);
-    expect(attackStages({ margin: 0, result: 1, attackerRace: "blmensch", targetRace: "bllyk" })).toBe(2);
-    expect(attackStages({ margin: 2, result: 12, attackerRace: "bllyk", targetRace: "blmensch" })).toBe(2);
-    expect(attackStages({ margin: 6, result: 4, attackerRace: "blhybrid", targetRace: "blhalb" })).toBe(3);
+  const fighter = (race: string, rank = "", status = "", strength = 12, bound = 0) => ({ race, rank, status, strength, bound });
+  const human = fighter("blmensch");
+  const patron = fighter("bladel", "patron", "erwachsen", 12, 1);
+  const hybrid = fighter("blhybrid", "", "jung");
+
+  it("Angriff: Können doppelt, Stärke nur bei Übernatürlichen (Nahkampf, Biss), Waffen zählen das Wesen halb", () => {
+    expect(attackValue("Nahkampf", 11, human).total).toBe(22);
+    // 22 Können + 12 Stärke + 60 Wesen + 10 Patron + 5 erwachsen + 3 Gebundene
+    expect(attackValue("Nahkampf", 11, patron).total).toBe(112);
+    expect(attackValue("Waffenkampf", 11, patron).total).toBe(70);
+    expect(attackValue("Nahkampf", 11, patron).parts.map((p) => p.label)).toEqual(["Können", "Stärke", "Wesen", "Rang", "Alter", "Gebundene"]);
+    expect(boundBonus(7)).toBe(9);
   });
 
-  it("Abwehr: gelungenes Ausweichen oder Parieren wehrt ganz ab, Einstecken nimmt eine Stufe weg", () => {
-    expect(defendedStages({ choice: "ausweichen", success: true, stages: 2 })).toBe(0);
-    expect(defendedStages({ choice: "parieren", success: true, stages: 4 })).toBe(0);
-    expect(defendedStages({ choice: "parieren", success: false, stages: 1 })).toBe(1);
-    expect(defendedStages({ choice: "einstecken", success: true, stages: 2 })).toBe(1);
-    expect(defendedStages({ choice: "einstecken", success: true, stages: 1 })).toBe(0);
-    expect(defendedStages({ choice: "einstecken", success: false, stages: 2 })).toBe(2);
+  it("Abwehr und Härte: Blutadel sehr stark, Hybride noch stärker, Gebundene stecken mehr weg als Ungebundene", () => {
+    expect(defenseValue(12, human).total).toBe(74);
+    expect(defenseValue(12, hybrid).total).toBe(164);
+    expect(defenseValue(12, fighter("bladel", "haupt", "erwachsen")).total).toBe(154);
+    expect(hardnessOf(human)).toBe(0);
+    expect(hardnessOf(fighter("blungeb"))).toBeLessThan(hardnessOf(fighter("blgeb")));
+    expect(hardnessOf(fighter("bladel", "haupt"))).toBeLessThan(hardnessOf(hybrid));
+    // Auch ohne Rang liegt der Hybrid über dem Haupt eines Hauses
+    expect(attackValue("Nahkampf", 12, hybrid).total).toBeGreaterThan(attackValue("Nahkampf", 12, fighter("bladel", "haupt", "alt")).total);
+    expect(defenseValue(12, hybrid).total).toBeGreaterThan(defenseValue(12, fighter("bladel", "haupt", "alt")).total);
+    expect(masterPower("haupt")).toBe("haupt");
+    expect(masterPower("mitglied")).toBe("adel");
+    expect(masterPower("")).toBe("adel");
+  });
+
+  it("Treffer: Überschuss über Abwehr und Härte gibt 1 bis 3 Stufen, Glückstreffer ab 96", () => {
+    const vs = { value: 100, defense: 120, hardness: 25 };
+    expect(attackStages({ ...vs, roll: 45 })).toBe(0);
+    expect(attackStages({ ...vs, roll: 46 })).toBe(1);
+    expect(attackStages({ ...vs, roll: 75 })).toBe(1);
+    expect(attackStages({ ...vs, roll: 76 })).toBe(2);
+    expect(attackStages({ ...vs, roll: 100, ignoreHardness: true })).toBe(3);
+    expect(attackStages({ ...vs, roll: 100, ignoreHardness: true, extra: 1 })).toBe(4);
+    expect(attackStages({ value: 20, defense: 150, hardness: 30, roll: 95 })).toBe(0);
+    expect(attackStages({ value: 20, defense: 150, hardness: 30, roll: 96 })).toBe(1);
+    expect(attackStages({ value: 20, defense: 150, hardness: 30, roll: 1, sure: true })).toBe(1);
+    expect(hitChance({ value: 20, defense: 150, hardness: 30 })).toBe(5);
+  });
+
+  it("Ein Mensch hat gegen den Blutadel kaum eine Chance, der Blutadel trifft ihn immer schwer", () => {
+    const strike = (a: typeof human, d: typeof human) => ({ value: attackValue("Nahkampf", 12, a).total, defense: defenseValue(12, d).total, hardness: hardnessOf(d) });
+    expect(hitChance(strike(human, patron))).toBe(5);
+    expect(hitChance(strike(patron, human))).toBe(100);
+    expect(attackStages({ ...strike(patron, human), roll: 1 })).toBeGreaterThanOrEqual(2);
   });
 
   it("Verletzt steigt; über „Sehr stark“ hinaus ist man kampfunfähig", () => {
@@ -73,11 +104,6 @@ describe("Kampf", () => {
     expect(canTakeWolfForm("blmensch", [{ condition_id: "wut", level: "sehr_stark" }])).toBe(false);
     expect(wolfPause("bllyk", "erste")).toBe(1);
     expect(wolfPause("bllyk", "alt")).toBe(0);
-    // Wolfsgestalt und Pflock je eine Stufe mehr, höchstens 4
-    expect(attackStages({ margin: 2, result: 8, attackerRace: "bllyk", targetRace: "bladel", wolf: true })).toBe(2);
-    expect(attackStages({ margin: 2, result: 8, attackerRace: "blmensch", targetRace: "blgeb", stake: true })).toBe(2);
-    expect(attackStages({ margin: 2, result: 8, attackerRace: "blmensch", targetRace: "bllyk", stake: true })).toBe(1);
-    expect(attackStages({ margin: 6, result: 3, attackerRace: "blhybrid", targetRace: "blmensch", wolf: true })).toBe(4);
     expect(drinksBlood("blgeb")).toBe(true);
     expect(drinksBlood("bllyk")).toBe(false);
     expect(drinkHeal("blhalb")).toBe(2);
@@ -96,16 +122,5 @@ describe("Kampf", () => {
     expect(healthOf([{ condition_id: "verletzt", level: "sehr_stark" }, { condition_id: "kampfunfaehig", level: "leicht" }])).toBe(0);
     expect(hasCombat([{ name: "Nahkampf" }])).toBe(true);
     expect(hasCombat([{ name: "Klettern" }])).toBe(false);
-  });
-
-  it("Kampfmacht des Blutadels nach Rang", () => {
-    expect(combatMight("bladel", "haupt")).toBe(3);
-    expect(combatMight("bladel", "patron")).toBe(2);
-    expect(combatMight("bladel", "mitglied")).toBe(1);
-    expect(combatMight("bladel", "")).toBe(1);
-    expect(combatMight("blgeb", "patron")).toBe(0);
-    expect(combatMight("blungeb", "soeldner")).toBe(0);
-    expect(combatMight("bladel", "patron", 2)).toBe(4);
-    expect(combatMight("bladel", "haupt", 7)).toBe(6);
   });
 });

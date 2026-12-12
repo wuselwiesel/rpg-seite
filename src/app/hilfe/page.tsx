@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FORCE_HIT_ENTRIES, FORCE_HIT_HOURS } from "@/lib/combat";
+
 import { HelpSearch } from "./help-search";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveWorld } from "@/lib/worlds";
@@ -138,24 +138,22 @@ export default async function HelpPage() {
             <strong>Gegen wen?</strong> Würfelst du auf einen anderen Charakter, bekommt er eine Benachrichtigung und der Wurf steht mit seinem Namen in der Szene.
           </li>
           <li>
-            <strong>Kampf</strong> (in Welten mit den Kampftalenten Nahkampf, Waffenkampf, Ausweichen und Biss, z. B. Bloodlines): Die Angriffstalente stehen in der Würfelauswahl unter dem Reiter „Kampf“, und ein Angriff braucht immer ein Ziel: Ohne gewählten Charakter lässt sich nicht würfeln. Würfelst du mit Nahkampf, Waffenkampf oder Biss gegen einen Charakter und gelingt der
-            Wurf, ist das ein <strong>Angriff</strong>. Am Eintrag steht „wartet auf Abwehr“, und wer angegriffen wird, bekommt den Knopf <strong>Abwehren</strong>: Ausweichen, Parieren (Nahkampf −2) oder Einstecken
-            (Konstitution). Gelingt Ausweichen oder Parieren, geht der Angriff ins Leere; Einstecken lässt den Treffer durch, bei Erfolg aber eine Stufe leichter.
-            Ein Treffer erhöht den Zustand <strong>Verletzt</strong> um eine Stufe, ein sehr guter (Abstand 5 oder mehr oder eine 1) um zwei, und Vampire, Lykanthropen und Hybride richten gegen Menschen und
-            Halbsterbliche eine Stufe mehr an. Wer über „Sehr stark“ hinaus getroffen wird, ist <strong>kampfunfähig</strong> und kann nur noch auf Selbstbeherrschung würfeln. Beißen können nur Vampire, Lykanthropen und
-            Hybride. Mit <strong>Rückzug</strong> beendet ein Beteiligter den Kampf: offene Angriffe verfallen, und der Charakter kann in der Szene erst wieder angegriffen werden, wenn er selbst angreift. Antwortet das
-            Ziel nicht, kann der Angreifer den Angriff nach {FORCE_HIT_HOURS} Stunden oder {FORCE_HIT_ENTRIES} geschriebenen Beiträgen <strong>treffen lassen</strong>. Wer verletzt ist, kann sich mit <strong>Erholen</strong> (neben dem Zustand über dem Schreibfeld) erholen: Für ein paar geschriebene
-            Nachrichten in der Szene (von allen; Würfe zählen nicht) greift er nicht an und wehrt nicht ab. Menschen brauchen 4 Nachrichten (Konstitution −2), Halbsterbliche und Lykanthropen 3, Ungebundene und
+            <strong>Kampf</strong> (in Welten mit den Kampftalenten Nahkampf, Waffenkampf, Ausweichen und Biss, z. B. Bloodlines): Im ChaBo gibt es dafür die Karte <strong>Kampf</strong> mit <strong>Angriff</strong>, <strong>Abwehr</strong> und <strong>Härte</strong> samt Rechenweg.
+            Gewürfelt wird mit dem W100, und nur wer angreift, würfelt: Wurf plus Angriff muss die Abwehr des Ziels übertreffen, und vom Überschuss geht dessen Härte ab. Bleiben 1 bis 30 übrig, steigt <strong>Verletzt</strong> um eine Stufe, bei 31 bis 60 um zwei, darüber um drei. Ein Wurf ab 96 verletzt immer.
+            Der Angriff steht in der Würfelauswahl unter dem Reiter „Kampf“ und braucht immer ein Ziel; vor dem Würfeln siehst du Abwehr, Härte und deine Chance. Der Treffer zählt sofort, das Ziel muss nichts tun.
+            Je mächtiger das Wesen, desto höher alle drei Werte: Mensch, Halbsterblich, Ungebundene, Gebundene (mit der Macht ihres Meisters), Lykanthrop, Blutadel (nach Rang) und am stärksten der Hybrid. Übernatürliche zählen beim Schlagen und Beißen zusätzlich ihre Körperkraft, Meister bekommen je Gebundenem +3 (höchstens +9), und wer den eigenen Meister angreift, hat −20. Zustände zählen im Kampf fünffach.
+            Wer getroffen wurde, kann mit einem <strong>Glückspunkt</strong> den letzten Angriff neu würfeln lassen; es zählt der niedrigere Wurf, schlechter wird es also nie. Wer über „Sehr stark“ hinaus getroffen wird, ist <strong>kampfunfähig</strong> und kann nur noch auf Selbstbeherrschung würfeln. Beißen können nur Vampire, Lykanthropen und
+            Hybride. Mit <strong>Rückzug</strong> beendet ein Beteiligter den Kampf: Der Charakter kann in der Szene erst wieder angegriffen werden, wenn er selbst angreift. Wer verletzt ist, kann sich mit <strong>Erholen</strong> (neben dem Zustand über dem Schreibfeld) erholen: Für ein paar geschriebene
+            Nachrichten in der Szene (von allen; Würfe zählen nicht) greift er nicht an. Menschen brauchen 4 Nachrichten (Konstitution −2), Halbsterbliche und Lykanthropen 3, Ungebundene und
             Gebundene 2 (bei Blutdurst ab „Stark“ −2), Blutadel und Hybride 1 (Konstitution +2). Danach würfelt die Seite auf Konstitution: Gelingt es, ist „Verletzt“ weg, sonst sinkt es um eine Stufe;
-            „Kampfunfähig“ endet in beiden Fällen. Wird er währenddessen angegriffen, trifft der Angriff ohne Abwehr, und die Erholung bricht ab.
+            „Kampfunfähig“ endet in beiden Fällen. Wird er währenddessen angegriffen, verletzt der Angriff auf jeden Fall, und die Erholung bricht ab.
             <br />
-            <strong>Besonderheiten der Wesen:</strong> Lykanthropen können ab Wut, Erregung oder Vollmond „Mittel“ den Zustand <strong>Wolfsgestalt</strong> wählen, Hybride jederzeit: Nahkampf und Biss +2, jeder
+            <strong>Besonderheiten der Wesen:</strong> Lykanthropen können ab Wut, Erregung oder Vollmond „Mittel“ den Zustand <strong>Wolfsgestalt</strong> wählen, Hybride jederzeit: Nahkampf und Biss +10, jeder
             Treffer eine Stufe mehr, keine Waffen; bei „Erste Verwandlungen“ geht der erste Angriff erst nach der nächsten geschriebenen Nachricht. Beißt ein Vampir oder Hybrid erfolgreich zu, <strong>trinkt</strong> er:
             eine Stufe „Verletzt“ weniger (bei Halbsterblichen zwei) und der Blutdurst sinkt um eine Stufe. Der Biss eines Hybriden <strong>vergiftet</strong> Vampire. Wird ein Halbsterblicher getroffen, bekommen Vampire und
-            Hybride in der Szene Blutdurst „Leicht“. Mit dem Häkchen <strong>Pflock oder Feuer</strong> (Waffenkampf) richtet ein Treffer gegen Vampire eine Stufe mehr an. Blutadelige können beim Charisma-Wurf gegen jemanden
-            das <strong>Jagdgesicht</strong> zeigen: Gelingt es, greift der Bedrohte sie um 2 schwerer an, bis er selbst wieder schreibt. Der Blutadel hat <strong>Kampfmacht</strong> auf Angriff und Abwehr: Mitglied und Zeremonienmeister:in +1, Patron +2, Haupt des Hauses +3; dazu bekommt jeder Meister +1 je Gebundenem
-            (höchstens +3). Greift ein Gebundener den eigenen Meister an, ist das um 3 schwerer. Gebundene tragen im ChaBo ihren <strong>Meister</strong> ein: Ist der Meister ab „Stark“
-            verletzt, spüren sie den Schmerz (Verletzt „Leicht“), und der Meister kann über dem Schreibfeld ihre <strong>Rune</strong> aktivieren (alle Würfe −2 bis zu ihrem nächsten Beitrag).
+            Hybride in der Szene Blutdurst „Leicht“. Mit dem Häkchen <strong>Pflock oder Feuer</strong> (Waffenkampf) gibt es gegen Vampire +40 auf den Angriff, und ihre Härte zählt nicht. Blutadelige können beim Charisma-Wurf gegen jemanden
+            das <strong>Jagdgesicht</strong> zeigen: Gelingt es, greift der Bedrohte sie mit −10 an, bis er selbst wieder schreibt. Gebundene tragen im ChaBo ihren <strong>Meister</strong> ein (immer jemand aus dem Blutadel; dessen Rang gibt die Macht des Meisters): Ist der Meister ab „Stark“
+            verletzt, spüren sie den Schmerz (Verletzt „Leicht“), und der Meister kann über dem Schreibfeld ihre <strong>Rune</strong> aktivieren (alle Würfe −2, im Kampf −10, bis zu ihrem nächsten Beitrag).
           </li>
         </ul>
         <div className={example}>

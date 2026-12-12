@@ -91,6 +91,8 @@ export function StoryEntryItem({
   const [summaryFor, setSummaryFor] = useState<string>("main");
   const isRoll = !!entry.roll_label;
   const rollParts = splitCombatCondition(entry.roll_condition ?? null, entry.combat_kind ?? null);
+  // Kampfwürfe (W100): „Wurf + Wert = Summe“ statt Erfolg oder Misserfolg; „defense“ ist ein mit Glückspunkt neu gewürfelter Angriff
+  const isDuel = entry.roll_die === 100 && (entry.combat_kind === "attack" || entry.combat_kind === "defense");
   const isNarrator = entry.kind === "narrator";
   // Gebündelte Nachricht (mehrere Figuren): Abschnitte mit Bild und Namen
   const segments = isNarrator ? null : splitSegments(displayHtml ?? entry.content);
@@ -683,15 +685,36 @@ export function StoryEntryItem({
             <div className="flex min-w-0 flex-1 flex-col gap-1">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="text-fg-soft">
-                  würfelt{entry.roll_secret ? " geheim" : ""} auf <span className="font-medium text-fg">„{entry.roll_label}“</span>
-                  {entry.roll_stat_name && entry.roll_stat_name !== entry.roll_label && <span className="text-muted"> ({entry.roll_stat_name})</span>}
+                  {isDuel && entry.combat_kind === "defense" ? (
+                    <>setzt einen <span className="font-medium text-fg">Glückspunkt</span> ein, es zählt der niedrigere Angriffswurf</>
+                  ) : (
+                    <>
+                      würfelt{entry.roll_secret ? " geheim" : ""} auf <span className="font-medium text-fg">„{entry.roll_label}“</span>
+                      {entry.roll_stat_name && entry.roll_stat_name !== entry.roll_label && <span className="text-muted"> ({entry.roll_stat_name})</span>}
+                    </>
+                  )}
                   {entry.roll_target_character?.name && (
                     <>
                       {" "}
-                      {isCradleLabel(entry.roll_label) ? "für" : "gegen"} <span className="font-medium text-fg">{entry.roll_target_character.name}</span>
+                      {isCradleLabel(entry.roll_label) ? "für" : isDuel && entry.combat_kind === "defense" ? "von" : "gegen"} <span className="font-medium text-fg">{entry.roll_target_character.name}</span>
                     </>
                   )}
-                  {entry.roll_kind === "yesno" ? null : (
+                  {entry.roll_kind === "yesno" ? null : isDuel ? (
+                    <>
+                      :{" "}
+                      <span className="whitespace-nowrap tabular-nums">
+                        {entry.roll_value != null && (
+                          <>
+                            <span className="text-muted">
+                              {entry.roll_result} + {entry.roll_value + (entry.roll_bonus ?? 0)} ={" "}
+                            </span>
+                            <span className="font-medium text-fg">{(entry.roll_result ?? 0) + entry.roll_value + (entry.roll_bonus ?? 0)}</span>
+                          </>
+                        )}
+                        {entry.roll_value == null && <span className="font-medium text-fg">{entry.roll_result}</span>} <span className="text-muted">(W100)</span>
+                      </span>
+                    </>
+                  ) : (
                     <>
                       :{" "}
                       <span className="whitespace-nowrap">
@@ -722,7 +745,7 @@ export function StoryEntryItem({
                   </span>
                 )}
                 {entry.roll_secret && <EyeOff className="h-3.5 w-3.5 shrink-0 text-muted" strokeWidth={2} aria-label="Geheim" />}
-                {entry.roll_kind !== "yesno" && entry.roll_value != null && (
+                {entry.roll_kind !== "yesno" && !isDuel && entry.roll_value != null && (
                   <span
                     className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                       entry.roll_success ? "bg-green-500/15 text-green-700 dark:text-green-400" : "bg-red-500/15 text-red-700 dark:text-red-400"

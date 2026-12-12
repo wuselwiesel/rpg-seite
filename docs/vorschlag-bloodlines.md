@@ -74,18 +74,13 @@ Ziel: passt zum Schreiben in Beiträgen (kein Zug-um-Zug-Brett), wenig Rechnen, 
 | Ausweichen | GE, IN | Abwehr durch Ausweichen (ersetzt nicht „Reflexe“) |
 | Biss | KK, GE | nur Vampire, Hybride, Lykanthropen |
 
-### 4.2 Ablauf
+### 4.2 Ablauf (seit 12.12.2026: feste Abwehr, W100; Zahlen in `src/lib/combat.ts`)
 
-1. **Angriff:** Beim Würfeln „Gegen wen?“ wählen und als Wert ein Kampftalent. Gelingt der Wurf, steht im Eintrag „greift an“, und das Ziel bekommt wie bisher eine Benachrichtigung.
-2. **Abwehr:** Am Angriffseintrag erscheint für das Ziel ein Knopf **„Abwehren“**. Er öffnet das Würfelfenster schon ausgefüllt: Ausweichen, Nahkampf (Parieren, −2) oder Konstitution (Einstecken: Treffer wird um eine Stufe leichter).
-3. **Ergebnis:** Gelingt Ausweichen oder Parieren, geht der Angriff ins Leere. Sonst trifft er. (Früher zählte, ob die Abwehr mindestens so gut gelang wie der Angriff; das führte zu „Erfolg, aber getroffen“ und wurde am 11.12.2026 geändert.)
-4. **Schaden** (ohne Lebenspunkte, über den vorhandenen Zustand **Verletzt**):
-   - Ein Treffer erhöht „Verletzt“ um eine Stufe (Leicht → Mittel → Stark → Sehr stark).
-   - Zwei Stufen bei: Angriff mit großem Abstand (5 oder mehr) oder einer 1.
-   - Übernatürliche Kraft gegen Mensch oder Halbsterblich: eine Stufe mehr.
-   - Treffer bei „Sehr stark“: **Kampfunfähig** (neuer Zustand: am Boden, bewusstlos; alle Würfe außer Selbstbeherrschung unmöglich).
-   - Verletzt wirkt schon heute auf Gewandtheit, Körperkraft und Konstitution, damit wird man im Kampf automatisch schwächer.
-5. **Ohne Antwort:** Reagiert das Ziel nicht, bleibt der Angriff offen. Die Spielleitung oder der Angreifer kann ihn nach einer Weile „treffen lassen“.
+1. **Angriff:** Nur wer angreift, würfelt: W100 + **Angriff** gegen die feste **Abwehr** des Ziels, vom Überschuss geht dessen **Härte** ab. Der Treffer steht sofort fest.
+2. **Werte:** Angriff = 2 × Talent + Körperkraft (Übernatürliche, Nahkampf und Biss) + Wesen + Rang + Alter + Gebundene. Abwehr = 50 + 2 × Ausweichen + Wesen + Rang + Alter + Gebundene.
+3. **Schaden** über **Verletzt**: Rest 1–30 eine Stufe, 31–60 zwei, ab 61 drei; Wurf ab 96 immer mindestens eine; höchstens vier. Über „Sehr stark“ hinaus: **kampfunfähig**.
+4. **Rangfolge:** Mensch, Halbsterblich, Ungebunden, Gebunden, Lykanthrop, Blutadel (nach Rang), Hybrid. Pflock oder Feuer gegen Vampire: +40, Härte zählt nicht.
+5. **Glückspunkt:** Wer getroffen wurde, kann den letzten Angriff neu würfeln lassen; der niedrigere Wurf zählt.
 
 ### 4.2a Rückzug (gewünscht am 10. Dezember 2026)
 

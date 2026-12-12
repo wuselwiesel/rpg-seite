@@ -1,12 +1,12 @@
 "use client";
 
-// Kampf in der Szene (lib/combat.ts): Stand eines Angriffs und die Knöpfe „Abwehren“, „Rückzug“ und „Treffen lassen“ am Angriffseintrag
-import { createContext, useContext, useState, useTransition } from "react";
+// Kampf in der Szene (lib/combat.ts): Stand eines Angriffs und die Knöpfe „Glückspunkt“, „Rückzug“ und „Treffen lassen“ am Angriffseintrag
+import { createContext, useContext, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Footprints, Shield, Swords } from "lucide-react";
+import { Clover, Footprints, Swords } from "lucide-react";
 import { canForceHit, FORCE_HIT_ENTRIES, FORCE_HIT_HOURS, STATUS_LABELS, type CombatAttack } from "@/lib/combat";
 import { CONDITIONS_EVENT } from "@/lib/dice-conditions";
-import { defendAttack, forceCombatHit, getDefenseOptions, retreatFromCombat, type DefenseOption } from "../actions";
+import { forceCombatHit, getHitLuck, rerollHit, retreatFromCombat } from "../actions";
 
 type Value = { attacks: Record<string, CombatAttack>; mine: string[] };
 const Context = createContext<Value>({ attacks: {}, mine: [] });
@@ -29,13 +29,31 @@ export function CombatBar({ entryId }: { entryId: string }) {
   const { attacks, mine } = useContext(Context);
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [options, setOptions] = useState<DefenseOption[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [luck, setLuck] = useState(0);
   const attack = attacks[entryId];
+  // Glückspunkt nur gegen den letzten Treffer auf einen eigenen Charakter
+  const luckOffer =
+    !!attack?.luckOpen && mine.includes(attack.targetId) && !Object.values(attacks).some((a) => a.targetId === attack.targetId && a.status === "hit" && a.createdAt > attack.createdAt);
+  useEffect(() => {
+    if (!luckOffer) return;
+    let cancelled = false;
+    void getHitLuck(entryId).then((left) => {
+      if (!cancelled) setLuck(left);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [luckOffer, entryId, attacks]);
   if (!attack) return null;
   const isTarget = mine.includes(attack.targetId);
   const isAttacker = mine.includes(attack.attackerId);
+  // Nur bei Angriffen aus der Zeit vor der festen Abwehr (oder wenn das Eintragen scheiterte)
   const open = attack.status === "open";
+  const all = Object.values(attacks);
+  // Rückzug nur am neuesten Angriff, an dem ein eigener Charakter beteiligt ist
+  const newestMine = all.filter((a) => mine.includes(a.targetId) || mine.includes(a.attackerId)).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  const canRetreat = !attack.over && attack.status !== "void" && newestMine?.entryId === entryId;
 
   const run = (action: () => Promise<{ error: string | null }>) =>
     start(async () => {
@@ -45,17 +63,8 @@ export function CombatBar({ entryId }: { entryId: string }) {
         setError(res.error);
         return;
       }
-      setOptions(null);
       window.dispatchEvent(new Event(CONDITIONS_EVENT));
       router.refresh();
-    });
-
-  const openDefense = () =>
-    start(async () => {
-      setError(null);
-      const res = await getDefenseOptions(entryId);
-      if (res.error) setError(res.error);
-      else setOptions(res.options);
     });
 
   return (
@@ -65,10 +74,10 @@ export function CombatBar({ entryId }: { entryId: string }) {
           <Swords className="h-3 w-3" strokeWidth={2.25} aria-hidden />
           {STATUS_LABELS[attack.status]}
         </span>
-        {open && isTarget && !options && (
-          <button type="button" onClick={openDefense} disabled={pending} className={`${button} border-accent/50`}>
-            <Shield className="h-3.5 w-3.5" strokeWidth={2} aria-hidden />
-            Abwehren
+        {luckOffer && luck > 0 && (
+          <button type="button" onClick={() => run(() => rerollHit(entryId))} disabled={pending} className={`${button} border-emerald-600/40`} title="Der Angriff wird neu gewürfelt, der niedrigere Wurf zählt.">
+            <Clover className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" strokeWidth={2} aria-hidden />
+            Glückspunkt: neu würfeln lassen ({luck} übrig)
           </button>
         )}
         {open && isAttacker && !isTarget && canForceHit(attack.createdAt, attack.laterEntries) && (
@@ -77,7 +86,7 @@ export function CombatBar({ entryId }: { entryId: string }) {
             Treffen lassen
           </button>
         )}
-        {open && (isTarget || isAttacker) && (
+        {canRetreat && (
           <button type="button" onClick={() => run(() => retreatFromCombat(entryId))} disabled={pending} className={button}>
             <Footprints className="h-3.5 w-3.5" strokeWidth={2} aria-hidden />
             Rückzug
@@ -85,36 +94,10 @@ export function CombatBar({ entryId }: { entryId: string }) {
         )}
         {open && isAttacker && !isTarget && !canForceHit(attack.createdAt, attack.laterEntries) && (
           <span className="text-xs text-muted">
-            Antwortet niemand, kannst du nach {FORCE_HIT_HOURS} Stunden oder {FORCE_HIT_ENTRIES} Beiträgen treffen lassen.
+            Nach {FORCE_HIT_HOURS} Stunden oder {FORCE_HIT_ENTRIES} Beiträgen kannst du treffen lassen.
           </span>
         )}
       </div>
-      {options && open && (
-        <div className="flex flex-col gap-1.5 rounded-lg border border-line bg-surface-2/60 p-2">
-          <p className="text-xs text-muted">Wie wehrst du dich gegen „{attack.talent}“?</p>
-          <div className="grid gap-1.5 sm:grid-cols-3">
-            {options.map((o) => (
-              <button
-                key={o.id}
-                type="button"
-                title={o.hint}
-                disabled={pending || o.value === null}
-                onClick={() => run(() => defendAttack(entryId, o.id))}
-                className="flex flex-col items-start rounded-md border border-line bg-surface px-2.5 py-1.5 text-left transition hover:border-accent disabled:opacity-50"
-              >
-                <span className="flex w-full items-baseline justify-between gap-2 text-sm font-medium text-fg">
-                  {o.label}
-                  <span className="tabular-nums text-fg-soft">{o.value ?? "–"}</span>
-                </span>
-                <span className="text-xs text-muted">{o.value === null ? "Fehlt im Bogen" : o.hint}</span>
-              </button>
-            ))}
-          </div>
-          <button type="button" onClick={() => setOptions(null)} className="self-start px-1 text-xs text-muted hover:text-fg">
-            Abbrechen
-          </button>
-        </div>
-      )}
       {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
     </div>
   );

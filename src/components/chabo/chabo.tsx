@@ -57,7 +57,10 @@ import {
   DEFAULT_FAMILY_TITLE,
 } from "@/lib/sheet-rules";
 import { formatModifier } from "@/lib/dice-conditions";
-import { boundMight, combatMight } from "@/lib/combat";
+import { hasCombat, isCombatTalent, masterPower, type Fighter } from "@/lib/combat";
+import { DEFAULT_TALENTS } from "@/lib/talents";
+import type { BloodMaster } from "@/lib/bound-characters";
+import { ChaboCombat } from "./chabo-combat";
 import { BOTH_CRAVINGS, cravingModifier, magicStatusBonus, natureRank, natureStatus, stagedNature } from "@/lib/nature-stages";
 import { UPLOAD_CACHE } from "@/lib/upload-cache";
 
@@ -175,6 +178,7 @@ export function Chabo({
   profileImageUrl,
   mentionCharacters = [],
   boundCharacters = [],
+  bloodMasters = [],
   randomLists,
   variant = "page",
   diceEnabled,
@@ -193,8 +197,10 @@ export function Chabo({
   profileImageUrl?: string | null;
   // Charaktere der Welt für @-Erwähnungen in Feldern und Notizen
   mentionCharacters?: Character[];
-  // Gebundene, die diesen Charakter als Meister gewählt haben (Kampfmacht +1 je Gebundenem)
+  // Gebundene, die diesen Charakter als Meister gewählt haben (im Kampf +3 je Gebundenem)
   boundCharacters?: { id: string; name: string }[];
+  // Blutadel der Welt: nur er kann Meister sein
+  bloodMasters?: BloodMaster[];
   // Eigene Zufallseinträge der Welt (werden unter die mitgelieferten gemischt)
   randomLists?: Partial<CustomPools>;
   // panel: kompakte Ansicht, z. B. im seitlichen Fenster einer Szene
@@ -277,11 +283,19 @@ export function Chabo({
   const ownPortrait = portraitSource && portraitSource !== DEFAULT_AVATAR_URL ? portraitSource : null;
   const staged = stagedNature(data.race);
   const statusDef = natureStatus(data.race, data.natureStatus);
-  // Gebundene: Meister aus den Charakteren der Welt (Rune und geteilter Schmerz im Kampf)
-  const masterChoices = mentionCharacters.filter((c) => c.id !== characterId).sort((a, b) => a.name.localeCompare(b.name, "de"));
-  const rankMight = combatMight(data.race, data.natureRank);
-  const might = combatMight(data.race, data.natureRank, boundCharacters.length);
-  const masterName = data.race === "blgeb" && data.natureMaster ? (mentionCharacters.find((c) => c.id === data.natureMaster)?.name ?? null) : null;
+  // Gebundene: Meister ist immer jemand aus dem Blutadel; dessen Rang gibt die Macht des Meisters
+  const masterChoices = bloodMasters.filter((c) => c.id !== characterId);
+  const master = data.race === "blgeb" && data.natureMaster ? (masterChoices.find((c) => c.id === data.natureMaster) ?? null) : null;
+  const masterName = data.race === "blgeb" && data.natureMaster ? (master?.name ?? mentionCharacters.find((c) => c.id === data.natureMaster)?.name ?? null) : null;
+  const renegade = data.natureRank === "abtruennig";
+  const chooseMaster = (id: string) => {
+    const chosen = masterChoices.find((c) => c.id === id);
+    const next = { ...data, natureMaster: id };
+    commit(renegade ? next : setNatureRank(next, chosen ? masterPower(chosen.rank) : ""));
+  };
+  const combatRank = data.race === "blgeb" && !renegade && master ? masterPower(master.rank) : data.natureRank;
+  const fights = hasCombat(data.talentDefs ?? DEFAULT_TALENTS);
+  const fighter: Fighter = { race: data.race, status: data.natureStatus, rank: combatRank, strength: attrs.find((a) => a.code === "KK")?.total ?? null, bound: boundCharacters.length };
   const rankDef = natureRank(data.race, data.natureRank);
   // Bei Werwolf und Vampir gibt es den Rang als Auswahl: das leere freie Feld „Rang“ entfällt dann (Ausgefülltes bleibt)
   const replacedByRank = (f: { label: string; value: string }) => dice && staged !== null && staged.ranks.length > 0 && f.label.trim().toLowerCase() === "rang" && !f.value.trim();
@@ -411,18 +425,9 @@ export function Chabo({
               <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
                 <span>{dice ? "Charakterbogen" : "Steckbrief"}</span>
                 {dice && data.race !== "none" && raceLabel && (
-                  <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-medium text-fg-soft">{[raceLabel, statusDef?.label, rankDef?.label, masterName ? `Meister: ${masterName}` : null].filter(Boolean).join(" · ")}</span>
+                  <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-medium text-fg-soft">{[raceLabel, statusDef?.label, natureRank(data.race, combatRank)?.label, masterName ? `Meister: ${masterName}` : null].filter(Boolean).join(" · ")}</span>
                 )}
               </p>
-              {dice && might > 0 && (
-                <p className="mt-1.5 text-sm text-fg-soft">
-                  Kampfmacht <span className="font-medium text-fg">{formatModifier(might)}</span> auf Angriff und Abwehr
-                  <span className="text-muted">
-                    {" "}
-                    ({[rankMight ? `${rankDef?.label ?? "Blutadel"} ${formatModifier(rankMight)}` : null, boundCharacters.length ? `gebunden: ${boundCharacters.map((c) => c.name).join(", ")} ${formatModifier(boundMight(boundCharacters.length))}` : null].filter(Boolean).join(", ")})
-                  </span>
-                </p>
-              )}
             </div>
           </div>
 
@@ -451,7 +456,7 @@ export function Chabo({
                       ))}
                     </select>
                   </label>
-                  {staged.ranks.length > 0 && <label className="flex items-center gap-2 text-fg-soft">
+                  {staged.ranks.length > 0 && data.race !== "blgeb" && <label className="flex items-center gap-2 text-fg-soft">
                     {staged.rankLabel ?? "Rang"}
                     <select value={data.natureRank} onChange={(e) => commit(setNatureRank(data, e.target.value))} className="rounded-lg border border-line bg-app px-2.5 py-1.5 text-sm text-fg outline-none focus:border-accent">
                       <option value="">Keiner</option>
@@ -463,18 +468,24 @@ export function Chabo({
                     </select>
                   </label>}
                   {data.race === "blgeb" && (
-                    <label className="flex items-center gap-2 text-fg-soft">
-                      Meister
-                      <select value={data.natureMaster} onChange={(e) => commit({ ...data, natureMaster: e.target.value })} className="max-w-full rounded-lg border border-line bg-app px-2.5 py-1.5 text-sm text-fg outline-none focus:border-accent">
-                        <option value="">Keiner</option>
-                        {data.natureMaster && !masterChoices.some((c) => c.id === data.natureMaster) && <option value={data.natureMaster}>Unbekannt</option>}
-                        {masterChoices.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    <>
+                      <label className="flex items-center gap-2 text-fg-soft">
+                        Meister
+                        <select value={data.natureMaster} onChange={(e) => chooseMaster(e.target.value)} className="max-w-full rounded-lg border border-line bg-app px-2.5 py-1.5 text-sm text-fg outline-none focus:border-accent">
+                          <option value="">Keiner</option>
+                          {data.natureMaster && !master && <option value={data.natureMaster}>{masterName ? `${masterName} (kein Blutadel)` : "Unbekannt"}</option>}
+                          {masterChoices.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="flex items-center gap-2 text-fg-soft">
+                        <input type="checkbox" checked={renegade} onChange={(e) => commit(setNatureRank(data, e.target.checked ? "abtruennig" : master ? masterPower(master.rank) : ""))} className="h-4 w-4 accent-[var(--color-accent)]" />
+                        Abtrünnig
+                      </label>
+                    </>
                   )}
                   <p className="w-full text-xs text-muted">
                     {statusDef ? `Selbstbeherrschung dauerhaft ${formatModifier(statusDef.permanent + (rankDef?.bonuses.SB ?? 0))}. ` : `Ohne ${(staged.statusLabel ?? "Status").toLowerCase()} bleibt die Selbstbeherrschung, wie sie ist. `}
@@ -725,6 +736,16 @@ export function Chabo({
         )}
       </section>}
 
+      {dice && fights && (
+        <ChaboCombat rows={talents} fighter={fighter} editing={editing} errors={errors.talentBonus} onBonus={setTalentBonus} className={card} inputClass={numInput}>
+          {editing && (
+            <div className="w-full @xl:w-72">
+              <Meter used={bud.talentUsed} max={TALENT_BONUS_BUDGET} label="Talentpunkte" />
+            </div>
+          )}
+        </ChaboCombat>
+      )}
+
       {dice && <section aria-label="Talente" className={card}>
         {editing && <StickyBudget used={bud.talentUsed} max={TALENT_BONUS_BUDGET} label="Talentpunkte" />}
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -757,7 +778,7 @@ export function Chabo({
             <span className="text-right">Gesamt</span>
           </div>
           <ul>
-            {talents.map((t) => {
+            {talents.filter((t) => !(fights && isCombatTalent(t.name))).map((t) => {
               const names = t.attrs.map((c) => attrs.find((a) => a.code === c));
               const calc = t.basis == null ? "Noch nicht berechenbar" : `(${names[0]?.total} + ${names[1]?.total}) ÷ 2 = ${t.basis}`;
               return (

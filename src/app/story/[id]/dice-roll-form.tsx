@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { Clover, Dices } from "lucide-react";
-import { createDiceRoll, getLuckPointsRemaining, rerollWithLuck, type DiceRollState } from "../actions";
+import { createDiceRoll, getCombatPreview, getLuckPointsRemaining, rerollWithLuck, type CombatPreview, type DiceRollState } from "../actions";
 import { parseSheetUrl, fetchPublicSheet } from "@/lib/charakterbogen";
 import { DEFAULT_TALENTS, parseTalentConfig, type TalentDef } from "@/lib/talents";
 import { getStatOptions, luckPointsFromGl, type StatOption } from "@/lib/charakterbogen-stats";
@@ -76,6 +76,8 @@ export function DiceRollForm({
   const [statOptions, setStatOptions] = useState<StatOption[]>([]);
   // Bogen einer Hexe (sonst null): für die Zauber in der Auswahl; sheetVersion lädt ihn nach einem Wurf neu (die Kraft sinkt)
   const [magicSheet, setMagicSheet] = useState<SheetData | null>(null);
+  // Kampf: Angriffswerte und, mit Ziel, Abwehr, Härte und Trefferchance (rechnet der Server)
+  const [combat, setCombat] = useState<CombatPreview | null>(null);
   const [sheetVersion, setSheetVersion] = useState(0);
   const wasPending = useRef(false);
 
@@ -93,7 +95,7 @@ export function DiceRollForm({
     // Angriffstalente stehen unter „Kampf“ (mit Hinweis, dass ein Ziel dazugehört)
     ...statOptions.filter((o) => o.name !== "Biss" || canBite(nature?.race)).map((o): PickerItem =>
       o.category === "Talent" && isAttackTalent(o.name)
-        ? { name: o.name, label: o.name, value: o.value, kind: "Kampf", sub: "Angriff, unten das Ziel wählen" }
+        ? { name: o.name, label: o.name, value: combat?.values[o.name] ?? o.value, kind: "Kampf", sub: "Angriffswert + W100, unten das Ziel wählen" }
         : { name: o.name, label: o.name, value: o.value, kind: o.category },
     ),
     ...spellList.map((o): PickerItem => ({ name: o.name, label: o.name.replace(SPELL_PREFIX, ""), value: o.value, kind: "Zauber", sub: `Stufe ${o.level} · ${o.cost} Kraft` })),
@@ -148,6 +150,23 @@ export function DiceRollForm({
       cancelled = true;
     };
   }, [sheetUrl, writerId, worldId, sheetVersion]);
+
+  // Kampfwerte laden, neu bei anderem Ziel, Pflock oder geänderten Zuständen
+  const fights = hasCombat(talents);
+  useEffect(() => {
+    if (!fights) return;
+    let cancelled = false;
+    const load = () =>
+      getCombatPreview(storyPostId, writerId, target || null, specialOn).then((preview) => {
+        if (!cancelled) setCombat(preview);
+      });
+    void load();
+    window.addEventListener(CONDITIONS_EVENT, load);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(CONDITIONS_EVENT, load);
+    };
+  }, [fights, storyPostId, writerId, target, specialOn, state]);
 
   // Zustände laden, auch nach jeder Änderung über dem Schreibfeld
   useEffect(() => {
@@ -302,11 +321,41 @@ export function DiceRollForm({
       )}
       {/* Der Wert kommt nur aus dem Charakterbogen; ohne Auswahl ist es ein einfacher Wurf ohne Erfolg/Misserfolg */}
       {value !== "" && <input type="hidden" name="value" value={value} />}
-      <div className="flex gap-3">
+      {isAttack && <input type="hidden" name="die" value={100} />}
+      {isAttack && combat && (
+        <div className="-mt-1 flex flex-col gap-2 rounded-lg border border-line bg-surface px-3 py-2.5 text-sm text-fg-soft" role="status">
+          <p>
+            Dein Angriff: <span className="font-medium tabular-nums text-fg">W100 + {combat.values[statName]}</span>
+            {combat.target && (
+              <>
+                {" "}
+                gegen Abwehr <span className="font-medium tabular-nums text-fg">{combat.target.defense}</span>
+                {combat.target.hardness > 0 && !(special === "pflock") && (
+                  <>
+                    , Härte <span className="font-medium tabular-nums text-fg">{combat.target.hardness}</span>
+                  </>
+                )}
+              </>
+            )}
+          </p>
+          {combat.target && (
+            <>
+              <div className="h-2 overflow-hidden rounded-full bg-surface-2" aria-hidden>
+                <div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${combat.target.chance[statName]}%` }} />
+              </div>
+              <p className="text-xs">
+                Chance zu verletzen: <span className="font-medium text-fg">{combat.target.chance[statName]} %</span>
+                {stateText ? ` (Zustände eingerechnet: ${stateText})` : ""}
+              </p>
+            </>
+          )}
+        </div>
+      )}
+      <div className={isAttack ? "hidden" : "flex gap-3"}>
         <label className="flex w-24 flex-col gap-1 text-sm text-fg-soft">
           Würfel
           <select
-            name="die"
+            name={isAttack ? undefined : "die"}
             value={die}
             onChange={(e) => setDie(Number(e.target.value))}
             className="rounded-md border border-line bg-app px-3 py-2 text-fg outline-none focus:border-accent"
@@ -326,12 +375,12 @@ export function DiceRollForm({
           {spellInfo.price && <span className="mt-0.5 block">Dieser Zauber verlangt einen Preis. Welcher, wird beim Wurf zufällig bestimmt und steht im Eintrag (bei Misserfolg etwas härter).</span>}
         </p>
       )}
-      {exhausted && (
+      {exhausted && !isAttack && (
         <p className="-mt-1 rounded-lg border border-line bg-surface px-3 py-2 text-xs text-fg-soft">
           Ausgelaugt (keine Magiekraft mehr): <span className="font-medium text-fg">{formatModifier(EXHAUSTED_PENALTY)} auf diese Probe</span>
         </p>
       )}
-      {value !== "" && stateText && (
+      {value !== "" && !isAttack && stateText && (
         <p className="-mt-1 rounded-lg border border-line bg-surface px-3 py-2 text-xs text-fg-soft">
           Zustände: {stateText}
           <span className="mt-0.5 block font-medium text-fg">{stateModifier === 0 ? "Ändert an dieser Probe nichts." : `${formatModifier(stateModifier)} auf diese Probe`}</span>
@@ -360,7 +409,7 @@ export function DiceRollForm({
           <span>
             {specialKind === "pflock" ? "Mit Pflock oder Feuer" : "Jagdgesicht zeigen (Drohung)"}
             <span className="block text-xs text-muted">
-              {specialKind === "pflock" ? "Gegen Vampire richtet ein Treffer eine Stufe mehr an." : "Gelingt es, greift dich das Ziel um 2 schwerer an, bis es selbst wieder schreibt."}
+              {specialKind === "pflock" ? "Gegen Vampire: +40 auf den Angriff, und ihre Härte zählt nicht." : "Gelingt es, greift dich das Ziel mit −10 an, bis es selbst wieder schreibt."}
             </span>
           </span>
         </label>

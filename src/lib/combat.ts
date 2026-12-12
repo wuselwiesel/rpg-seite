@@ -1,6 +1,8 @@
-// Kampf (Bloodlines, docs/vorschlag-bloodlines.md): Angriff mit einem Kampftalent „Gegen wen?“, Abwehr durch das Ziel,
-// Schaden über den Zustand „Verletzt“ (keine Lebenspunkte), Rückzug beendet den Kampf. Gilt in jeder Welt, deren Talentliste
-// die Kampftalente enthält. Alle Zahlen stehen nur hier; der Server rechnet, die Oberfläche zeigt nur an.
+// Kampf (Bloodlines, docs/vorschlag-bloodlines.md): Angriff mit einem Kampftalent gegen einen Charakter. Nur wer angreift, würfelt
+// (W100 + Angriff gegen die feste Abwehr des Ziels, abzüglich seiner Härte); der Treffer steht sofort fest. Schaden über den Zustand
+// „Verletzt“ (keine Lebenspunkte), Rückzug beendet den Kampf. Gilt in jeder Welt, deren Talentliste die Kampftalente enthält.
+// Alle Zahlen stehen nur hier; der Server rechnet, die Oberfläche zeigt nur an.
+import { STAGED_NATURES } from "@/lib/nature-stages";
 import type { TalentDef } from "@/lib/talents";
 
 // Die vier Talente, die eine Welt für den Kampf in ihre Talentliste aufnimmt
@@ -11,44 +13,117 @@ export const COMBAT_TALENTS: TalentDef[] = [
   { name: "Biss", attrs: ["KK", "GE"] },
 ];
 
+export const isCombatTalent = (name: string): boolean => COMBAT_TALENTS.some((t) => t.name === name);
+export const DODGE_TALENT = "Ausweichen";
+
 // Mit diesen Talenten greift man an (Ausweichen ist nur Abwehr)
 export const ATTACK_TALENTS = ["Nahkampf", "Waffenkampf", "Biss"];
 export const isAttackTalent = (statName: string | null | undefined): boolean => !!statName && ATTACK_TALENTS.includes(statName);
 
 // Übernatürliche Wesen: dürfen beißen und richten gegen Menschen und Halbsterbliche mehr an
 const SUPERNATURAL = new Set(["blungeb", "blgeb", "bladel", "bllyk", "blhybrid", "werwolf", "vampir", "hybrid"]);
-const FRAGILE = new Set(["", "none", "blmensch", "blhalb"]);
 // Vampire (für Pflock und Feuer, Hybridgift) und wer beim Biss trinkt (Vampire und Hybride)
 const VAMPIRES = new Set(["blungeb", "blgeb", "bladel", "vampir"]);
 export const isVampire = (race: string | null | undefined): boolean => VAMPIRES.has(race ?? "");
 export const drinksBlood = (race: string | null | undefined): boolean => isVampire(race) || race === "blhybrid" || race === "hybrid";
 export const canBite = (race: string | null | undefined): boolean => SUPERNATURAL.has(race ?? "");
 
-export type DefenseChoice = "ausweichen" | "parieren" | "einstecken";
-// stat: Wert aus dem Bogen des Ziels; bonus: Erschwernis der Abwehrart
-export const DEFENSES: { id: DefenseChoice; label: string; stat: string; bonus: number; hint: string }[] = [
-  { id: "ausweichen", label: "Ausweichen", stat: "Ausweichen", bonus: 0, hint: "Gelingt es, geht der Angriff ins Leere." },
-  { id: "parieren", label: "Parieren", stat: "Nahkampf", bonus: -2, hint: "Mit Nahkampf, um 2 schwerer. Gelingt es, geht der Angriff ins Leere." },
-  { id: "einstecken", label: "Einstecken", stat: "Konstitution", bonus: 0, hint: "Der Treffer kommt durch, gelingt der Wurf, aber eine Stufe leichter." },
-];
-export const defenseOf = (id: string): (typeof DEFENSES)[number] | null => DEFENSES.find((d) => d.id === id) ?? null;
+// ---- Kampfwerte (Angriff, Abwehr, Härte) ----
+// Angriff = 2 × Talent + Stärke + Wesen + Rang + Alter + Bindung; Abwehr = 50 + 2 × Ausweichen + Wesen + Rang + Alter + Bindung.
+// Härte wird vom Überschuss über der Abwehr abgezogen. Blutadel ist sehr mächtig, Hybride noch mächtiger.
+export type Fighter = {
+  race: string;
+  status: string;
+  // Bei Gebundenen die Macht des Meisters: haupt, patron, adel oder abtruennig
+  rank: string;
+  // Körperkraft aus dem Bogen (null = noch nicht eingetragen)
+  strength: number | null;
+  // So viele Gebundene haben diesen Charakter als Meister
+  bound: number;
+};
+export type CombatPart = { label: string; value: number };
+export type CombatValue = { total: number; parts: CombatPart[] };
 
-// Abstand zwischen Wert und Wurf (wie gut die Probe gelungen ist); bei Misserfolg 0
-export const rollMargin = (result: number, effectiveValue: number): number => Math.max(0, effectiveValue - result);
+const BEINGS: Record<string, { bonus: number; hardness: number }> = {
+  blmensch: { bonus: 0, hardness: 0 },
+  blhalb: { bonus: 10, hardness: 5 },
+  blungeb: { bonus: 25, hardness: 10 },
+  blgeb: { bonus: 30, hardness: 25 },
+  bllyk: { bonus: 40, hardness: 20 },
+  bladel: { bonus: 60, hardness: 30 },
+  blhybrid: { bonus: 90, hardness: 40 },
+  // Naturen aus Pinewood, falls eine Welt sie mit Kampftalenten führt
+  vampir: { bonus: 25, hardness: 10 },
+  werwolf: { bonus: 40, hardness: 20 },
+  hybrid: { bonus: 90, hardness: 40 },
+};
+const RANK_BONUS: Record<string, Record<string, number>> = {
+  bladel: { haupt: 15, patron: 10, zeremonie: 5 },
+  blgeb: { haupt: 15, patron: 10, adel: 5 },
+  bllyk: { fuehrer: 10, rudel: 5 },
+  blungeb: { soeldner: 5 },
+  werwolf: { alpha: 10, beta: 5 },
+  vampir: { oberhaupt: 10, mitglied: 5 },
+  hybrid: { erschaffer: 10 },
+};
+// Ein Haupt des Hauses steckt noch etwas mehr weg
+const HEAD_HARDNESS = 5;
+export const DEFENSE_BASE = 50;
+export const BOUND_PER = 3;
+export const BOUND_MAX = 9;
+export const boundBonus = (bound: number): number => Math.min(BOUND_MAX, Math.max(0, bound) * BOUND_PER);
+// Die Macht des Meisters folgt aus seinem Rang im Blutadel
+export const masterPower = (masterRank: string | null | undefined): "haupt" | "patron" | "adel" => (masterRank === "haupt" || masterRank === "patron" ? masterRank : "adel");
 
-// So viele Stufen „Verletzt“ richtet ein gelungener Angriff an, wenn er nicht abgewehrt wird (1 bis 4).
-// wolf: Angreifer in Wolfsgestalt (eine Stufe mehr); stake: Pflock oder Feuer gegen einen Vampir (eine Stufe mehr)
-export function attackStages(p: { margin: number; result: number; attackerRace: string; targetRace: string; wolf?: boolean; stake?: boolean }): number {
-  const strong = p.margin >= 5 || p.result === 1 ? 2 : 1;
-  const extra = (SUPERNATURAL.has(p.attackerRace) && FRAGILE.has(p.targetRace) ? 1 : 0) + (p.wolf ? 1 : 0) + (p.stake && isVampire(p.targetRace) ? 1 : 0);
-  return Math.min(4, strong + extra);
+export const hardnessOf = (f: Pick<Fighter, "race" | "rank">): number => (BEINGS[f.race]?.hardness ?? 0) + (f.race === "bladel" && f.rank === "haupt" ? HEAD_HARDNESS : 0);
+
+// Alter bzw. Erfahrung: 0 bis 10, je nachdem, an welcher Stelle der Status in der Liste der Natur steht
+export function ageBonus(race: string, status: string): number {
+  const list = BEINGS[race] ? (STAGED_NATURES[race]?.statuses ?? []) : [];
+  const at = list.findIndex((s) => s.id === status);
+  return at <= 0 ? 0 : Math.round((at * 10) / (list.length - 1));
 }
 
-// Ergebnis der Abwehr: so viele Stufen kommen an (0 = abgewehrt oder weggesteckt).
-// Gelungenes Ausweichen oder Parieren wehrt immer ganz ab; Einstecken nimmt bei Erfolg eine Stufe weg.
-export function defendedStages(p: { choice: DefenseChoice; success: boolean; stages: number }): number {
-  if (!p.success) return p.stages;
-  return p.choice === "einstecken" ? Math.max(0, p.stages - 1) : 0;
+function combatValue(f: Fighter, base: CombatPart[], beingShare: number): CombatValue {
+  const rank = RANK_BONUS[f.race]?.[f.rank] ?? 0;
+  const parts = [
+    ...base,
+    { label: "Wesen", value: Math.round((BEINGS[f.race]?.bonus ?? 0) * beingShare) },
+    { label: f.race === "blgeb" ? "Meister" : "Rang", value: rank },
+    { label: "Alter", value: ageBonus(f.race, f.status) },
+    { label: "Gebundene", value: boundBonus(f.bound) },
+  ].filter((p, i) => i === 0 || p.value !== 0);
+  return { total: parts.reduce((sum, p) => sum + p.value, 0), parts };
+}
+
+// Stärke zählt bei übernatürlichen Wesen zusätzlich, beim Schlagen und Beißen. Bei Waffen zählt das Wesen nur halb.
+const STRENGTH_TALENTS = ["Nahkampf", "Biss"];
+export function attackValue(stat: string, talent: number, f: Fighter): CombatValue {
+  const strength = SUPERNATURAL.has(f.race) && STRENGTH_TALENTS.includes(stat) ? (f.strength ?? 0) : 0;
+  return combatValue(f, [{ label: "Können", value: 2 * talent }, { label: "Stärke", value: strength }], stat === "Waffenkampf" ? 0.5 : 1);
+}
+export function defenseValue(dodge: number, f: Fighter): CombatValue {
+  return combatValue(f, [{ label: "Grundwert", value: DEFENSE_BASE }, { label: "Ausweichen", value: 2 * dodge }], 1);
+}
+
+// Zustände, Jagdgesicht und Rune zählen im Kampf fünffach (W100 statt W20)
+export const COMBAT_FACTOR = 5;
+export const LUCKY_ROLL = 96;
+
+// So viele Stufen „Verletzt“ richtet ein Angriff an (0 = abgewehrt oder ganz weggesteckt, höchstens 4).
+// ignoreHardness: Pflock oder Feuer gegen Vampire; extra: Wolfsgestalt; sure: das Ziel kann nicht abwehren
+export function attackStages(p: { roll: number; value: number; defense: number; hardness: number; ignoreHardness?: boolean; extra?: number; sure?: boolean }): number {
+  const margin = p.roll + p.value - p.defense - (p.ignoreHardness ? 0 : p.hardness);
+  let stages = margin <= 0 ? 0 : margin <= 30 ? 1 : margin <= 60 ? 2 : 3;
+  // Glückstreffer und wehrlose Ziele: mindestens eine Stufe
+  if (stages === 0 && (p.roll >= LUCKY_ROLL || p.sure)) stages = 1;
+  return stages === 0 ? 0 : Math.min(4, stages + (p.extra ?? 0));
+}
+// Chance in Prozent, dass der Angriff verletzt
+export function hitChance(p: Omit<Parameters<typeof attackStages>[0], "roll">): number {
+  let hits = 0;
+  for (let roll = 1; roll <= 100; roll++) if (attackStages({ ...p, roll }) > 0) hits++;
+  return hits;
 }
 
 // Stufen des Zustands „Verletzt“ (wie CONDITION_LEVELS); darüber hinaus ist man kampfunfähig
@@ -82,9 +157,13 @@ export type CombatAttack = {
   createdAt: string;
   // geschriebene Beiträge seither (für „Treffen lassen“)
   laterEntries: number;
+  // seither hat sich ein Beteiligter zurückgezogen
+  over: boolean;
+  // Treffer, den das Ziel noch mit einem Glückspunkt neu würfeln lassen kann
+  luckOpen: boolean;
 };
 
-export const STATUS_LABELS: Record<AttackStatus, string> = { open: "wartet auf Abwehr", blocked: "abgewehrt", hit: "getroffen", void: "Kampf beendet" };
+export const STATUS_LABELS: Record<AttackStatus, string> = { open: "noch offen", blocked: "abgewehrt", hit: "getroffen", void: "Kampf beendet" };
 
 // ---- Erholen (docs/vorschlag-bloodlines.md 4.3) ----
 // Wer verletzt ist, kann sich erholen: Für `needed` geschriebene Nachrichten in der Szene (von allen, Würfe zählen nicht) greift er nicht an
@@ -125,10 +204,10 @@ export const lockedHint = (conditionId: string): string => (conditionId === "run
 
 // ---- Besonderheiten der Wesen (docs/vorschlag-bloodlines.md 4.4) ----
 
-// Wolfsgestalt (Zustand): Lykanthropen ab Wut, Erregung oder Vollmond „Mittel“, Hybride jederzeit. Nahkampf und Biss +2, Treffer eine Stufe mehr,
+// Wolfsgestalt (Zustand): Lykanthropen ab Wut, Erregung oder Vollmond „Mittel“, Hybride jederzeit. Nahkampf und Biss +10, Treffer eine Stufe mehr,
 // keine Waffen. Bei „Erste Verwandlungen“ geht der erste Angriff erst nach einer geschriebenen Nachricht.
 export const WOLF_FORM = "wolfsgestalt";
-export const WOLF_ATTACK_BONUS = 2;
+export const WOLF_ATTACK_BONUS = 10;
 export const WOLF_TALENTS = ["Nahkampf", "Biss"];
 const WOLF_TRIGGERS = ["wut", "erregung", "vollmond"];
 const STRONG_ENOUGH = new Set(["mittel", "stark", "sehr_stark"]);
@@ -144,14 +223,15 @@ export const wolfPause = (race: string | null | undefined, status: string | null
 // Trinken: Biss-Treffer eines Vampirs oder Hybriden heilt eine Stufe „Verletzt“ (Halbsterbliche zwei) und senkt den Blutdurst um eine
 export const drinkHeal = (targetRace: string | null | undefined): number => (targetRace === "blhalb" ? 2 : 1);
 
-// Jagdgesicht (Blutadel): Charisma gegen jemanden; gelingt es, greift der Bedrohte den Blutadeligen um 2 schwerer an,
+// Jagdgesicht (Blutadel): Charisma gegen jemanden; gelingt es, greift der Bedrohte den Blutadeligen mit −10 an,
 // bis er selbst wieder einen Beitrag schreibt
-export const THREAT_PENALTY = -2;
+export const THREAT_PENALTY = -10;
 export const canThreaten = (race: string | null | undefined): boolean => race === "bladel";
 export const THREAT_STAT = "Charisma";
 
-// Pflock oder Feuer: Waffenkampf gegen einen Vampir richtet eine Stufe mehr an
+// Pflock oder Feuer: Waffenkampf gegen einen Vampir bekommt +40, und dessen Härte zählt nicht
 export const STAKE_TALENT = "Waffenkampf";
+export const STAKE_BONUS = 40;
 
 // Rune (Gebundene): der Meister aktiviert sie; alle Würfe des Gebundenen um 2 schwerer, bis er selbst wieder einen Beitrag schreibt
 export const RUNE = "rune";
@@ -174,24 +254,16 @@ export function healthOf(conditions: { condition_id: string; level: string }[]):
 // Kampf gibt es in Welten, deren Talentliste ein Angriffstalent enthält
 export const hasCombat = (talents: { name: string }[]): boolean => talents.some((t) => ATTACK_TALENTS.includes(t.name));
 
-// Würfeleintrag einer Abwehr: „Zustände → Ergebnis“ (ältere Einträge haben nur das Ergebnis samt Zuständen)
+// Würfeleintrag im Kampf: „Zustände → Ergebnis“ (ältere Einträge haben nur das Ergebnis samt Zuständen)
 export const COMBAT_OUTCOME_SEP = " → ";
 export function splitCombatCondition(text: string | null, kind: string | null): { conditions: string | null; outcome: string | null } {
   if (!text) return { conditions: null, outcome: null };
-  if (kind !== "defense" && kind !== "recover") return { conditions: text, outcome: null };
+  if (kind !== "attack" && kind !== "defense" && kind !== "recover") return { conditions: text, outcome: null };
   const at = text.lastIndexOf(COMBAT_OUTCOME_SEP);
-  return at < 0 ? { conditions: null, outcome: text } : { conditions: text.slice(0, at), outcome: text.slice(at + COMBAT_OUTCOME_SEP.length) };
+  // Ältere Angriffe ohne „→“ tragen nur ihre Zustände
+  if (at < 0) return kind === "attack" ? { conditions: text, outcome: null } : { conditions: null, outcome: text };
+  return { conditions: text.slice(0, at), outcome: text.slice(at + COMBAT_OUTCOME_SEP.length) };
 }
 
-// ---- Kampfmacht ----
-// Der Blutadel ist im Kampf stärker als Ungebundene und Gebundene, je höher der Rang, desto mehr (auf Angriff und Abwehr).
 // Ein Gebundener, der den eigenen Meister angreift, tut sich schwer: die Bindung hält die Hand zurück.
-export const MIGHT_BY_RANK: Record<string, number> = { haupt: 3, patron: 2, zeremonie: 1, mitglied: 1 };
-export const AGAINST_MASTER = -3;
-// Wer Gebundene hat (ihr Meister), bekommt je Gebundenem +1, höchstens BOUND_MIGHT_MAX
-export const BOUND_MIGHT_MAX = 3;
-export const boundMight = (bound: number): number => Math.min(Math.max(0, bound), BOUND_MIGHT_MAX);
-export function combatMight(race: string | null | undefined, rank: string | null | undefined, bound = 0): number {
-  return (race === "bladel" ? (MIGHT_BY_RANK[rank ?? ""] ?? 1) : 0) + boundMight(bound);
-}
-export const mightText = (might: number) => `Kampfmacht ${might > 0 ? "+" : ""}${might}`;
+export const AGAINST_MASTER = -20;

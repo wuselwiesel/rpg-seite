@@ -162,13 +162,16 @@ export default async function StoryPostDetailPage({
   ]);
   const { data: branchRows } = await supabase.from("scene_branches").select("id, name, color, from_entry_id").eq("story_post_id", id).order("created_at").returns<SceneBranch[]>();
   // Kampf: Angriffe der Szene und ihr Stand (offene mit der Zahl geschriebener Beiträge seither, für „Treffen lassen“)
-  const { data: attackRows } = await supabase
-    .from("combat_attacks")
-    .select("entry_id, attacker_id, target_id, talent, status, created_at")
-    .eq("story_post_id", id)
-    .order("created_at", { ascending: false })
-    .limit(200)
-    .returns<{ entry_id: string; attacker_id: string; target_id: string; talent: string; status: CombatAttack["status"]; created_at: string }[]>();
+  const [{ data: attackRows }, { data: retreatRows }] = await Promise.all([
+    supabase
+      .from("combat_attacks")
+      .select("entry_id, attacker_id, target_id, talent, status, created_at, margin, story_entries(roll_die)")
+      .eq("story_post_id", id)
+      .order("created_at", { ascending: false })
+      .limit(200)
+      .returns<{ entry_id: string; attacker_id: string; target_id: string; talent: string; status: CombatAttack["status"]; created_at: string; margin: number; story_entries: { roll_die: number | null } | null }[]>(),
+    supabase.from("story_entries").select("character_id, created_at").eq("story_post_id", id).eq("combat_kind", "retreat").returns<{ character_id: string; created_at: string }[]>(),
+  ]);
   const combatAttacks: CombatAttack[] = await Promise.all(
     (attackRows ?? []).map(async (a) => {
       const later =
@@ -184,7 +187,11 @@ export default async function StoryPostDetailPage({
                 .or(NOT_CHAPTER)
             ).count ?? 0)
           : 0;
-      return { entryId: a.entry_id, attackerId: a.attacker_id, targetId: a.target_id, talent: a.talent, status: a.status, createdAt: a.created_at, laterEntries: later };
+      // Rückzug eines Beteiligten danach: der Kampf um diesen Angriff ist vorbei
+      const over = (retreatRows ?? []).some((r) => r.created_at > a.created_at && (r.character_id === a.attacker_id || r.character_id === a.target_id));
+      // Glückspunkt gegen den Treffer: nur W100-Angriffe und noch nicht genutzt
+      const luckOpen = a.status === "hit" && a.story_entries?.roll_die === 100 && a.margin < 20;
+      return { entryId: a.entry_id, attackerId: a.attacker_id, targetId: a.target_id, talent: a.talent, status: a.status, createdAt: a.created_at, laterEntries: later, over, luckOpen };
     }),
   );
   const sceneMasks = maskRows ?? [];
