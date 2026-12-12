@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findLocationPageId } from "./location-link";
+import { canonicalLocation, findLocationPageId, placeKey } from "./location-link";
 
 const pages = [
   { id: "a", title: "Das Gutshaus Blackwood", aliases: ["Blackwood-Anwesen"] },
@@ -25,5 +25,19 @@ describe("findLocationPageId", () => {
     expect(findLocationPageId(pages, null)).toBeNull();
     expect(findLocationPageId(pages, "  ")).toBeNull();
     expect(findLocationPageId([], "Hafen")).toBeNull();
+  });
+});
+
+describe("placeKey", () => {
+  it("behandelt Apostrophe, Großschreibung und Leerzeichen als gleich", () => {
+    expect(placeKey("Lucian's Haus")).toBe(placeKey("Lucians Haus"));
+    expect(placeKey("Lucian’s  Haus ")).toBe(placeKey("lucians haus"));
+    expect(placeKey("Lucians Haus")).not.toBe(placeKey("Lucians Hof"));
+    expect(findLocationPageId([{ id: "l", title: "Lucian's Haus" }], "Lucians Haus")).toBe("l");
+  });
+
+  it("übernimmt die Schreibweise der ältesten passenden Seite", () => {
+    expect(canonicalLocation(["Lucian's Haus", "Lucians Haus"], "lucians haus")).toBe("Lucian's Haus");
+    expect(canonicalLocation(["Hafen"], "Alte Mühle")).toBe("Alte Mühle");
   });
 });

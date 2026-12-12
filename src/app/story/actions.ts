@@ -1,5 +1,6 @@
 "use server";
 
+import { canonicalLocation, placeKey } from "@/lib/location-link";
 import { isMaskKey, maskIdFromKey, maskKey, type OwnMask, maskedRollValues } from "@/lib/scene-mask";
 import { getOwnMasks, getWriterMask } from "@/lib/scene-mask-server";
 import { cradleLabel, rollCradle, yesNoAnswer } from "@/lib/cradle";
@@ -81,6 +82,13 @@ async function createSceneEvent(worldId: string, storyPostId: string, title: str
   if (error) console.error("Ereignis zur Szene nicht angelegt:", error);
 }
 
+// Gibt es zu dem Ort schon eine Seite mit nur anderer Schreibweise (Apostroph, Groß- und Kleinschreibung), übernimmt die Szene deren Namen
+async function canonicalPlaceName(supabase: SupabaseClient, worldId: string, location: string | null): Promise<string | null> {
+  if (!location) return location;
+  const { data } = await supabase.from("wiki_pages").select("title").eq("world_id", worldId).order("created_at", { ascending: true });
+  return canonicalLocation((data ?? []).map((p) => p.title as string), location);
+}
+
 // Zu jedem bei einer Szene angegebenen Ort gibt es automatisch einen leeren Wiki-Eintrag
 // (Kategorie "ort"), den man dann füllen kann - legt nichts doppelt an, Titel-Vergleich
 // ist case-insensitiv.
@@ -94,13 +102,8 @@ async function ensureLocationWikiPage(
   if (!title) return;
   // Egal in welchem Ordner oder welcher Kategorie: gibt es eine Seite mit diesem Titel oder Alternativnamen, nichts anlegen.
   const { data: existing } = await supabase.from("wiki_pages").select("title, aliases").eq("world_id", worldId);
-  const wanted = title.toLowerCase();
-  if (
-    (existing ?? []).some(
-      (p) => p.title.toLowerCase() === wanted || ((p.aliases as string[] | null) ?? []).some((a) => a.toLowerCase() === wanted),
-    )
-  )
-    return;
+  const wanted = placeKey(title);
+  if ((existing ?? []).some((p) => placeKey(p.title) === wanted || ((p.aliases as string[] | null) ?? []).some((a) => placeKey(a) === wanted))) return;
   // Neue Orte landen im Ordner "Orte", falls es ihn gibt.
   const { data: folders } = await supabase.from("wiki_folders").select("id, name").eq("world_id", worldId).is("parent_id", null);
   const orte = (folders ?? []).find((f) => f.name.trim().toLowerCase() === "orte");
@@ -207,7 +210,7 @@ export async function createStoryPost(_prevState: string | null, formData: FormD
   }
   const arcId: string | null = arcIds[0] ?? null;
 
-  const location = String(formData.get("location") ?? "").trim().slice(0, 80) || null;
+  const location = await canonicalPlaceName(supabase, activeWorld.id, String(formData.get("location") ?? "").trim().slice(0, 80) || null);
   const sceneTime = await readNewSceneTime(formData, activeWorld.id, title);
   if ("error" in sceneTime) return sceneTime.error;
   const shortSummary = String(formData.get("short_summary") ?? "").replace(/\s+/g, " ").trim().slice(0, 300) || null;
@@ -665,7 +668,7 @@ export async function startNextScene(previousId: string, formData: FormData): Pr
 
   if (await getWriterMask(supabase, previousId, characterId)) return { error: "Dieser Charakter ist hier verborgen. Enttarne ihn zuerst oder beginne die neue Szene mit einem anderen." };
 
-  const location = String(formData.get("location") ?? "").trim().slice(0, 80) || null;
+  const location = await canonicalPlaceName(supabase, prev.world_id, String(formData.get("location") ?? "").trim().slice(0, 80) || null);
   const sceneTime = await readNewSceneTime(formData, prev.world_id, title);
   if ("error" in sceneTime) return { error: sceneTime.error };
 
@@ -1103,7 +1106,7 @@ export async function updateStoryMeta(
   const sceneDates = await readSceneDates(dateForm, post.world_id);
   if (sceneDates.error !== null) return sceneDates.error;
 
-  const trimmedLocation = location.trim().slice(0, 80) || null;
+  const trimmedLocation = await canonicalPlaceName(supabase, post.world_id, location.trim().slice(0, 80) || null);
   const c = sceneDates.columns;
   // Ort, Zeit, Datum und Kurzbeschreibung dürfen alle ändern, die in der Welt mitspielen (RPC set_scene_meta)
   const { error } = await supabase.rpc("set_scene_meta", {

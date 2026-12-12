@@ -1157,3 +1157,5 @@ Meldung der Nutzerin („am Handy verschwindet der geschriebene Text, auch als W
 - Kampfmacht (`combatMight` in `src/lib/combat.ts`): Blutadel nach Rang +1 bis +3, jeder Meister +1 je Gebundenem (höchstens +3), auf Angriff und Abwehr; Gebundener gegen eigenen Meister −3. Gebundene zählt `src/lib/bound-characters.ts` über `character_sheets.data->>natureMaster`; der ChaBo zeigt die Kampfmacht unter dem Abzeichen.
 - Würfeleinträge zweizeilig (Wurf oben, Zustände darunter, Ergebnis der Abwehr mit „→“); neue Abwehr-Einträge speichern `Zustände → Ergebnis` (`splitCombatCondition`).
 - Würfelauswahl: Reiter „Kampf“ mit den Angriffstalenten (Biss nur, wenn die Natur beißen kann); ein Angriff braucht immer einen Charakter als Ziel (Formular sperrt, `prepareAttack` lehnt ab).
+
+**Orte: Schreibweisen zählen als derselbe Ort (13. Dezember):** `placeKey` in `lib/location-link.ts` ignoriert Apostrophe (' ’ ‘ ´), Groß-/Kleinschreibung und doppelte Leerzeichen; `ensureLocationWikiPage` legt damit keine zweite Seite an, und beim Anlegen, Fortsetzen und Ändern einer Szene übernimmt der Ort die Schreibweise der ältesten passenden Wiki-Seite (`canonicalPlaceName`).
