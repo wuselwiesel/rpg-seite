@@ -24,8 +24,21 @@ self.addEventListener("push", (event) => {
   // Gleiches Tag ersetzt die vorige Meldung (gebündelte Likes/Kommentare/Reaktionen).
   if (data.tag) options.tag = data.tag;
 
-  event.waitUntil(self.registration.showNotification(title, options));
+  event.waitUntil(Promise.all([self.registration.showNotification(title, options), updateBadge()]));
 });
+
+// Rote Zahl am App-Symbol: in wie vielen Szenen du dran bist
+async function updateBadge() {
+  if (!self.navigator?.setAppBadge) return;
+  try {
+    const response = await fetch("/api/badge", { cache: "no-store" });
+    if (!response.ok || response.redirected) return;
+    const { count } = await response.json();
+    await (count > 0 ? self.navigator.setAppBadge(count) : self.navigator.clearAppBadge());
+  } catch {
+    // Die Meldung ist wichtiger als die Zahl
+  }
+}
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();

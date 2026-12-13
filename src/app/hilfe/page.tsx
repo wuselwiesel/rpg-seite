@@ -586,6 +586,9 @@ export default async function HelpPage() {
           <li>
             <strong>Push stummschalten:</strong> Einzelne Welten oder Figuren stellst du unter „Stumm schalten“ ab; die Glocke zeigt sie trotzdem, solange der Schalter oben aus ist.
           </li>
+          <li>
+            <strong>Zahl am App-Symbol:</strong> Hast du Wortwinkel als App installiert (Dock am Computer, Home-Bildschirm am Handy), steht am Symbol, in wie vielen Szenen du gerade dran bist, über alle Welten. Sie wird aktualisiert, wenn eine Push-Meldung ankommt oder die App offen ist. Dafür müssen Mitteilungen samt Kennzeichen für die App erlaubt sein; die App kann das Symbol nicht hüpfen lassen.
+          </li>
         </ul>
       </Section>
 

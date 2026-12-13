@@ -103,6 +103,7 @@ import { OfflineBanner } from "@/components/offline-banner";
 import { KeyboardFix } from "@/components/keyboard-fix";
 import { WikiPreviewLayer } from "@/components/wiki-preview-layer";
 import { ServiceWorkerRegister } from "@/components/service-worker-register";
+import { AppBadge } from "@/components/app-badge";
 import { PushSync } from "@/components/push-sync";
 import { AppTour } from "@/components/app-tour";
 import { IconTips } from "@/components/icon-tips";
@@ -369,6 +370,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <DefaultFontSync loggedIn={accountFont.loggedIn} accountFontId={accountFont.fontId} />
         <ServiceWorkerRegister />
         <PushSync />
+        <AppBadge />
         <WikiPreviewLayer />
         <KeyboardFix />
         <OfflineBanner />

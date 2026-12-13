@@ -26,6 +26,7 @@ export function LogoutForm() {
           /* Abmelden hat Vorrang */
         }
         navigator.serviceWorker?.controller?.postMessage("clear-caches");
+        void (navigator as { clearAppBadge?: () => Promise<void> }).clearAppBadge?.().catch(() => {});
         released.current = true;
         form.requestSubmit();
       }}
