@@ -35,16 +35,18 @@ export type RosterMember = { id: string; name: string; hasCharacter: boolean };
 const PAGE = 40;
 
 const FILTERS: { key: RosterStatus; label: string }[] = [
-  { key: "free", label: "Frei" },
+  { key: "free", label: "Zu vergeben" },
   { key: "taken", label: "Vergeben" },
   { key: "review", label: "Zur Prüfung" },
   { key: "mine", label: "Meine" },
   { key: "npc", label: "NPCs" },
 ];
 
+// „Zu vergeben“: alles, was man anfragen kann (ohne Spieler:in, freigegebene NPCs und Charaktere, die jemand abgeben will).
 // „Vergeben“ heißt: hat eine:n Spieler:in, also auch die eigenen Charaktere
 function matchesFilter(c: RosterCharacter, filter: "all" | RosterStatus) {
   if (filter === "all") return true;
+  if (filter === "free") return c.status === "free" || c.claimable;
   if (filter === "taken") return c.status === "taken" || c.status === "mine";
   return c.status === filter;
 }
@@ -99,6 +101,7 @@ export function WorldRoster({
     const m = new Map<string, number>([["all", characters.length]]);
     for (const c of characters) m.set(c.status, (m.get(c.status) ?? 0) + 1);
     m.set("taken", (m.get("taken") ?? 0) + (m.get("mine") ?? 0));
+    m.set("free", characters.filter((c) => matchesFilter(c, "free")).length);
     return m;
   }, [characters]);
   const speciesOptions = useMemo(() => [...new Set(characters.map((c) => c.species).filter((s): s is string => !!s))].sort((a, b) => a.localeCompare(b, "de")), [characters]);
@@ -155,7 +158,7 @@ export function WorldRoster({
               ))}
             </ul>
           )}
-          <p className="mt-2 text-xs text-muted">Biete ihnen einen freien Charakter an (Filter „Frei“, „Einer Person anbieten“).</p>
+          <p className="mt-2 text-xs text-muted">Biete ihnen einen freien Charakter an (Filter „Zu vergeben“, „Einer Person anbieten“).</p>
         </div>
       )}
 
