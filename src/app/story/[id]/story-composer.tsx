@@ -325,9 +325,9 @@ export function StoryComposer({
 
   return (
     <div className="flex flex-col gap-3">
-      {/* Wie zwischen zwei Nachrichten, hier hinter der letzten: mit Maus erst beim Überfahren, am Handy immer zu sehen */}
+      {/* Wie zwischen zwei Nachrichten, hier hinter der letzten: mit Maus erst beim Überfahren, am Handy erst nach Antippen einer Nachricht */}
       {mode !== "chat" && (
-        <div className="relative -mb-3 h-4 [@media(hover:hover)]:h-0">
+        <div data-chapter-gap="" data-open={chapterStep !== "closed" ? "" : undefined} className="chapter-gap relative -mb-3 h-4 [@media(hover:hover)]:h-0">
           <button
             type="button"
             onClick={() => setChapterStep((v) => (v === "closed" ? "choose" : "closed"))}
