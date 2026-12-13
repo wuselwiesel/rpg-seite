@@ -33,7 +33,28 @@ describe("sendPushToUser", () => {
     expect(sendNotification).toHaveBeenCalledWith(
       { endpoint: subscription.endpoint, keys: { p256dh: "p", auth: "a" } },
       JSON.stringify(payload),
+      { timeout: 8000, TTL: 86400, urgency: "high" },
     );
+  });
+
+  it("versucht es bei einem Serverfehler ein zweites Mal und meldet den Fehler", async () => {
+    sendNotification.mockRejectedValueOnce({ statusCode: 503, body: "überlastet" }).mockResolvedValueOnce(undefined);
+    await sendPushToUser("user-1", payload);
+    expect(sendNotification).toHaveBeenCalledTimes(2);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("push.example antwortet 503"));
+  });
+
+  it("versucht es bei einer Ablehnung (403) nicht erneut, meldet sie aber", async () => {
+    sendNotification.mockRejectedValue({ statusCode: 403, body: "BadJwtToken" });
+    await sendPushToUser("user-1", payload);
+    expect(sendNotification).toHaveBeenCalledTimes(1);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("403"));
+  });
+
+  it("wiederholt nach einer Zeitüberschreitung", async () => {
+    sendNotification.mockRejectedValue(new Error("Socket timed out"));
+    await sendPushToUser("user-1", payload);
+    expect(sendNotification).toHaveBeenCalledTimes(2);
   });
 
   it("räumt ein totes Abo auf", async () => {
