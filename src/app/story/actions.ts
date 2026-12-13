@@ -3,6 +3,7 @@
 import { canonicalLocation, placeKey } from "@/lib/location-link";
 import { isMaskKey, maskIdFromKey, maskKey, type OwnMask, maskedRollValues } from "@/lib/scene-mask";
 import { getOwnMasks, getWriterMask } from "@/lib/scene-mask-server";
+import { lastOwnWriter, type ReminderEntry, type ReminderWriter } from "@/lib/turn-reminder";
 import { cradleLabel, rollCradle, yesNoAnswer } from "@/lib/cradle";
 import { syncCharacterBadges } from "@/lib/badges-server";
 import { after } from "next/server";
@@ -921,6 +922,28 @@ export async function setStoryTurn(storyPostId: string, characterId: string | nu
   return null;
 }
 
+// Absender der Erinnerung: wer in der Szene zuletzt von den eigenen Charakteren geschrieben hat; erst wenn noch keiner
+// geschrieben hat, der gerade ausgewählte.
+async function reminderWriter(supabase: SupabaseClient, storyPostId: string, userId: string, worldId: string): Promise<ReminderWriter> {
+  const [{ data: recent }, own] = await Promise.all([
+    supabase
+      .from("story_entries")
+      .select("kind, mask_id, branch_id, character:characters!story_entries_character_id_fkey(name, avatar_url, owner_id)")
+      .eq("story_post_id", storyPostId)
+      .order("created_at", { ascending: false })
+      .limit(100)
+      .returns<ReminderEntry[]>(),
+    getOwnMasks(supabase, storyPostId),
+  ]);
+  const last = lastOwnWriter(recent ?? [], userId, own);
+  if (last) return last;
+  const actor = await getActiveCharacterInWorld(userId, worldId);
+  const hidden = actor ? await getWriterMask(supabase, storyPostId, actor) : null;
+  if (hidden) return { name: hidden.label, avatarUrl: null, branchId: null };
+  const { data: writer } = actor ? await supabase.from("characters").select("name, avatar_url").eq("id", actor).maybeSingle() : { data: null };
+  return { name: writer?.name ?? "Jemand", avatarUrl: writer?.avatar_url ?? null, branchId: null };
+}
+
 // Push-Erinnerung an die Person, die dran ist (höchstens alle 30 Minuten pro Szene).
 export async function sendTurnReminder(storyPostId: string): Promise<{ ok: boolean; message: string }> {
   const supabase = await createClient();
@@ -939,14 +962,12 @@ export async function sendTurnReminder(storyPostId: string): Promise<{ ok: boole
     if (own.some((m) => m.id === post.turn_mask_id)) return { ok: false, message: "Du bist selbst dran." };
     const { data: allowed } = await supabase.rpc("touch_turn_reminder", { p_story_post_id: storyPostId });
     if (!allowed) return { ok: false, message: "Du hast vor Kurzem schon erinnert. Warte ein bisschen." };
-    const actorId = await getActiveCharacterInWorld(user.id, post.world_id);
-    const { data: writer } = actorId ? await supabase.from("characters").select("name, avatar_url").eq("id", actorId).maybeSingle() : { data: null };
-    const hidden = actorId ? own.find((m) => m.characterId === actorId) : undefined;
+    const sender = await reminderWriter(supabase, storyPostId, user.id, post.world_id);
     await notifySceneMask(supabase, {
       maskId: post.turn_mask_id,
       type: "turn",
-      actorName: hidden?.label ?? writer?.name ?? "Jemand",
-      actorAvatarUrl: hidden ? null : (writer?.avatar_url ?? null),
+      actorName: sender.name,
+      actorAvatarUrl: sender.avatarUrl,
       message: `wartet in „${post.title}“ auf dich`,
     });
     return { ok: true, message: "Erinnerung gesendet." };
@@ -964,19 +985,19 @@ export async function sendTurnReminder(storyPostId: string): Promise<{ ok: boole
   const { data: allowed } = await supabase.rpc("touch_turn_reminder", { p_story_post_id: storyPostId });
   if (!allowed) return { ok: false, message: "Du hast vor Kurzem schon erinnert. Warte ein bisschen." };
 
-  const actor = await getActiveCharacterInWorld(user.id, post.world_id);
-  const { data: writer } = actor
-    ? await supabase.from("characters").select("name, avatar_url").eq("id", actor).maybeSingle()
-    : { data: null };
-
-  const hidden = actor ? await getWriterMask(supabase, storyPostId, actor) : null;
+  const sender = await reminderWriter(supabase, storyPostId, user.id, post.world_id);
+  let where = `„${await sceneNotificationTitle(supabase, storyPostId, post.title)}“`;
+  if (sender.branchId) {
+    const { data: branch } = await supabase.from("scene_branches").select("name").eq("id", sender.branchId).maybeSingle<{ name: string }>();
+    if (branch?.name) where += ` · „${branch.name}“`;
+  }
   await createNotification(supabase, {
     userId: target.owner_id,
     type: "turn",
-    actorName: hidden?.label ?? writer?.name ?? "Jemand",
-    actorAvatarUrl: hidden ? null : (writer?.avatar_url ?? null),
-    link: `/story/${storyPostId}?as=${post.turn_character_id}&ziel=ende`,
-    message: `wartet in „${await sceneNotificationTitle(supabase, storyPostId, post.title)}“ auf dich`,
+    actorName: sender.name,
+    actorAvatarUrl: sender.avatarUrl,
+    link: `/story/${storyPostId}?as=${post.turn_character_id}&ziel=ende&strang=${sender.branchId ?? "main"}`,
+    message: `wartet in ${where} auf dich`,
     recipientName: target.name,
   });
   return { ok: true, message: `Erinnerung an ${target.name} gesendet.` };
