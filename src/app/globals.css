@@ -2069,7 +2069,7 @@ html[data-menu-open] .chat-bubble-root {
 @media (min-width: 64rem) { html { overscroll-behavior-y: none; } }
 html.has-lights aside.chrome { padding-top: 2.2rem; }
 /* Was am Computer beim Scrollen oben kleben bleibt (Kapitel-Leiste u. a.), hält unter der Lichterkette statt halb darunter */
-@media (min-width: 64rem) { html.has-lights .below-lights { top: 2.2rem; } }
+@media (min-width: 64rem) { html.has-lights .below-lights { top: 1.625rem; } }
 /* Am Handy hängt die Kette in der oberen Leiste und macht sie 24 px höher: Klebendes rückt mit, Sprünge zu einem Kapitel landen noch darunter */
 @media (max-width: 63.99rem) {
   html.has-lights .below-lights { top: calc(57px + 24px); }
