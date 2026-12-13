@@ -5,6 +5,10 @@ import { getUnreadCounts } from "@/lib/chat-reads";
 import { getAccountUnread } from "@/lib/account-chat";
 import { ChatBubble } from "./chat-bubble";
 
+// Konten, denen die Chat-Blase am Handy einmal ausgeschaltet wird (Wunsch der Betreiberin). Der Schalter im Menü bleibt
+// benutzbar: Wer die Blase dort wieder einschaltet, behält sie.
+const PHONE_OFF_ONCE = new Set(["b035c9e6-bf09-409f-a84a-d2936f06a26c"]);
+
 // Lädt nur die ungelesenen Zähler für den Start; die Chatliste holt die Blase erst beim Öffnen.
 export async function ChatBubbleLoader() {
   const supabase = await createClient();
@@ -25,6 +29,7 @@ export async function ChatBubbleLoader() {
   return (
     <ChatBubble
       userId={user.id}
+      offOnPhoneOnce={PHONE_OFF_ONCE.has(user.id)}
       myCharacterIds={myCharacterIds}
       initialRpUnread={rpUnread}
       initialAccountUnread={accountUnread}

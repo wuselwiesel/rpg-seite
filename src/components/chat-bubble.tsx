@@ -19,6 +19,7 @@ import { SearchSelect } from "@/components/search-select";
 export const BUBBLE_ENABLED_KEY = "wortwinkel:chat-bubble";
 export const BUBBLE_CHANGE_EVENT = "wortwinkel:chat-bubble-change";
 const POS_KEY = "wortwinkel:chat-bubble-pos";
+const PHONE_OFF_DONE_KEY = "wortwinkel:chat-bubble-phone-off-done";
 const CHARACTER_KEY = "wortwinkel:chat-bubble-character";
 const SIZE = 56;
 const SCENE_PATH = /^\/story\/[0-9a-f-]{36}\/?$/i;
@@ -62,7 +63,21 @@ export function ChatBubble(props: {
   myCharacterIds: string[];
   initialRpUnread: Record<string, number>;
   initialAccountUnread: Record<string, number>;
+  offOnPhoneOnce?: boolean;
 }) {
+  const { offOnPhoneOnce = false } = props;
+  useEffect(() => {
+    if (!offOnPhoneOnce || !isSmallScreen()) return;
+    try {
+      // Nur beim ersten Mal auf diesem Gerät: danach gilt wieder, was am Schalter eingestellt ist
+      if (localStorage.getItem(PHONE_OFF_DONE_KEY)) return;
+      localStorage.setItem(BUBBLE_ENABLED_KEY, "off");
+      localStorage.setItem(PHONE_OFF_DONE_KEY, "1");
+      window.dispatchEvent(new Event(BUBBLE_CHANGE_EVENT));
+    } catch {
+      /* egal */
+    }
+  }, [offOnPhoneOnce]);
   const enabled = useSyncExternalStore(subscribeEnabled, isBubbleEnabled, () => false);
   const mounted = useSyncExternalStore(
     () => () => {},
