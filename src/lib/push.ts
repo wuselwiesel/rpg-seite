@@ -42,17 +42,40 @@ export async function sendPushToUser(
 
   await Promise.all(
     subscriptions.map(async (sub) => {
-      try {
-        await webpush.sendNotification(
-          { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-          JSON.stringify(payload),
-        );
-      } catch (err) {
-        const statusCode = (err as { statusCode?: number }).statusCode;
-        if (statusCode === 404 || statusCode === 410) {
-          await supabase.rpc("delete_dead_push_subscription", { p_secret: secret, p_endpoint: sub.endpoint });
+      const host = hostOf(sub.endpoint);
+      // Zwei Versuche: eine hängende oder kurz überlastete Push-Stelle (Apple, Google) soll eine Meldung nicht schlucken
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          await webpush.sendNotification(
+            { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+            JSON.stringify(payload),
+            // Ohne Zeitgrenze blieb eine tote Verbindung ewig offen; TTL: Meldungen, die lange nicht ankommen, sind überholt; hoch: sofort zustellen
+            { timeout: SEND_TIMEOUT_MS, TTL: 60 * 60 * 24, urgency: "high" },
+          );
+          return;
+        } catch (err) {
+          const statusCode = (err as { statusCode?: number }).statusCode;
+          if (statusCode === 404 || statusCode === 410) {
+            await supabase.rpc("delete_dead_push_subscription", { p_secret: secret, p_endpoint: sub.endpoint });
+            return;
+          }
+          const retryable = statusCode === undefined || statusCode === 429 || statusCode >= 500;
+          const reason = (err as { body?: string; message?: string }).body || (err as Error).message;
+          console.error(`Push: ${host} antwortet ${statusCode ?? "nicht"} (Versuch ${attempt}/2, ${payload.tag ?? payload.url}): ${String(reason).slice(0, 200)}`);
+          if (!retryable || attempt === 2) return;
+          await new Promise((resolve) => setTimeout(resolve, 800));
         }
       }
     }),
   );
+}
+
+const SEND_TIMEOUT_MS = 8000;
+
+function hostOf(endpoint: string): string {
+  try {
+    return new URL(endpoint).host;
+  } catch {
+    return "unbekannt";
+  }
 }

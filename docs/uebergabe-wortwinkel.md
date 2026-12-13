@@ -1167,3 +1167,12 @@ Meldung der Nutzerin („am Handy verschwindet der geschriebene Text, auch als W
 - **Erinnerung nannte den falschen Charakter (13. Dezember, gemeldet von der Nutzerin):** „… wartet auf dich“ über den Erinnern-Knopf nahm den oben ausgewählten Charakter. Jetzt zählt, mit wem man in der Szene zuletzt geschrieben hat (`src/lib/turn-reminder.ts`), samt Strang in Text und Link.
 - **Menüpunkt „Szenen“ (13. Dezember, Wunsch der Nutzerin):** Im Story-Modus heißt der erste Menüpunkt (und der Link im Wiki-Kopf) „Szenen“ statt „Story“; der Modus oben heißt weiter „Story“.
 - **Filter „Zu vergeben“ (13. Dezember, Wunsch der Nutzerin):** Unter Story → Charaktere ersetzt er „Frei“ und zeigt alles, was man anfragen kann (`claimable` oder ohne Spieler:in).
+
+## Push zuverlässiger, Fehler sichtbar (13. Dezember)
+
+Anlass: Hörnchen meldet „es laggt übel“, Nachrichten gehen nicht raus, Benachrichtigungen kommen mal an, mal nicht.
+
+- **Prüfung (Supabase, letzte 24 h):** Datenbank und API gesund: im Mittel ca. 100 ms, p95 unter 400 ms, praktisch keine Fehler (nur wenige 401/400), 28 von 60 Verbindungen, 34 MB groß, keine Sperren. Die Datenbank ist also vermutlich nicht die Ursache. Auffällig nur: Realtime (`list_changes`) ist mit Abstand der größte Verbraucher (grundlegende Last, normal), Instanz klein (`shared_buffers` ca. 224 MB), einzelne Spitzen von 3–4 s; im Realtime-Protokoll 45× `ClientPresenceRateLimitReached` (Anwesenheit).
+- **Push-Abos:** 10 Abos von 7 Personen, 6 davon bei Apple (`web.push.apple.com`), 4 bei Google.
+- **Änderung `lib/push.ts`:** Zeitgrenze 8 s je Versand (vorher keine, tote Verbindungen blieben offen), Gültigkeit 24 h, Dringlichkeit hoch, ein zweiter Versuch bei Zeitüberschreitung/429/5xx. Jeder Fehler (außer 404/410, das Abo wird dabei wie bisher gelöscht) steht jetzt mit Push-Stelle und Statuscode im Server-Protokoll; vorher wurden alle anderen Fehler verschluckt, darum war nicht zu sehen, warum Meldungen ausblieben.
+- **Offen:** Der App-Server (Hetzner/Coolify) lässt sich von hier aus nicht einsehen: CPU, Arbeitsspeicher, Neustarts und die neuen Push-Fehlerzeilen dort prüfen. Nachfragen bei Hörnchen: welches Gerät (iPhone/Android, App auf dem Home-Bildschirm?), welche Seite, zu welcher Uhrzeit.
