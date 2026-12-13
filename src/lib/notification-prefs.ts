@@ -61,7 +61,8 @@ export async function shouldSuppressPush(
   target: { recipientName?: string | null; recipientCharacterId?: string | null; type?: string },
 ): Promise<boolean> {
   const supabase = await createClient();
-  const { data } = await supabase.rpc("get_notification_prefs", { p_user_id: userId });
+  const { data, error } = await supabase.rpc("notification_prefs_for", { p_secret: process.env.CRON_SECRET ?? "", p_user_id: userId });
+  if (error) console.error("Push: Einstellungen nicht lesbar:", error.message);
   const prefs = (Array.isArray(data) ? data[0] : data) as NotificationPrefs | null | undefined;
   if (!prefs) return false;
   if (inQuietHours(prefs)) return true;

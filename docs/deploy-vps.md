@@ -73,7 +73,7 @@ Aus Vercel kopieren (Settings → Environment Variables). Die Werte nur im Verce
 
 **Nur zur Laufzeit:**
 - `VAPID_PRIVATE_KEY`
-- `CRON_SECRET` (gleicher Wert wie bisher; derselbe steht in der Datenbank-Tabelle `app_secrets`; ohne ihn gehen auch keine Push-Meldungen raus)
+- `CRON_SECRET` (gleicher Wert wie bisher; derselbe steht in der Datenbank-Tabelle `app_secrets`; ohne ihn gibt es weder Benachrichtigungen noch Push-Meldungen)
 - falls genutzt: `GROQ_API_KEY`, `GROQ_MODEL`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `TENOR_API_KEY`, `GIPHY_API_KEY`
 
 `SOURCE_COMMIT` (Versionskennung) setzt Coolify selbst. **Wichtig:** Die VAPID-Schlüssel müssen **genau dieselben** bleiben, sonst verlieren alle Handys ihre Push-Erlaubnis.

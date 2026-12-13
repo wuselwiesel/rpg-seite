@@ -29,7 +29,14 @@ export async function createNotification(
     sendNow?: boolean;
   },
 ) {
-  await supabase.rpc("create_notification", {
+  // Die Datenbank nimmt Benachrichtigungen nur mit dem Server-Geheimnis an
+  const secret = process.env.CRON_SECRET;
+  if (!secret) {
+    console.error("Benachrichtigung: CRON_SECRET fehlt, es wird nichts angelegt.");
+    return;
+  }
+  const { error } = await supabase.rpc("send_notification", {
+    p_secret: secret,
     p_user_id: params.userId,
     p_type: params.type,
     p_actor_name: params.actorName,
@@ -38,6 +45,7 @@ export async function createNotification(
     p_message: params.message,
     p_recipient_name: params.recipientName ?? null,
   });
+  if (error) console.error("Benachrichtigung nicht angelegt:", error.message);
 
   // Die Push-Meldung geht nach der Antwort raus: Der Versand an die Geräte dauert oft Sekunden, niemand soll darauf warten
   const push = () => sendPushToUser(params.userId, {
@@ -51,6 +59,27 @@ export async function createNotification(
   }, { recipientName: params.recipientName, type: params.type });
   if (params.sendNow) await push();
   else await afterResponse(push);
+}
+
+// Meldung an die Person hinter einem verborgenen Profil: die Datenbank stellt zu, ohne zu verraten, wem
+export async function notifySceneMask(
+  supabase: SupabaseServerClient,
+  params: { maskId: string; type: string; actorName: string; actorAvatarUrl: string | null; message: string },
+) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret) {
+    console.error("Benachrichtigung: CRON_SECRET fehlt, es wird nichts angelegt.");
+    return;
+  }
+  const { error } = await supabase.rpc("send_scene_mask_notification", {
+    p_secret: secret,
+    p_mask: params.maskId,
+    p_type: params.type,
+    p_actor_name: params.actorName,
+    p_actor_avatar_url: params.actorAvatarUrl,
+    p_message: params.message,
+  });
+  if (error) console.error("Benachrichtigung nicht angelegt:", error.message);
 }
 
 // Nach der Antwort ausführen; außerhalb einer Anfrage (Tests, Skripte) sofort

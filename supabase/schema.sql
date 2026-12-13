@@ -1770,17 +1770,23 @@ create policy "notification_prefs_own" on public.notification_prefs
   for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 
 -- Für den Push-Versand (Server): Einstellungen der Empfänger:in lesen, ohne dass RLS im Weg ist.
-create or replace function public.get_notification_prefs(p_user_id uuid)
+create or replace function public.notification_prefs_for(p_secret text, p_user_id uuid)
 returns setof public.notification_prefs
-language sql
+language plpgsql
 security definer
 set search_path = public
 stable
 as $$
-  select * from public.notification_prefs where user_id = p_user_id;
+begin
+  if not exists (select 1 from public.app_secrets a where a.key = 'cron' and a.value = p_secret) then
+    raise exception 'Nicht erlaubt' using errcode = '42501';
+  end if;
+  return query select * from public.notification_prefs n where n.user_id = p_user_id;
+end;
 $$;
 
-grant execute on function public.get_notification_prefs(uuid) to authenticated;
+revoke all on function public.notification_prefs_for(text, uuid) from public, anon;
+grant execute on function public.notification_prefs_for(text, uuid) to authenticated;
 
 -- Geheimnisse (nur über security-definer-Funktionen lesbar; keine Policy = kein direkter Zugriff).
 create table if not exists public.app_secrets (
@@ -2578,6 +2584,34 @@ begin
   end if;
 end;
 $$;
+
+
+-- Der Server legt Benachrichtigungen nur hierüber an; create_notification selbst ist für Mitglieder gesperrt (ganz unten).
+create or replace function public.send_notification(
+  p_secret text,
+  p_user_id uuid,
+  p_type text,
+  p_actor_name text,
+  p_actor_avatar_url text,
+  p_link text,
+  p_message text,
+  p_recipient_name text default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not exists (select 1 from public.app_secrets a where a.key = 'cron' and a.value = p_secret) then
+    raise exception 'Nicht erlaubt' using errcode = '42501';
+  end if;
+  perform public.create_notification(p_user_id, p_type, p_actor_name, p_actor_avatar_url, p_link, p_message, p_recipient_name);
+end;
+$$;
+
+revoke all on function public.send_notification(text, uuid, text, text, text, text, text, text) from public, anon;
+grant execute on function public.send_notification(text, uuid, text, text, text, text, text, text) to authenticated;
 
 
 -- ---------------------------------------------------------------------------
@@ -11036,3 +11070,7 @@ end;
 $$;
 revoke all on function public.combat_strike(uuid) from public, anon;
 grant execute on function public.combat_strike(uuid) to authenticated;
+
+-- Nur innerhalb der Datenbank aufrufbar (siehe send_notification). Steht am Ende, weil die
+-- pauschale Freigabe weiter oben sonst wieder greift.
+revoke execute on function public.create_notification(uuid, text, text, text, text, text, text) from public, anon, authenticated;

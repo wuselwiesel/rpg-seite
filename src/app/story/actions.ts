@@ -19,7 +19,7 @@ import { buildSegments, NARRATOR_NAME, NARRATOR_SEGMENT_ID, segmentCharacterIds 
 import { getOwnCharacters, getOwnNpcs } from "@/lib/active-character";
 import { isEmptyRecap, recapToHtml } from "@/lib/recap-html";
 import { extractHashtags } from "@/lib/hashtags";
-import { notifyMentionedCharacterIds, createNotification } from "@/lib/notifications";
+import { notifyMentionedCharacterIds, createNotification, notifySceneMask } from "@/lib/notifications";
 import { DEFAULT_AVATAR_URL } from "@/lib/default-avatar";
 import { parseMentionedCharacterIdsFromHtml } from "@/lib/mentions";
 import { isRateLimited } from "@/lib/rate-limit";
@@ -376,7 +376,7 @@ async function notifyTurn(
   const actorAvatarUrl = neutralActor || hiddenName ? null : (writer?.avatar_url ?? null);
   // Ein verborgenes Profil ist dran: die Datenbank stellt die Meldung zu, ohne zu verraten, wem
   if (isMaskKey(turnCharacterId)) {
-    await supabase.rpc("notify_scene_mask", { p_mask: maskIdFromKey(turnCharacterId), p_type: "turn", p_actor_name: actorName, p_actor_avatar_url: actorAvatarUrl, p_message: `wartet in ${where} auf dich` });
+    await notifySceneMask(supabase, { maskId: maskIdFromKey(turnCharacterId), type: "turn", actorName, actorAvatarUrl, message: `wartet in ${where} auf dich` });
     return;
   }
   const { data: target } = await supabase.from("characters").select("owner_id, name").eq("id", turnCharacterId).maybeSingle();
@@ -942,12 +942,12 @@ export async function sendTurnReminder(storyPostId: string): Promise<{ ok: boole
     const actorId = await getActiveCharacterInWorld(user.id, post.world_id);
     const { data: writer } = actorId ? await supabase.from("characters").select("name, avatar_url").eq("id", actorId).maybeSingle() : { data: null };
     const hidden = actorId ? own.find((m) => m.characterId === actorId) : undefined;
-    await supabase.rpc("notify_scene_mask", {
-      p_mask: post.turn_mask_id,
-      p_type: "turn",
-      p_actor_name: hidden?.label ?? writer?.name ?? "Jemand",
-      p_actor_avatar_url: hidden ? null : (writer?.avatar_url ?? null),
-      p_message: `wartet in „${post.title}“ auf dich`,
+    await notifySceneMask(supabase, {
+      maskId: post.turn_mask_id,
+      type: "turn",
+      actorName: hidden?.label ?? writer?.name ?? "Jemand",
+      actorAvatarUrl: hidden ? null : (writer?.avatar_url ?? null),
+      message: `wartet in „${post.title}“ auf dich`,
     });
     return { ok: true, message: "Erinnerung gesendet." };
   }
@@ -1034,7 +1034,7 @@ export async function sendSceneNotice(
   );
   await Promise.all(
     maskIds.map((maskId) =>
-      supabase.rpc("notify_scene_mask", { p_mask: maskId, p_type: "scene_notice", p_actor_name: actor?.name ?? "Jemand", p_actor_avatar_url: actor?.avatar_url ?? null, p_message: message }),
+      notifySceneMask(supabase, { maskId, type: "scene_notice", actorName: actor?.name ?? "Jemand", actorAvatarUrl: actor?.avatar_url ?? null, message }),
     ),
   );
   const count = byOwner.size + maskIds.length;
@@ -1451,7 +1451,7 @@ async function notifyRollTarget(
   message: string,
 ) {
   if (target.maskId) {
-    await supabase.rpc("notify_scene_mask", { p_mask: target.maskId, p_type: "roll", p_actor_name: actor?.name ?? "Jemand", p_actor_avatar_url: actor?.avatar_url ?? null, p_message: message });
+    await notifySceneMask(supabase, { maskId: target.maskId, type: "roll", actorName: actor?.name ?? "Jemand", actorAvatarUrl: actor?.avatar_url ?? null, message });
     return;
   }
   if (!target.ownerId) return;

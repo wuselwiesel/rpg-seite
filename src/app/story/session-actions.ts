@@ -3,7 +3,7 @@
 import { getOwnMasks, getWriterMask } from "@/lib/scene-mask-server";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { createNotification } from "@/lib/notifications";
+import { createNotification, notifySceneMask } from "@/lib/notifications";
 import { getActiveCharacter } from "@/lib/active-character";
 import { sceneRecipients } from "@/lib/scene-recipients";
 import { cleanSessionText, clampStars, sessionNoticeMessage } from "@/lib/scene-session";
@@ -51,7 +51,7 @@ export async function endSceneSession(storyPostId: string): Promise<{ ok: true; 
     // Verborgene Profile anderer: die Datenbank stellt zu, ohne zu verraten, wem
     const { data: masks } = await supabase.from("scene_masks").select("id").eq("story_post_id", storyPostId);
     await Promise.all(
-      (masks ?? []).map((m) => supabase.rpc("notify_scene_mask", { p_mask: m.id, p_type: "session_end", p_actor_name: me?.name ?? "Jemand", p_actor_avatar_url: me?.avatar_url ?? null, p_message: message })),
+      (masks ?? []).map((m) => notifySceneMask(supabase, { maskId: m.id, type: "session_end", actorName: me?.name ?? "Jemand", actorAvatarUrl: me?.avatar_url ?? null, message })),
     );
   } catch {
     /* Beenden war erfolgreich, nur die Meldung blieb aus */
