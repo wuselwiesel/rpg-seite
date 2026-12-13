@@ -251,7 +251,7 @@ export function Thread({ ticket, comments: initial, names: initialNames, userId,
   return (
     <div className="flex flex-col lg:h-dvh">
       <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-        <header className="z-10 border-b border-line bg-app lg:sticky lg:top-0">
+        <header className="below-lights z-10 border-b border-line bg-app lg:sticky lg:top-0">
           <div className="mx-auto flex max-w-2xl flex-col gap-3 px-4 py-4 sm:pt-6">
             <Link href="/redaktion/tickets" className="inline-flex w-fit items-center gap-1 text-sm text-muted transition hover:text-fg lg:hidden">
               <ChevronLeft className="h-4 w-4" strokeWidth={2} />

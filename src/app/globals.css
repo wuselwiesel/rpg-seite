@@ -2066,6 +2066,8 @@ html[data-menu-open] .chat-bubble-root {
 /* ---- Lichterkette (components/winter-lights.tsx) ---- */
 /* Mit Lichterkette beginnt die Seitenleiste am Computer etwas tiefer, damit die Birnen nichts verdecken (am Handy hängt die Kette unter der Leiste) */
 html.has-lights aside.chrome { padding-top: 2.2rem; }
+/* Was am Computer beim Scrollen oben kleben bleibt (Kapitel-Leiste u. a.), hält unter der Lichterkette statt halb darunter */
+@media (min-width: 64rem) { html.has-lights .below-lights { top: 2.2rem; } }
 /* Keine Filter an den Birnen selbst (die schneiden Glühen und Wachsen am Rand der Birne eckig ab); Leuchten kommt aus Verlauf, Deckkraft und Größe */
 .winter-lights { --gs: 1; }
 .dark .winter-lights { filter: saturate(1.15) brightness(1.1); --gs: 0.85; }

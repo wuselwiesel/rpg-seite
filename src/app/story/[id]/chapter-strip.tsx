@@ -67,7 +67,7 @@ export function ChapterStrip({ chapters, className = "" }: { chapters: StripChap
   const c = chapters[Math.min(current, chapters.length - 1)];
   if (!c) return null;
   return (
-    <div ref={wrapRef} className={`sticky top-[57px] z-10 mb-3 lg:top-0 ${className}`}>
+    <div ref={wrapRef} className={`below-lights sticky top-[57px] z-10 mb-3 lg:top-0 ${className}`}>
       <nav aria-label="Kapitel" ref={ref} className="relative">
         <button
           type="button"

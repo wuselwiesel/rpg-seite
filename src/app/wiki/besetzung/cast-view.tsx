@@ -274,7 +274,7 @@ export function CastView({ worldId, data, folders }: { worldId: string; data: Ca
         <div className="flex flex-col gap-5">
           {groups.map(([l, list]) => (
             <section key={l} aria-label={`Rollen mit ${l}`}>
-              <h2 className="sticky top-[57px] z-10 -mx-1 bg-app px-1 py-1.5 text-xs font-medium text-muted lg:top-0">{l}</h2>
+              <h2 className="below-lights sticky top-[57px] z-10 -mx-1 bg-app px-1 py-1.5 text-xs font-medium text-muted lg:top-0">{l}</h2>
               <ul className="flex flex-col divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
                 {list.map((r) => (
                   <RoleRow key={r.id} role={r} open={open === r.id} onToggle={() => setOpen(open === r.id ? null : r.id)} worldId={worldId} data={data} run={run} pending={pending} />
