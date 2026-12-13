@@ -122,7 +122,7 @@ export default async function HelpPage() {
             <strong>W20:</strong> Beim W20 ist die <strong>20 immer ein Misserfolg</strong> und die <strong>1 immer ein Erfolg</strong>. Der Wert, gegen den gewürfelt wird, kann deshalb nie höher als 19 werden, auch nicht mit Zuständen.
           </li>
           <li>
-            <strong>Zustände:</strong> Über dem Schreibfeld einer Szene gibst du deinem Charakter mit „+ Zustand“ einen oder mehrere Zustände, jeweils in vier Stufen. Sie bleiben, bis du sie entfernst, und alle in der Welt sehen sie. „Verletzt“ und „Kampfunfähig“ kannst du nicht selbst entfernen oder abschwächen: Sie gehen nur durch Erholen weg (siehe Kampf). Bei jeder Probe mit Wert werden sie von selbst eingerechnet: Je Stufe wird ein betroffenes Attribut um 2 schwerer oder um 1 leichter. Bei Talenten zählt der Durchschnitt ihrer beiden Attribute. Es gibt:
+            <strong>Zustände:</strong> Über dem Schreibfeld einer Szene gibst du deinem Charakter mit „+ Zustand“ einen oder mehrere Zustände, jeweils in vier Stufen. Sie bleiben, bis du sie entfernst, und alle in der Welt sehen sie. Angezeigt wird jeder Zustand als Zeichen mit Punkten für die Stärke; fährst du darüber (am Handy: antippen), siehst du den Namen. „Verletzt“ und „Kampfunfähig“ kannst du nicht selbst entfernen oder abschwächen: Sie gehen nur durch Erholen weg (siehe Kampf). Bei jeder Probe mit Wert werden sie von selbst eingerechnet: Je Stufe wird ein betroffenes Attribut um 2 schwerer oder um 1 leichter. Bei Talenten zählt der Durchschnitt ihrer beiden Attribute. Es gibt:
             <ul>
               {DICE_CONDITIONS.map((c) => (
                 <li key={c.id}>

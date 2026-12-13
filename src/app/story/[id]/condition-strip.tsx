@@ -12,6 +12,7 @@ import type { NatureState } from "@/lib/nature-stages";
 import { activeConditions, applyConditionChanges, isCondition, CONDITION_GROUPS, CONDITION_LEVELS, CONDITIONS_EVENT, DICE_CONDITIONS, effectLines, type ActiveCondition, type StoredCondition } from "@/lib/dice-conditions";
 import { createClient } from "@/lib/supabase/client";
 import { HealthMeter } from "@/components/health-meter";
+import { ConditionIcon, LevelDots } from "@/components/condition-icon";
 
 // rest: laufende Erholung (Kampf) mit den noch fehlenden Nachrichten; here = in dieser Szene
 export type ConditionCharacter = {
@@ -178,18 +179,20 @@ export function ConditionStrip({
           <span className="flex min-w-[11rem] flex-1 flex-wrap items-center gap-1.5">
           {c.active.length === 0 && <span className="text-xs text-muted">keine Zustände</span>}
           {c.active.map((a) => {
-            const text = (
+            const name = a.single ? a.label : `${a.label} (${a.levelLabel.toLowerCase()})`;
+            const effect = diceEnabled ? effectLines(a.id, a.levelId, c.nature) : [];
+            const tip = [name, ...effect, c.own && isLockedCondition(a.id) ? lockedHint(a.id) : ""].filter(Boolean).join("\n");
+            const icon = (
               <>
-                <span className="font-medium">{a.label}</span>
-                {!a.single && <span className="text-muted">{a.levelLabel.toLowerCase()}</span>}
+                <ConditionIcon id={a.id} />
+                {!a.single && <LevelDots step={a.step} />}
               </>
             );
-            const effect = diceEnabled ? effectLines(a.id, a.levelId, c.nature).join(" · ") : "";
             const tone = a.advantage ? "border-emerald-600/40 bg-emerald-500/10" : "border-line bg-surface-2";
             return c.own && !isLockedCondition(a.id) ? (
-              <span key={a.id} className={`inline-flex items-center rounded-full border text-xs text-fg ${tone}`}>
-                <button type="button" onClick={() => openFor(c.id, a)} title={effect ? `${effect} (zum Ändern antippen)` : "Stärke ändern"} className="inline-flex items-center gap-1.5 py-1 pl-2.5 pr-1">
-                  {text}
+              <span key={a.id} className={`inline-flex items-center rounded-full border ${tone}`}>
+                <button type="button" onClick={() => openFor(c.id, a)} aria-label={`${name} bei ${c.name} ändern`} data-tip={tip} className="inline-flex items-center gap-1.5 py-1.5 pl-2.5 pr-1">
+                  {icon}
                 </button>
                 <button
                   type="button"
@@ -202,12 +205,8 @@ export function ConditionStrip({
                 </button>
               </span>
             ) : (
-              <span
-                key={a.id}
-                title={[effect, c.own && isLockedCondition(a.id) ? lockedHint(a.id) : ""].filter(Boolean).join(" · ") || undefined}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs text-fg ${tone}`}
-              >
-                {text}
+              <span key={a.id} role="img" aria-label={name} data-tip={tip} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 ${tone}`}>
+                {icon}
               </span>
             );
           })}
@@ -293,7 +292,10 @@ export function ConditionStrip({
 
           {condition ? (
             <div className="flex items-center justify-between gap-2 rounded-lg border border-accent/50 bg-accent/10 py-1.5 pl-3 pr-1.5">
-              <span className="min-w-0 truncate font-medium text-fg">{condition.label}</span>
+              <span className="flex min-w-0 items-center gap-2 font-medium text-fg">
+                <ConditionIcon id={condition.id} />
+                <span className="truncate">{condition.label}</span>
+              </span>
               <span className="flex items-center gap-1">
                 <span className="text-xs text-muted">{condition.group}</span>
                 <button
@@ -364,7 +366,8 @@ export function ConditionStrip({
                           title={locked ? lockedHint(c.id) : notYet ? WOLF_FORM_HINT : undefined}
                           className="flex min-h-10 disabled:cursor-not-allowed disabled:opacity-60 w-full min-w-0 items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-fg transition hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none"
                         >
-                          <span className="min-w-0">
+                          <ConditionIcon id={c.id} />
+                          <span className="min-w-0 flex-1">
                             <span className="block truncate">{c.label}</span>
                             {q && <span className="block truncate text-xs text-muted">{c.group}</span>}
                           </span>

@@ -291,12 +291,12 @@ export function DiceRollForm({
       {isAttack && combat && (
         <div className="-mt-1 flex flex-col gap-2 rounded-lg border border-line bg-surface px-3 py-2.5 text-sm text-fg-soft" role="status">
           <p className="flex flex-wrap items-center gap-1.5">
-            <CombatStat kind="angriff" value={`W100 + ${combat.values[statName]}`} labelled />
+            <CombatStat kind="angriff" value={`W100 + ${combat.values[statName]}`} />
             {combat.target && (
               <>
                 <span className="text-xs text-muted">gegen</span>
-                <CombatStat kind="abwehr" value={combat.target.defense} labelled />
-                {combat.target.hardness > 0 && !(special === "pflock") && <CombatStat kind="haerte" value={combat.target.hardness} labelled />}
+                <CombatStat kind="abwehr" value={combat.target.defense} />
+                {combat.target.hardness > 0 && !(special === "pflock") && <CombatStat kind="haerte" value={combat.target.hardness} />}
               </>
             )}
           </p>

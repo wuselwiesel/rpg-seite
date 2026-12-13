@@ -13,13 +13,13 @@ export function NumberBadge({ children, className = "text-xs" }: { children: Rea
   return <span className={`inline-flex min-w-6 shrink-0 items-center justify-center rounded-full bg-fg/10 px-1.5 py-0.5 font-medium tabular-nums text-fg ${className}`}>{children}</span>;
 }
 
-// labelled: Name steht dabei; sonst nur Zeichen und Zahl (der Name erscheint beim Drüberfahren, siehe IconTips)
-export function CombatStat({ kind, value, labelled = false, large = false }: { kind: CombatStatKind; value: React.ReactNode; labelled?: boolean; large?: boolean }) {
+// Nur Zeichen und Zahl; der Name erscheint beim Drüberfahren (siehe IconTips) und wird vorgelesen
+export function CombatStat({ kind, value, large = false }: { kind: CombatStatKind; value: React.ReactNode; large?: boolean }) {
   const { label, Icon, color } = STATS[kind];
   return (
-    <span data-tip={labelled ? undefined : label} className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-fg/10 ${large ? "gap-1.5 px-2.5 py-1" : "gap-1 px-2 py-0.5 text-xs"}`}>
+    <span data-tip={label} className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-fg/10 ${large ? "gap-1.5 px-2.5 py-1" : "gap-1 px-2 py-0.5 text-xs"}`}>
       <Icon className={`${large ? "h-4 w-4" : "h-3.5 w-3.5"} shrink-0 ${color}`} strokeWidth={2} aria-hidden />
-      <span className={labelled ? "text-fg-soft" : "sr-only"}>{label}</span>
+      <span className="sr-only">{label}</span>
       <span className={`tabular-nums text-fg ${large ? "font-serif text-2xl leading-none @4xl:text-xl" : "font-semibold"}`}>{value}</span>
     </span>
   );
@@ -33,8 +33,8 @@ export function CombatOutcome({ text, arrow = true }: { text: string; arrow?: bo
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5 align-middle">
       {before.trim() && <span>{before.trim()}</span>}
-      <CombatStat kind="abwehr" value={defense} labelled />
-      {hardness && <CombatStat kind="haerte" value={hardness} labelled />}
+      <CombatStat kind="abwehr" value={defense} />
+      {hardness && <CombatStat kind="haerte" value={hardness} />}
       <span>→ {after}</span>
     </span>
   );
