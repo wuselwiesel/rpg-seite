@@ -14,6 +14,7 @@ export async function SceneConditions({
   storyPostId,
   combat = false,
   statusEnabled = true,
+  sceneLocation = null,
 }: {
   // Alle, die in der Szene vorkommen (geschrieben oder „Mit dabei“)
   characterIds: string[];
@@ -25,6 +26,8 @@ export async function SceneConditions({
   combat?: boolean;
   // Status-Zeile aus dem Profil (in manchen Welten abgeschaltet)
   statusEnabled?: boolean;
+  // Ort der Szene: lässt sich im Steckbrief mit einem Tipp als Aufenthalt übernehmen
+  sceneLocation?: string | null;
 }) {
   const ids = [...new Set([...ownIds, ...characterIds])];
   if (!ids.length) return null;
@@ -78,6 +81,7 @@ export async function SceneConditions({
     availability: parseAvailability(c.availability),
     status: statusEnabled ? c.status_text?.trim() || null : null,
     banner: c.banner_url,
+
   }));
   // Rune: Gebundene in der Szene, deren Meister ein eigener Charakter ist
   const runes: RuneChoice[] = (sheets ?? [])
@@ -87,5 +91,5 @@ export async function SceneConditions({
       const master = list.find((c) => c.id === s.natureMaster);
       return bound && master ? [{ boundId: bound.id, boundName: bound.name, masterName: master.name, active: bound.conditions.some((x) => x.condition_id === "rune") }] : [];
     });
-  return <ConditionStrip characters={list} activeId={activeId} diceEnabled={diceEnabled} storyPostId={storyPostId} runes={runes} combat={combat} />;
+  return <ConditionStrip characters={list} activeId={activeId} diceEnabled={diceEnabled} storyPostId={storyPostId} runes={runes} combat={combat} sceneLocation={sceneLocation} />;
 }

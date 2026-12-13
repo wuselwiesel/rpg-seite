@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
-import { PanelLeftClose, Users, X } from "lucide-react";
+import { ChevronsLeft, Users, X } from "lucide-react";
 
 // Spieltisch einer Szene: die Charaktere mit Lebenskraft und Zuständen. Am Computer eine Spalte links neben der
 // Geschichte, am Handy und hochkant am Tablet eine Schublade von unten.
@@ -76,20 +76,24 @@ export function SceneTable({ enabled, head, cast, children }: { enabled: boolean
             >
               <Users className="h-5 w-5" strokeWidth={2} />
             </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setClosed(true)}
-              aria-label="Charaktere ausblenden"
-              data-tip="Charaktere ausblenden"
-              className="absolute right-2 top-2 hidden h-8 w-8 items-center justify-center rounded-lg text-muted transition hover:bg-surface-2 hover:text-fg lg:flex"
-            >
-              <PanelLeftClose className="h-4 w-4" strokeWidth={2} />
-            </button>
-          )}
+          ) : null}
           {/* Oben das Kapitel, unten auf Höhe des Schreibfelds der Steckbrief */}
           {head && <div className={`hidden px-5 pt-10 ${closed ? "" : "lg:block"}`}>{head}</div>}
-          <div className={`px-3 pb-[max(1rem,env(safe-area-inset-bottom))] lg:mt-auto lg:px-5 lg:pt-3 ${closed ? "lg:hidden" : ""}`}>{cast}</div>
+          <div className={`px-3 pb-[max(1rem,env(safe-area-inset-bottom))] lg:mt-auto lg:px-5 lg:pb-2 lg:pt-3 ${closed ? "lg:hidden" : ""}`}>{cast}</div>
+          {/* Ausblenden als eigene Zeile ganz unten, an derselben Stelle wie das Einblenden; verdeckt so nichts */}
+          {!closed && (
+            <div className="hidden shrink-0 px-2 pb-3 lg:flex">
+              <button
+                type="button"
+                onClick={() => setClosed(true)}
+                aria-label="Charaktere ausblenden"
+                data-tip="Charaktere ausblenden"
+                className="flex h-10 w-10 items-center justify-center rounded-xl text-fg-soft transition hover:bg-surface-2 hover:text-fg"
+              >
+                <ChevronsLeft className="h-5 w-5" strokeWidth={2} />
+              </button>
+            </div>
+          )}
         </aside>
         <div className="min-w-0 flex-1">{children}</div>
       </div>

@@ -521,6 +521,7 @@ export default async function StoryPostDetailPage({
       activeId={activeCharacter?.id ?? null}
       diceEnabled={world?.dice_enabled !== false}
       statusEnabled={world?.status_enabled !== false}
+      sceneLocation={storyPost.location}
       storyPostId={storyPost.id}
       combat={hasCombat(await talentsLoad)}
     />

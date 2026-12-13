@@ -1,8 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { BedDouble, Check, Lock, Plus, Search, Sparkles, X } from "lucide-react";
+import { BedDouble, Check, Lock, MapPin, Plus, Search, Sparkles, X } from "lucide-react";
 import { startRest } from "../actions";
 import { activateRune } from "../actions";
 import { canTakeWolfForm, HEALTH_MAX, healthOf, isLockedCondition, lockedHint, WOLF_FORM, WOLF_FORM_HINT } from "@/lib/combat";
@@ -14,7 +14,8 @@ import { createClient } from "@/lib/supabase/client";
 import { HealthMeter, HealthRing } from "@/components/health-meter";
 import { ConditionIcon, LevelDots } from "@/components/condition-icon";
 import { useSceneTable } from "./scene-table";
-import { AVAILABILITY_LABEL, type Availability } from "@/lib/availability";
+import { Whereabouts } from "./steckbrief";
+import type { Availability } from "@/lib/availability";
 import { EmojiText } from "@/components/custom-emoji-provider";
 
 // rest: laufende Erholung (Kampf) mit den noch fehlenden Nachrichten; here = in dieser Szene
@@ -63,6 +64,7 @@ export function ConditionStrip({
   storyPostId,
   runes = [],
   combat = false,
+  sceneLocation = null,
 }: {
   characters: ConditionCharacter[];
   activeId: string | null;
@@ -71,6 +73,7 @@ export function ConditionStrip({
   runes?: RuneChoice[];
   // Welt mit Kampf: Lebenskraft neben dem Namen, der eigene aktive Charakter steht immer da
   combat?: boolean;
+  sceneLocation?: string | null;
 }) {
   const router = useRouter();
   // Eigene Änderungen erscheinen sofort; gespeichert wird im Hintergrund, nacheinander in der Reihenfolge der Klicks
@@ -93,8 +96,13 @@ export function ConditionStrip({
   const [resting, setResting] = useState<string | null>(null);
   // Angetippter Charakter am Tisch: darunter steht alles zu ihm
   const [selected, setSelected] = useState<string | null>(null);
-  // Steckbrief: Bild, über dem die Maus gerade ist
+  // Ort und Verfügbarkeit setzen: für welchen eigenen Charakter das Feld offen ist
+  const [placeFor, setPlaceFor] = useState<string | null>(null);
+  const placeChar = own.find((c) => c.id === placeFor) ?? null;
+  // Handy (Schublade): Bild, über dem gerade der Finger bzw. die Maus ist
   const [peek, setPeek] = useState<string | null>(null);
+  // Computer: Liste mit Bildern und Zuständen, Steckbrief erst beim Antippen; Handy: Bilderreihe mit Steckbrief darunter
+  const wide = useSyncExternalStore(subscribeWide, readWide, () => false);
 
   // Kampf: Rune des Gebundenen aktivieren (nur der Meister)
   async function rune(boundId: string) {
@@ -184,14 +192,16 @@ export function ConditionStrip({
   const compact = affected.length > 6;
   // Personenverzeichnis: alle in der Szene und dein schreibender Charakter; bei vielen ohne Status-Zeilen
   const cast = characters.map((c) => ({ ...c, active: activeConditions(c.conditions) })).filter((c) => c.inScene || c.id === alwaysId);
-  const shownId = peek ?? (cast.some((c) => c.id === selected) ? selected : (alwaysId ?? cast[0]?.id ?? null));
+  // Am Computer öffnet sich der Steckbrief erst beim Antippen eines Bildes; am Handy steht er immer da
+  const picked = cast.some((c) => c.id === selected) ? selected : null;
+  const shownId = wide ? picked : (peek ?? picked ?? alwaysId ?? cast[0]?.id ?? null);
   if (!affected.length && !own.length && !runes.length && !(atTable && cast.length)) return null;
 
   return (
     <section aria-label="Zustände" className="@container mb-3 flex flex-col gap-2 [aside_&]:mb-0">
-      {/* Steckbrief am Spieltisch: oben die Bilder aller in der Szene; drüberfahren zeigt kurz, antippen behält */}
-      {atTable && cast.length > 1 && !open && (
-        <ul className="flex flex-wrap gap-1 lg:justify-end" onMouseLeave={() => setPeek(null)}>
+      {/* Spieltisch: alle in der Szene als Bild mit ihren Zuständen; antippen öffnet darunter den Steckbrief */}
+      {atTable && !wide && cast.length > 1 && !open && (
+        <ul className="flex flex-wrap gap-1" onMouseLeave={() => setPeek(null)}>
           {cast.map((c) => (
             <li key={c.id}>
               <button
@@ -211,6 +221,51 @@ export function ConditionStrip({
               </button>
             </li>
           ))}
+        </ul>
+      )}
+
+      {atTable && wide && !open && cast.some((c) => c.active.length > 0 || c.rest) && (
+        <ul className="flex flex-col gap-1">
+          {cast.filter((c) => c.active.length > 0 || c.rest).map((c) => {
+            const label = c.active.length ? `${c.name}: ${c.active.map((a) => a.label).join(", ")}` : c.name;
+            return (
+              <li key={c.id}>
+                <button
+                  type="button"
+                  onClick={() => setSelected((now) => (now === c.id ? null : c.id))}
+                  aria-expanded={shownId === c.id}
+                  aria-label={`${label}. Steckbrief ${shownId === c.id ? "schließen" : "öffnen"}`}
+                  data-tip={c.name}
+                  className={`flex w-full items-center gap-2.5 rounded-xl px-1.5 py-1 text-left transition hover:bg-surface-2 ${shownId === c.id ? "bg-surface-2" : ""}`}
+                >
+                  <span className={`flex shrink-0 rounded-full ${shownId === c.id ? "ring-2 ring-accent ring-offset-2 ring-offset-app" : ""}`}>
+                    {showHealth ? (
+                      <HealthRing conditions={c.conditions}>
+                        <CharacterAvatar name={c.name} avatarUrl={c.avatarUrl} size={34} />
+                      </HealthRing>
+                    ) : (
+                      <CharacterAvatar name={c.name} avatarUrl={c.avatarUrl} size={36} />
+                    )}
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-fg-soft">
+                    {c.active.map((a) => (
+                      <span key={a.id} className="inline-flex items-center gap-1" data-tip={a.single ? a.label : `${a.label} (${a.levelLabel.toLowerCase()})`}>
+                        <ConditionIcon id={a.id} className="h-3 w-3" />
+                        {a.label}
+                        {!a.single && <LevelDots step={a.step} />}
+                      </span>
+                    ))}
+                    {c.rest && (
+                      <span className="inline-flex items-center gap-1 text-sky-700 dark:text-sky-300">
+                        <BedDouble className="h-3 w-3" strokeWidth={2} aria-hidden />
+                        erholt sich
+                      </span>
+                    )}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
 
@@ -253,11 +308,11 @@ export function ConditionStrip({
       {(atTable ? cast.filter((c) => c.id === shownId) : affected.filter((c) => c.id === selected))
         .filter(() => !open)
         .map((c) => (
-          <div key={c.id} className={`flex flex-col gap-2 rounded-xl border border-line bg-surface ${atTable ? "overflow-hidden pb-3" : "p-2.5 animate-[pop-in_0.14s_ease-out]"}`}>
+          <div key={c.id} className={`relative flex flex-col gap-2 rounded-xl border border-line bg-surface ${atTable ? "overflow-hidden pb-3" : "p-2.5 animate-[pop-in_0.14s_ease-out]"}`}>
             {atTable ? (
               <div className="-mb-1">
                 {/* Banner wie im Profil; ohne Banner ein ruhiger Streifen */}
-                <div className="h-16 bg-surface-2 bg-cover bg-center" style={c.banner ? { backgroundImage: `url(${JSON.stringify(c.banner)})` } : undefined} />
+                <div className={`${wide ? "h-12" : "h-16"} bg-surface-2 bg-cover bg-center`} style={c.banner ? { backgroundImage: `url(${JSON.stringify(c.banner)})` } : undefined} />
                 <div className="-mt-7 flex items-end gap-2 px-3">
                   <span className="rounded-full border-[3px] border-surface">
                     <CharacterAvatar name={c.name} avatarUrl={c.avatarUrl} size={52} />
@@ -265,12 +320,7 @@ export function ConditionStrip({
                 </div>
                 <div className="px-3 pt-1.5">
                   <a href={`/characters/${c.id}`} className="font-serif text-lg leading-tight text-fg hover:text-accent">{c.name}</a>
-                  {(c.location || c.availability) && (
-                    <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
-                      {c.availability && <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${c.availability === "free" ? "bg-emerald-500" : "bg-amber-500"}`} />}
-                      {[c.availability ? AVAILABILITY_LABEL[c.availability] : null, c.location].filter(Boolean).join(", ")}
-                    </p>
-                  )}
+                  <Whereabouts characterId={c.id} own={c.own && wide} availability={c.availability ?? null} location={c.location ?? null} sceneLocation={sceneLocation} />
                   {c.status && (
                     <p className="mt-1.5 font-serif text-sm italic leading-snug text-fg-soft">
                       »<EmojiText text={c.status} />«
@@ -281,7 +331,7 @@ export function ConditionStrip({
             ) : (
               <p className="text-sm font-medium text-fg">{c.name}</p>
             )}
-            {showHealth && <div className={atTable ? "px-3" : ""}><HealthMeter conditions={c.conditions} /></div>}
+            {showHealth && !(atTable && wide) && <div className={atTable ? "px-3" : ""}><HealthMeter conditions={c.conditions} /></div>}
             <div className={`flex flex-wrap items-center gap-1.5 ${atTable ? "px-3" : ""}`}>
           {c.active.length === 0 && <span className="text-xs text-muted">keine Zustände</span>}
           {c.active.map((a) => {
@@ -291,6 +341,7 @@ export function ConditionStrip({
             const icon = (
               <>
                 <ConditionIcon id={a.id} />
+                {atTable && wide && <span className="text-xs text-fg">{a.label}</span>}
                 {!a.single && <LevelDots step={a.step} />}
               </>
             );
@@ -362,17 +413,61 @@ export function ConditionStrip({
         </div>
       )}
 
+      {/* Ort und Verfügbarkeit für jeden eigenen Charakter, auch ohne Zustand */}
+      {atTable && wide && !open && placeFor && placeChar && (
+        <div className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3 animate-[pop-in_0.14s_ease-out]">
+          <div className="flex items-center gap-2">
+            {own.length > 1 ? (
+              <SearchSelect
+                ariaLabel="Für wen"
+                value={placeChar.id}
+                placeholder="Charakter suchen …"
+                className="min-w-0 flex-1 rounded-lg border border-line bg-app px-2.5 py-2 text-sm text-fg outline-none transition hover:border-accent focus-visible:border-accent"
+                options={own.map((c) => ({ value: c.id, label: c.name, avatar: true, avatarUrl: c.avatarUrl }))}
+                onChange={(id) => setPlaceFor(id)}
+              />
+            ) : (
+              <span className="min-w-0 flex-1 truncate text-sm font-medium text-fg">{placeChar.name}</span>
+            )}
+            <button type="button" onClick={() => setPlaceFor(null)} aria-label="Schließen" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted transition hover:bg-surface-2 hover:text-fg">
+              <X className="h-4 w-4" strokeWidth={2} />
+            </button>
+          </div>
+          <Whereabouts
+            key={placeChar.id}
+            characterId={placeChar.id}
+            own
+            startOpen
+            availability={placeChar.availability ?? null}
+            location={placeChar.location ?? null}
+            sceneLocation={sceneLocation}
+          />
+        </div>
+      )}
+
       {!open && fallback && (
-        <button
-          type="button"
-          onClick={() => openFor(own.find((c) => c.id === selected)?.id ?? fallback.id)}
-          className={atTable
-            ? "inline-flex items-center gap-1 self-start rounded-md px-1.5 py-0.5 font-serif text-sm italic text-muted transition hover:text-accent lg:self-end"
-            : "inline-flex items-center gap-1 self-start rounded-full border border-dashed border-line px-2.5 py-1 text-xs text-muted transition hover:border-accent hover:text-accent"}
-        >
-          <Plus className="h-3 w-3" strokeWidth={2.25} />
-          Zustand
-        </button>
+        <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${atTable ? "self-start lg:self-end" : "self-start"}`}>
+          {atTable && wide && !placeFor && (
+            <button
+              type="button"
+              onClick={() => setPlaceFor(own.find((c) => c.id === selected)?.id ?? fallback.id)}
+              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-serif text-sm italic text-muted transition hover:text-accent"
+            >
+              <MapPin className="h-3 w-3" strokeWidth={2.25} />
+              Ort und Status
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => openFor(own.find((c) => c.id === selected)?.id ?? fallback.id)}
+            className={atTable
+              ? "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-serif text-sm italic text-muted transition hover:text-accent"
+              : "inline-flex items-center gap-1 rounded-full border border-dashed border-line px-2.5 py-1 text-xs text-muted transition hover:border-accent hover:text-accent"}
+          >
+            <Plus className="h-3 w-3" strokeWidth={2.25} />
+            Zustand
+          </button>
+        </div>
       )}
 
       {open && chosen && (
@@ -549,4 +644,15 @@ export function ConditionStrip({
       {!open && error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
     </section>
   );
+}
+
+// Ab der Computerbreite (lg) sieht der Spieltisch anders aus als in der Handy-Schublade
+const WIDE = "(min-width: 1024px)";
+function subscribeWide(onChange: () => void) {
+  const m = window.matchMedia(WIDE);
+  m.addEventListener("change", onChange);
+  return () => m.removeEventListener("change", onChange);
+}
+function readWide() {
+  return window.matchMedia(WIDE).matches;
 }
