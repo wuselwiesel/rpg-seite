@@ -1,10 +1,12 @@
+import { CombatOutcome } from "@/components/combat-stat";
 import { authorName } from "@/lib/scene-mask";
 import { getMyMaskIds } from "@/lib/scene-mask-server";
 import { MaskAvatar } from "../[id]/scene-masks";
 import { isCradleLabel, yesNoAnswer } from "@/lib/cradle";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ChevronLeft, ChevronRight, Clover, Dices, EyeOff } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clover, Dices, EyeOff, Shield, Swords } from "lucide-react";
+import { splitCombatCondition } from "@/lib/combat";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveWorld } from "@/lib/worlds";
 import { CharacterAvatar } from "@/components/character-avatar";
@@ -34,6 +36,7 @@ type RollRow = {
   roll_luck_remaining: number | null;
   roll_condition: string | null;
   roll_kind: string | null;
+  combat_kind: string | null;
   roll_secret: boolean;
   characters: { id: string; name: string; avatar_url: string | null; owner_id: string } | null;
   roll_target_character: { name: string } | null;
@@ -47,6 +50,24 @@ type RollQuery = {
   order(column: string, options: { ascending: boolean }): RollQuery;
   range(from: number, to: number): PromiseLike<{ data: RollRow[] | null; count: number | null }>;
 };
+
+const isDuel = (r: RollRow) => r.roll_die === 100 && (r.combat_kind === "attack" || r.combat_kind === "defense");
+
+// Zustände und Kampfergebnis stehen in einer eigenen Zeile, damit die Plaketten den Satz nicht zerreißen
+function RollDetails({ row }: { row: RollRow }) {
+  const { conditions, outcome } = splitCombatCondition(row.roll_condition, row.combat_kind);
+  if (!conditions && !outcome) return null;
+  return (
+    <span className="flex flex-col gap-0.5 text-xs text-muted">
+      {conditions && <span>{conditions}</span>}
+      {outcome && (
+        <span className="text-fg-soft">
+          <CombatOutcome text={outcome} />
+        </span>
+      )}
+    </span>
+  );
+}
 
 function href(page: number, who: string, result: string) {
   const q = new URLSearchParams();
@@ -75,7 +96,7 @@ export default async function RollHistoryPage({ searchParams }: PageProps<"/stor
 
   // Spaltenliste als einfacher String, sonst wird die Typ-Auswertung der Verknüpfungen zu tief
   const columns: string =
-    "id, story_post_id, created_at, roll_label, roll_stat_name, roll_value, roll_bonus, roll_die, roll_result, roll_success, roll_luck_remaining, roll_condition, roll_kind, roll_secret, characters!story_entries_character_id_fkey(id, name, avatar_url, owner_id), roll_target_character:roll_target_character_id(name), mask:scene_masks!story_entries_mask_id_fkey(id, label, color), roll_target_mask:scene_masks!story_entries_roll_target_mask_id_fkey(label), story_posts!inner(title, world_id)";
+    "id, story_post_id, created_at, roll_label, roll_stat_name, roll_value, roll_bonus, roll_die, roll_result, roll_success, roll_luck_remaining, roll_condition, roll_kind, combat_kind, roll_secret, characters!story_entries_character_id_fkey(id, name, avatar_url, owner_id), roll_target_character:roll_target_character_id(name), mask:scene_masks!story_entries_mask_id_fkey(id, label, color), roll_target_mask:scene_masks!story_entries_roll_target_mask_id_fkey(label), story_posts!inner(title, world_id)";
   const base = supabase
     .from("story_entries")
     .select(columns, { count: "exact" })
@@ -137,7 +158,6 @@ export default async function RollHistoryPage({ searchParams }: PageProps<"/stor
                     <span className="text-fg-soft">
                       würfelt{r.roll_secret ? " geheim" : ""} auf <span className="font-medium text-fg">„{r.roll_label}“</span>
                       {r.roll_stat_name && <span className="text-muted"> ({r.roll_stat_name})</span>}
-                      {r.roll_condition && <span className="text-muted"> · {r.roll_condition}</span>}
                       {r.roll_target_character?.name && (
                         <>
                           {" "}
@@ -155,6 +175,15 @@ export default async function RollHistoryPage({ searchParams }: PageProps<"/stor
                       >
                         {yesNoAnswer(r.roll_label, r.roll_success)}
                       </span>
+                    ) : isDuel(r) ? (
+                      // Kampfwurf wie in der Szene: Wurf + Wert = Summe, ohne Erfolg oder Misserfolg
+                      <>
+                        {r.combat_kind === "defense" ? <Shield className="h-4 w-4 text-muted" strokeWidth={2} aria-label="Abwehr" /> : <Swords className="h-4 w-4 text-muted" strokeWidth={2} aria-label="Angriff" />}
+                        <span className="font-serif text-xl text-fg">
+                          {r.roll_value != null ? `${r.roll_result} + ${r.roll_value + (r.roll_bonus ?? 0)} = ${(r.roll_result ?? 0) + r.roll_value + (r.roll_bonus ?? 0)}` : r.roll_result}
+                        </span>
+                        <span className="text-muted">W100</span>
+                      </>
                     ) : (
                       <>
                         <span className="font-serif text-xl text-fg">
@@ -167,7 +196,7 @@ export default async function RollHistoryPage({ searchParams }: PageProps<"/stor
                       </>
                     )}
                     {r.roll_secret && <EyeOff className="h-3.5 w-3.5 shrink-0 text-muted" strokeWidth={2} aria-label="Geheim" />}
-                    {r.roll_kind !== "yesno" && r.roll_value != null && (
+                    {r.roll_kind !== "yesno" && !isDuel(r) && r.roll_value != null && (
                       <span
                         className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                           r.roll_success ? "bg-green-500/15 text-green-700 dark:text-green-400" : "bg-red-500/15 text-red-700 dark:text-red-400"
@@ -185,6 +214,7 @@ export default async function RollHistoryPage({ searchParams }: PageProps<"/stor
                       </span>
                     )}
                   </span>
+                  <RollDetails row={r} />
                   <span className="break-words text-xs text-muted">
                     {r.story_posts?.title} · {formatDateTime(r.created_at)}
                   </span>

@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { Dices, EyeOff } from "lucide-react";
 import { createYesNoRoll, type YesNoRollState } from "../actions";
+import { highlightEntries } from "@/lib/scene-quote";
 import { BranchField } from "./scene-branches";
 
 const INITIAL_STATE: YesNoRollState = { error: null };
@@ -24,6 +25,11 @@ export function YesNoRollForm({
   const [label, setLabel] = useState("");
   const [secret, setSecret] = useState(false);
   const wasPending = useRef(false);
+
+  // Nach dem Würfeln zum neuen Eintrag springen und ihn hervorheben
+  useEffect(() => {
+    if (state.entryId) highlightEntries([state.entryId]);
+  }, [state.entryId]);
 
   useEffect(() => {
     if (wasPending.current && !pending && !state.error) {

@@ -9,7 +9,8 @@ import { useEffect, useRef, useState, useActionState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { highlightEntries } from "@/lib/scene-quote";
-import { GitBranch, BookMarked, Bookmark, Check, Clover, Copy, Dices, EyeOff, Flag, Pencil, Play, ShieldAlert, Trash2, Type } from "lucide-react";
+import { GitBranch, BookMarked, Bookmark, Check, Clover, Copy, Dices, EyeOff, Flag, Pencil, Play, Shield, ShieldAlert, Swords, Trash2, Type } from "lucide-react";
+import { CombatOutcome } from "@/components/combat-stat";
 import { copyEntries } from "@/lib/entry-copy";
 import { useClipSelection } from "./clip-selection";
 import { MarkEventForm } from "./mark-event-form";
@@ -681,7 +682,13 @@ export function StoryEntryItem({
           </form>
         ) : isRoll ? (
           <div className="flex items-start gap-2 text-sm">
-            <Dices className="mt-0.5 h-4 w-4 shrink-0 text-muted" strokeWidth={2} />
+            {entry.combat_kind === "attack" ? (
+              <Swords className="mt-0.5 h-4 w-4 shrink-0 text-muted" strokeWidth={2} aria-label="Angriff" />
+            ) : entry.combat_kind === "defense" ? (
+              <Shield className="mt-0.5 h-4 w-4 shrink-0 text-muted" strokeWidth={2} aria-label="Abwehr" />
+            ) : (
+              <Dices className="mt-0.5 h-4 w-4 shrink-0 text-muted" strokeWidth={2} />
+            )}
             <div className="flex min-w-0 flex-1 flex-col gap-1">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="text-fg-soft">
@@ -767,7 +774,11 @@ export function StoryEntryItem({
                 )}
               </div>
               {rollParts.conditions && <p className="text-xs leading-relaxed text-muted">{rollParts.conditions}</p>}
-              {rollParts.outcome && <p className="text-xs font-medium leading-relaxed text-fg">→ {rollParts.outcome}</p>}
+              {rollParts.outcome && (
+                <p className="text-xs font-medium leading-relaxed text-fg">
+                  <CombatOutcome text={rollParts.outcome} />
+                </p>
+              )}
               {entry.combat_kind === "attack" && <CombatBar entryId={entry.id} />}
             </div>
           </div>

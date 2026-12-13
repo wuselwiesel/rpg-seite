@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { BookOpen, Info, Minus, Plus, Sparkles, X } from "lucide-react";
+import { STAT_ICONS } from "@/components/stat-icons";
 import { createClient } from "@/lib/supabase/client";
 import { ensureSpellPage, ensureWorldSpellPages } from "@/app/wiki/spell-actions";
 import { SPELL_TAG, spellInfoFor } from "@/lib/spell-wiki";
@@ -256,7 +257,10 @@ export function ChaboMagic({
       </div>
 
       <div className="flex flex-col gap-3">
-        <h3 className="font-serif text-lg text-fg">Zauber</h3>
+        <h3 className="flex items-center gap-2 font-serif text-lg text-fg">
+          <STAT_ICONS.Zauber className="h-4 w-4 text-muted" strokeWidth={2} aria-hidden />
+          Zauber
+        </h3>
         {magic.spells.length === 0 && !editing && <p className="text-sm text-muted">Noch keine Zauber.</p>}
         <ul className="flex flex-col">
           {magic.spells.map((s) => {

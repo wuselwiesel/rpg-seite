@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { BookMarked, CircleHelp, Feather, Type } from "lucide-react";
+import { BookMarked, CircleHelp, Dices, Feather, MessageCircle, PenLine, Type } from "lucide-react";
 import { SceneChatPanel } from "./scene-chat";
 import { QUOTE_EVENT, type QuoteDraft } from "@/lib/scene-quote";
 import { createClient } from "@/lib/supabase/client";
@@ -323,20 +323,22 @@ export function StoryComposer({
           <button
             type="button"
             onClick={() => setMode("write")}
-            className={`rounded-md px-2 py-1.5 text-sm font-medium transition sm:px-3 ${
+            className={`flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-medium transition sm:px-3 ${
               mode === "write" ? "bg-surface text-fg" : "text-muted hover:text-fg-soft"
             }`}
           >
+            <PenLine className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden />
             Schreiben
           </button>
           {diceEnabled && (
             <button
               type="button"
               onClick={() => setMode("roll")}
-              className={`relative rounded-md px-2 py-1.5 text-sm font-medium transition sm:px-3 ${
+              className={`relative flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-medium transition sm:px-3 ${
                 mode === "roll" ? "bg-surface text-fg" : "text-muted hover:text-fg-soft"
               }`}
             >
+              <Dices className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden />
               Würfeln
               {offerIds.length > 0 && mode !== "roll" && (
                 <span aria-label="Glückspunkt möglich" className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500" />
@@ -346,10 +348,11 @@ export function StoryComposer({
           <button
             type="button"
             onClick={() => setMode("chat")}
-            className={`relative whitespace-nowrap rounded-md px-2 py-1.5 text-sm font-medium transition sm:px-3 ${
+            className={`relative flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1.5 text-sm font-medium transition sm:px-3 ${
               mode === "chat" ? "bg-surface text-fg" : "text-muted hover:text-fg-soft"
             }`}
           >
+            <MessageCircle className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden />
             Chat
             {chatUnread > 0 && mode !== "chat" && (
               <span aria-label={`${chatUnread} neue Nachrichten`} className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-accent-strong" />

@@ -5,6 +5,7 @@ import { confirmDialog } from "@/components/confirm-dialog";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, CircleHelp, Clover, Dices, Eye, EyeOff, Pencil, Plus, Undo2, X } from "lucide-react";
+import { STAT_ICONS } from "@/components/stat-icons";
 import { AvatarUpload } from "@/components/avatar-upload";
 import { Silhouette } from "@/components/character-avatar";
 import { DEFAULT_AVATAR_URL } from "@/lib/default-avatar";
@@ -639,7 +640,10 @@ export function Chabo({
       {dice && <section aria-label="Attribute" className={card}>
         {editing && <StickyBudget used={bud.basisUsed} max={BASIS_BUDGET} label="Attributpunkte" />}
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <h2 className="font-serif text-xl text-fg">Attribute</h2>
+          <h2 className="flex items-center gap-2 font-serif text-xl text-fg">
+            <STAT_ICONS.Attribut className="h-5 w-5 text-muted" strokeWidth={2} aria-hidden />
+            Attribute
+          </h2>
           {editing && (
             <div className="w-full @xl:w-72">
               <Meter used={bud.basisUsed} max={BASIS_BUDGET} label="Attributpunkte" />
@@ -749,7 +753,10 @@ export function Chabo({
       {dice && <section aria-label="Talente" className={card}>
         {editing && <StickyBudget used={bud.talentUsed} max={TALENT_BONUS_BUDGET} label="Talentpunkte" />}
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <h2 className="font-serif text-xl text-fg">Talente</h2>
+          <h2 className="flex items-center gap-2 font-serif text-xl text-fg">
+            <STAT_ICONS.Talent className="h-5 w-5 text-muted" strokeWidth={2} aria-hidden />
+            Talente
+          </h2>
           {editing && (
             <div className="w-full @xl:w-72">
               <Meter used={bud.talentUsed} max={TALENT_BONUS_BUDGET} label="Talentpunkte" />

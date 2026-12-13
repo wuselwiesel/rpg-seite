@@ -2,6 +2,8 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { Clover, Dices } from "lucide-react";
+import { CombatStat, NumberBadge } from "@/components/combat-stat";
+import { highlightEntries } from "@/lib/scene-quote";
 import { createDiceRoll, type CombatPreview, type DiceRollState } from "../actions";
 import { backgroundRead } from "@/lib/background-read";
 import { parseSheetUrl, fetchPublicSheet } from "@/lib/charakterbogen";
@@ -196,6 +198,11 @@ export function DiceRollForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storyPostId, writerId, luckMax, luckKey]);
 
+  // Nach dem Würfeln zum neuen Eintrag springen und ihn hervorheben
+  useEffect(() => {
+    if (state.entryId) highlightEntries([state.entryId]);
+  }, [state.entryId]);
+
   useEffect(() => {
     if (wasPending.current && !pending && !state.error) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- gehört zum Abschluss der Server-Action (siehe oben)
@@ -283,17 +290,13 @@ export function DiceRollForm({
       {isAttack && <input type="hidden" name="die" value={100} />}
       {isAttack && combat && (
         <div className="-mt-1 flex flex-col gap-2 rounded-lg border border-line bg-surface px-3 py-2.5 text-sm text-fg-soft" role="status">
-          <p>
-            Dein Angriff: <span className="font-medium tabular-nums text-fg">W100 + {combat.values[statName]}</span>
+          <p className="flex flex-wrap items-center gap-1.5">
+            <CombatStat kind="angriff" value={`W100 + ${combat.values[statName]}`} labelled />
             {combat.target && (
               <>
-                {" "}
-                gegen Abwehr <span className="font-medium tabular-nums text-fg">{combat.target.defense}</span>
-                {combat.target.hardness > 0 && !(special === "pflock") && (
-                  <>
-                    , Härte <span className="font-medium tabular-nums text-fg">{combat.target.hardness}</span>
-                  </>
-                )}
+                <span className="text-xs text-muted">gegen</span>
+                <CombatStat kind="abwehr" value={combat.target.defense} labelled />
+                {combat.target.hardness > 0 && !(special === "pflock") && <CombatStat kind="haerte" value={combat.target.hardness} labelled />}
               </>
             )}
           </p>
@@ -303,7 +306,7 @@ export function DiceRollForm({
                 <div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${combat.target.chance[statName]}%` }} />
               </div>
               <p className="text-xs">
-                Chance zu verletzen: <span className="font-medium text-fg">{combat.target.chance[statName]} %</span>
+                Chance zu verletzen: <NumberBadge>{combat.target.chance[statName]} %</NumberBadge>
                 {stateText ? ` (Zustände eingerechnet: ${stateText})` : ""}
               </p>
             </>

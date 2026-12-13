@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Baby, Dices, Split } from "lucide-react";
 import type { Character } from "@/lib/types";
 import { DiceRollForm } from "./dice-roll-form";
 import { YesNoRollForm } from "./yes-no-roll-form";
@@ -29,23 +30,24 @@ export function DiceTab({
   luckKey?: string;
 }) {
   const [mode, setMode] = useState<"dice" | "yesno" | "cradle">("dice");
-  const item = (id: "dice" | "yesno" | "cradle", label: string) => (
+  const item = (id: "dice" | "yesno" | "cradle", label: string, Icon: typeof Dices) => (
     <button
       type="button"
       role="radio"
       aria-checked={mode === id}
       onClick={() => setMode(id)}
-      className={`rounded-md px-3 py-1 text-sm transition ${mode === id ? "bg-surface text-fg shadow-sm" : "text-fg-soft hover:text-fg"}`}
+      className={`flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-sm transition sm:px-3 ${mode === id ? "bg-surface text-fg shadow-sm" : "text-fg-soft hover:text-fg"}`}
     >
+      <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden />
       {label}
     </button>
   );
   return (
     <div className="flex flex-col gap-2">
       <div role="radiogroup" aria-label="Art des Wurfs" className="flex w-fit gap-1 rounded-lg bg-surface-2 p-1">
-        {item("dice", "Würfel")}
-        {item("yesno", "Ja / Nein")}
-        {item("cradle", "Schicksalswiege")}
+        {item("dice", "Würfel", Dices)}
+        {item("yesno", "Ja / Nein", Split)}
+        {item("cradle", "Schicksalswiege", Baby)}
       </div>
       {mode === "dice" ? (
         <DiceRollForm storyPostId={storyPostId} worldId={worldId} sheetUrl={sheetUrl} targets={targets} writerId={writerId} onTyping={onTyping} luck={luck} luckKey={luckKey} />

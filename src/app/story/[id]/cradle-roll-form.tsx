@@ -1,11 +1,12 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { Baby, EyeOff } from "lucide-react";
 import { SearchSelect, type SearchSelectOption } from "@/components/search-select";
 import { cradleAnswer } from "@/lib/cradle";
 import type { Character } from "@/lib/types";
 import { createCradleRoll, type YesNoRollState } from "../actions";
+import { highlightEntries } from "@/lib/scene-quote";
 import { BranchField } from "./scene-branches";
 
 const INITIAL_STATE: YesNoRollState = { error: null };
@@ -26,6 +27,11 @@ export function CradleRollForm({
 }) {
   const action = createCradleRoll.bind(null, storyPostId, worldId);
   const [state, formAction, pending] = useActionState(action, INITIAL_STATE);
+
+  // Nach dem Würfeln zum neuen Eintrag springen und ihn hervorheben
+  useEffect(() => {
+    if (state.entryId) highlightEntries([state.entryId]);
+  }, [state.entryId]);
   const [contraception, setContraception] = useState<"" | "ja" | "nein">("");
   const [secret, setSecret] = useState(false);
   const [vampire, setVampire] = useState(false);

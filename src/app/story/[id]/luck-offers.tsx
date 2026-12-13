@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Clover } from "lucide-react";
 import { CONDITIONS_EVENT } from "@/lib/dice-conditions";
 import type { LuckOffer } from "@/lib/luck-offer";
+import { highlightEntries } from "@/lib/scene-quote";
 import { rerollHit, rerollWithLuck } from "../actions";
 import { useSceneBranches } from "./scene-branches";
 
@@ -33,7 +34,7 @@ export function LuckOffers({
   const roll = offer.roll && !dismissed.has(offer.roll.entryId) ? offer.roll : null;
   if (!hit && !roll) return null;
 
-  const run = (action: () => Promise<{ error: string | null }>) =>
+  const run = (action: () => Promise<{ error: string | null; entryId?: string }>) =>
     start(async () => {
       setError(null);
       const res = await action();
@@ -43,6 +44,7 @@ export function LuckOffers({
       }
       window.dispatchEvent(new Event(CONDITIONS_EVENT));
       router.refresh();
+      if (res.entryId) highlightEntries([res.entryId]);
     });
 
   const box = (key: string, question: string, hint: string, yes: string, onYes: () => void) => (

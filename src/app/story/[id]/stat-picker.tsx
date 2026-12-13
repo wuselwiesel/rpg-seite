@@ -2,6 +2,8 @@
 
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { ChevronDown, Search, X } from "lucide-react";
+import { CombatStat, NumberBadge } from "@/components/combat-stat";
+import { STAT_ICONS } from "@/components/stat-icons";
 
 export type PickerItem = {
   // Name, wie er an den Server geht („Mut“, „Zauber: Grenzzauber“)
@@ -70,6 +72,11 @@ function useRecent() {
 const tile =
   "flex min-h-10 min-w-0 items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-fg transition hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none";
 
+// Kampftalente tragen den Angriffswert, alle anderen nur die Zahl
+function ValueBadge({ item }: { item: PickerItem }) {
+  return item.kind === "Kampf" ? <CombatStat kind="angriff" value={item.value} /> : <NumberBadge className="text-sm">{item.value}</NumberBadge>;
+}
+
 // Werte aus dem Charakterbogen zum Würfeln: zuletzt genutzte mit einem Tipp, sonst Suche und Reiter statt einer langen Liste.
 export function StatPicker({ items, selected, onPick, onClear }: { items: PickerItem[]; selected: string; onPick: (item: PickerItem) => void; onClear: () => void }) {
   const [open, setOpen] = useState(false);
@@ -104,7 +111,7 @@ export function StatPicker({ items, selected, onPick, onClear }: { items: Picker
             {chosen.sub && <span className="ml-2 text-xs text-muted">{chosen.sub}</span>}
           </span>
           <span className="flex items-center gap-1">
-            <span className="font-serif text-xl text-fg">{chosen.value}</span>
+            <ValueBadge item={chosen} />
             <button type="button" onClick={onClear} aria-label={`${chosen.label} entfernen`} className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition hover:bg-surface hover:text-fg">
               <X className="h-4 w-4" strokeWidth={2} />
             </button>
@@ -117,7 +124,7 @@ export function StatPicker({ items, selected, onPick, onClear }: { items: Picker
               {recent.map((i) => (
                 <button key={i.name} type="button" onClick={() => pick(i)} className="flex items-center gap-1.5 rounded-full border border-line bg-app py-1 pl-3 pr-2.5 text-sm text-fg transition hover:border-accent">
                   {i.label}
-                  <span className="font-serif text-base text-fg-soft">{i.value}</span>
+                  <ValueBadge item={i} />
                 </button>
               ))}
             </div>
@@ -165,18 +172,25 @@ export function StatPicker({ items, selected, onPick, onClear }: { items: Picker
 
           {!q && kinds.length > 1 && (
             <div role="tablist" aria-label="Art des Werts" className="flex gap-1 rounded-lg bg-surface-2 p-1">
-              {kinds.map((t) => (
+              {kinds.map((t) => {
+                const Icon = STAT_ICONS[t.kind];
+                return (
                 <button
                   key={t.kind}
                   type="button"
                   role="tab"
                   aria-selected={activeTab === t.kind}
                   onClick={() => setTab(t.kind)}
-                  className={`flex-1 rounded-md px-2 py-1.5 text-sm transition ${activeTab === t.kind ? "bg-surface font-medium text-fg shadow-sm" : "text-muted hover:text-fg"}`}
+                  className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-md px-1 py-1.5 text-xs transition min-[480px]:flex-row min-[480px]:justify-center min-[480px]:gap-1.5 min-[480px]:text-sm ${activeTab === t.kind ? "bg-surface font-medium text-fg shadow-sm" : "text-muted hover:text-fg"}`}
                 >
-                  {t.label} <span className="text-xs text-muted">{items.filter((i) => i.kind === t.kind).length}</span>
+                  <Icon className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden />
+                  <span className="flex items-center gap-1">
+                    {t.label}
+                    <NumberBadge>{items.filter((i) => i.kind === t.kind).length}</NumberBadge>
+                  </span>
                 </button>
-              ))}
+                );
+              })}
             </div>
           )}
 
@@ -197,7 +211,7 @@ export function StatPicker({ items, selected, onPick, onClear }: { items: Picker
                         </span>
                       )}
                     </span>
-                    <span className="font-serif text-lg text-fg-soft">{i.value}</span>
+                    <ValueBadge item={i} />
                   </button>
                 </li>
               ))}

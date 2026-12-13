@@ -1323,7 +1323,8 @@ export async function deleteStoryEntry(entryId: string, storyPostId: string) {
 const ALLOWED_DICE = [4, 6, 8, 10, 12, 20, 100];
 
 // success: Ergebnis der Probe (null = freier Wurf ohne Wert); fehlt bei Fehlern
-export type DiceRollState = { error: string | null; luckRemaining: number | null; success?: boolean | null };
+// entryId: der neue Eintrag, dorthin springt die Szene nach dem Würfeln
+export type DiceRollState = { error: string | null; luckRemaining: number | null; success?: boolean | null; entryId?: string };
 
 type RollParams = {
   characterId: string;
@@ -1791,7 +1792,7 @@ async function performAttack(
     await notifyRollTarget(supabase, storyPostId, target, actor, wound ? `hat dich mit „${label}“ getroffen (${woundText(wound)})` : `hat dich mit „${label}“ angegriffen und nicht verletzt`);
   }
   revalidatePath(`/story/${storyPostId}`);
-  return { error: null, luckRemaining, success: stages > 0 };
+  return { error: null, luckRemaining, success: stages > 0, entryId: inserted.id };
 }
 
 export type CombatPreview = { values: Record<string, number>; target: null | { defense: number; hardness: number; chance: Record<string, number> } };
@@ -1841,7 +1842,7 @@ export async function getCombatPreview(storyPostId: string, characterId: string,
 // Glückspunkt: Wer getroffen wurde, lässt den Angriff neu würfeln. Die Verletzung aus dem Treffer wird zurückgenommen und neu ausgerechnet.
 // Nur für den letzten Treffer gegen den Charakter und nur einmal; Folgen wie Trinken oder geteilter Schmerz bleiben.
 // Glückspunkte, die ein Charakter in dieser Szene noch hat (aus Glück im Charakterbogen)
-export async function rerollHit(entryId: string): Promise<{ error: string | null }> {
+export async function rerollHit(entryId: string): Promise<{ error: string | null; entryId?: string }> {
   const supabase = await createClient();
   const {
     data: { user },
@@ -1893,7 +1894,9 @@ export async function rerollHit(entryId: string): Promise<{ error: string | null
   const attacker = await characterName(supabase, attack.attacker_id);
   const numbers = `Abwehr ${against.defense}${against.hardness && !stake ? `, Härte ${against.hardness}` : ""}`;
   const outcome = `Neu gewürfelt: ${rolled}. ${numbers}: ${wound ? `getroffen, ${woundText(wound)}` : "abgewehrt"}`;
+  const newEntryId = crypto.randomUUID();
   const { error } = await supabase.from("story_entries").insert({
+    id: newEntryId,
     story_post_id: attack.story_post_id,
     character_id: defenderId,
     combat_kind: "defense",
@@ -1923,7 +1926,7 @@ export async function rerollHit(entryId: string): Promise<{ error: string | null
     });
   }
   revalidatePath(`/story/${attack.story_post_id}`);
-  return { error: null };
+  return { error: null, entryId: newEntryId };
 }
 
 // Rückzug: beendet den Kampf an dieser Stelle. Offene Angriffe von und gegen den Charakter in der Szene verfallen.
@@ -2069,7 +2072,9 @@ async function performDiceRoll(
   const threatens = params.special === "jagdgesicht" && statName === THREAT_STAT && !!success && !!target?.characterId && target.characterId !== characterId && canThreaten(await raceOf(supabase, characterId));
   const shownCondition = mask ? null : [condition, params.special === "jagdgesicht" && statName === THREAT_STAT ? `Jagdgesicht${threatens ? `: ${target?.name} greift bis zum nächsten eigenen Beitrag mit −10 an` : ""}` : null].filter(Boolean).join(", ") || null;
 
+  const entryId = crypto.randomUUID();
   const { error } = await supabase.from("story_entries").insert({
+    id: entryId,
     story_post_id: storyPostId,
     character_id: characterId,
     content,
@@ -2112,7 +2117,7 @@ async function performDiceRoll(
   }
 
   revalidatePath(`/story/${storyPostId}`);
-  return { error: null, luckRemaining, success };
+  return { error: null, luckRemaining, success, entryId };
 }
 
 export async function createDiceRoll(
@@ -2189,7 +2194,7 @@ export async function createDiceRoll(
 // Ja/Nein-Wurf („Schicksalsfrage“): kein Zahlenwurf, nur die Antwort Ja oder Nein. Offen erscheint er wie ein normaler Wurf in der Szene
 // (und gibt wie jeder Beitrag den Zug weiter); geheim ist er per Zeilenregel nur für die Person sichtbar, der die würfelnde Figur gehört,
 // und löst weder Meldungen noch einen Wechsel der Reihenfolge aus.
-export type YesNoRollState = { error: string | null; answer?: boolean | null; secret?: boolean };
+export type YesNoRollState = { error: string | null; answer?: boolean | null; secret?: boolean; entryId?: string };
 
 export async function createYesNoRoll(
   storyPostId: string,
@@ -2248,7 +2253,9 @@ async function postYesNoRoll(
   if (targetId && !target) return { error: "Ungültiger Charakter." };
 
   const content = `würfelt${secret ? " geheim" : ""} auf „${label}“${target ? ` für ${target.name}` : ""}: ${yesNoAnswer(label, answer)}`;
+  const entryId = crypto.randomUUID();
   const { error } = await supabase.from("story_entries").insert({
+    id: entryId,
     story_post_id: storyPostId,
     character_id: characterId,
     content,
@@ -2274,7 +2281,7 @@ async function postYesNoRoll(
   }
 
   revalidatePath(`/story/${storyPostId}`);
-  return { error: null, answer, secret };
+  return { error: null, answer, secret, entryId };
 }
 
 // Glückspunkt einsetzen: derselbe Wurf (gleicher Wert/Würfel/Ziel) wird noch einmal gewürfelt,
