@@ -98,6 +98,13 @@ export function StatPicker({ items, selected, onPick, onClear }: { items: Picker
     setQuery("");
   }
 
+  // Beim Öffnen mit gewähltem Wert gleich den passenden Reiter zeigen
+  function toggle() {
+    if (!open && chosen) setTab(chosen.kind);
+    setQuery("");
+    setOpen(!open);
+  }
+
   if (items.length === 0) return null;
 
   return (
@@ -106,13 +113,19 @@ export function StatPicker({ items, selected, onPick, onClear }: { items: Picker
 
       {chosen ? (
         <div className="flex items-center justify-between gap-2 rounded-lg border border-accent/50 bg-accent/10 py-1 pl-3 pr-1">
-          <span className="min-w-0 truncate text-fg">
-            {chosen.label}
-            {chosen.sub && <span className="ml-2 text-xs text-muted">{chosen.sub}</span>}
-          </span>
-          <span className="flex items-center gap-1">
-            <ValueBadge item={chosen} />
-            <button type="button" onClick={onClear} aria-label={`${chosen.label} entfernen`} className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition hover:bg-surface hover:text-fg">
+          {/* Die ganze Leiste öffnet die Liste wieder; nur das X wählt ab */}
+          <button type="button" onClick={toggle} aria-expanded={open} className="flex min-h-8 min-w-0 flex-1 items-center justify-between gap-2 text-left">
+            <span className="min-w-0 truncate text-fg">
+              {chosen.label}
+              {chosen.sub && <span className="ml-2 text-xs text-muted">{chosen.sub}</span>}
+            </span>
+            <span className="flex shrink-0 items-center gap-1.5">
+              <ValueBadge item={chosen} />
+              <ChevronDown className={`h-4 w-4 shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`} strokeWidth={2} aria-hidden />
+            </span>
+          </button>
+          <span className="flex items-center">
+            <button type="button" onClick={() => { setOpen(false); onClear(); }} aria-label={`${chosen.label} entfernen`} className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition hover:bg-surface hover:text-fg">
               <X className="h-4 w-4" strokeWidth={2} />
             </button>
           </span>
@@ -131,7 +144,7 @@ export function StatPicker({ items, selected, onPick, onClear }: { items: Picker
           )}
           <button
             type="button"
-            onClick={() => setOpen((v) => !v)}
+            onClick={toggle}
             aria-expanded={open}
             className="flex min-h-10 items-center justify-between gap-2 rounded-md border border-line bg-app px-3 py-2 text-left text-fg outline-none transition hover:border-accent focus-visible:border-accent"
           >
@@ -141,7 +154,7 @@ export function StatPicker({ items, selected, onPick, onClear }: { items: Picker
         </>
       )}
 
-      {open && !chosen && (
+      {open && (
         <div
           className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-2 animate-[pop-in_0.14s_ease-out]"
           onKeyDown={(e) => {
@@ -200,7 +213,7 @@ export function StatPicker({ items, selected, onPick, onClear }: { items: Picker
             <ul className={`grid max-h-60 gap-0.5 overflow-y-auto ${!q && (activeTab === "Zauber" || activeTab === "Kampf") ? "grid-cols-1" : "grid-cols-1 min-[340px]:grid-cols-2"}`}>
               {shown.map((i) => (
                 <li key={i.name} className="min-w-0">
-                  <button type="button" onClick={() => pick(i)} className={`${tile} w-full`}>
+                  <button type="button" onClick={() => pick(i)} aria-current={i.name === selected || undefined} className={`${tile} w-full ${i.name === selected ? "bg-accent/10" : ""}`}>
                     <span className="min-w-0">
                       <span className="block truncate">{i.label}</span>
                       {(i.sub || q) && (

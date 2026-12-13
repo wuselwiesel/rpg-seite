@@ -274,7 +274,8 @@ export function DiceRollForm({
         onPick={(item) => {
           setValue(String(item.value));
           setStatName(item.name);
-          setLabel((current) => current || item.label);
+          // Selbst Getipptes bleibt; ein vorher übernommener Name wird mitgewechselt
+          setLabel((current) => (!current || pickerItems.some((i) => i.label === current) ? item.label : current));
         }}
         onClear={() => {
           setStatName("");
