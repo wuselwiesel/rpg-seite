@@ -7,9 +7,8 @@ import { SNOW_EVENT, snowWanted } from "@/lib/palettes";
 // Nur die Glühbirnen fangen Klicks ab, alles andere geht durch. Läuft mit dem Schalter „Schnee und Lichterkette“ (Winterzeit von selbst).
 const COLORS = ["#ff4d63", "#4aa8ff", "#5bc2ff", "#3fd08a", "#ff7d8e", "#7b8cff", "#5ee0d4", "#ffd34d"];
 
-// `fixed`: am Computer fest ganz oben am Fensterrand. `inline`: am Handy ein Platz direkt unter der oberen Leiste (in MobileNav eingebaut), die Kette hängt dort an der Seite
-// zwischen oberer Leiste und Story-Reihe und läuft beim Scrollen mit dem Inhalt unter der Leiste durch. Der Platz sitzt im Seitenfluss und folgt damit jeder Leistenhöhe
-// (auch mit Statusleiste am iPhone), ohne Maße zu schätzen.
+// `fixed`: am Computer fest ganz oben am Fensterrand. `inline`: am Handy ein eigener Streifen oben in der oberen Leiste (in MobileNav eingebaut), die Kette hängt dort
+// über der Charakterauswahl und bleibt beim Scrollen stehen. Die Leiste wird dadurch 24 px höher (globals.css, Klasse has-lights, rückt Klebendes darunter nach).
 export function WinterLights({ variant = "fixed" }: { variant?: "fixed" | "inline" }) {
   const [width, setWidth] = useState(0);
   const [on, setOn] = useState(false);
@@ -94,5 +93,5 @@ export function WinterLights({ variant = "fixed" }: { variant?: "fixed" | "inlin
       })}
     </svg>
   );
-  return variant === "inline" ? <div className="relative h-[22px] lg:hidden">{svg}</div> : svg;
+  return variant === "inline" ? <div className="relative h-6 lg:hidden">{svg}</div> : svg;
 }

@@ -2070,6 +2070,11 @@ html[data-menu-open] .chat-bubble-root {
 html.has-lights aside.chrome { padding-top: 2.2rem; }
 /* Was am Computer beim Scrollen oben kleben bleibt (Kapitel-Leiste u. a.), hält unter der Lichterkette statt halb darunter */
 @media (min-width: 64rem) { html.has-lights .below-lights { top: 2.2rem; } }
+/* Am Handy hängt die Kette in der oberen Leiste und macht sie 24 px höher: Klebendes rückt mit, Sprünge zu einem Kapitel landen noch darunter */
+@media (max-width: 63.99rem) {
+  html.has-lights .below-lights { top: calc(57px + 24px); }
+  html.has-lights { scroll-padding-top: 8px; }
+}
 /* Keine Filter an den Birnen selbst (die schneiden Glühen und Wachsen am Rand der Birne eckig ab); Leuchten kommt aus Verlauf, Deckkraft und Größe */
 .winter-lights { --gs: 1; }
 .dark .winter-lights { filter: saturate(1.15) brightness(1.1); --gs: 0.85; }

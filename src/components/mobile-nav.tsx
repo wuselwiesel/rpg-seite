@@ -67,6 +67,8 @@ export function MobileNav({
   return (
     <>
       <div className="chrome sticky top-0 z-30 border-b border-line bg-app print:hidden lg:hidden">
+        {/* Im Winter hängt die Lichterkette über der Charakterauswahl; das Titelbild darunter beginnt dann direkt an der Leiste */}
+        <WinterLights variant="inline" />
         <div className="flex items-center gap-2 px-4 py-2 max-[359px]:px-2">
           {mode === "redaktion" ? (
             <Link href="/redaktion/du" className="min-w-0 flex-1">
@@ -91,8 +93,6 @@ export function MobileNav({
           </div>
         </div>
       </div>
-
-      <WinterLights variant="inline" />
 
       <nav className="chrome mobile-bottom-nav transform-gpu fixed inset-x-0 bottom-0 z-30 flex items-stretch border-t border-line bg-surface pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden">
         {/* Zwei Einträge, „+ Erstellen“ in der Mitte, zwei Einträge (lib/nav-model.ts) */}
