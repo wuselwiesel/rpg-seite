@@ -1,3 +1,4 @@
+import { SidebarShell } from "./sidebar-shell";
 import Link from "next/link";
 import { getAltAccountLabel } from "@/lib/account-switch";
 import { SwitchAccountButton } from "./switch-account-button";
@@ -126,6 +127,7 @@ export async function Sidebar() {
 
   return (
     <UnreadProvider userId={user.id} characterIds={allCharacterIds} activeCharacterId={activeCharacter?.id ?? null} initialCounts={unreadCounts} initialPerCharacter={unreadPerCharacter}>
+      <SidebarShell chaboHref={activeCharacter ? `/characters/${activeCharacter.id}/chabo` : "/characters/new"}>
       <aside className="chrome hidden h-dvh w-72 shrink-0 flex-col border-r border-line px-5 py-5 lg:sticky lg:top-0 lg:z-40 lg:flex">
         <div className="mb-3 flex shrink-0 items-center justify-between gap-2">
           <Link href="/" className="block shrink-0" aria-label="Wortwinkel">
@@ -198,6 +200,7 @@ export async function Sidebar() {
       initialUnreadCount={initialUnreadCount}
       worldFilter={worldFilter}
     />
+      </SidebarShell>
     </UnreadProvider>
   );
 }

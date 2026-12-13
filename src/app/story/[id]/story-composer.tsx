@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useSceneTable } from "./scene-table";
 import Link from "next/link";
-import { BookMarked, CircleHelp, Dices, Feather, MessageCircle, PenLine, Type } from "lucide-react";
+import { BookMarked, CircleHelp, Dices, Feather, MessageCircle, PenLine, Type, Users } from "lucide-react";
 import { SceneChatPanel } from "./scene-chat";
 import { QUOTE_EVENT, type QuoteDraft } from "@/lib/scene-quote";
 import { createClient } from "@/lib/supabase/client";
@@ -71,6 +72,7 @@ export function StoryComposer({
   // Offene Glückspunkte je eigenem Charakter (lib/luck-offer.ts)
   luckOffers?: Record<string, LuckOffer>;
 }) {
+  const table = useSceneTable();
   const [writerId, setWriterId] = useState(activeCharacterId ?? ownCharacters[0]?.id ?? "");
 
   // Wer zuletzt in dieser Szene geschrieben hat, bleibt auch nach einem Neuladen ausgewählt.
@@ -323,23 +325,23 @@ export function StoryComposer({
           <button
             type="button"
             onClick={() => setMode("write")}
-            className={`flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-medium transition sm:px-3 ${
+            className={`flex items-center gap-1.5 rounded-md px-3.5 py-2 transition ${
               mode === "write" ? "bg-surface text-fg" : "text-muted hover:text-fg-soft"
             }`}
           >
-            <PenLine className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden />
-            Schreiben
+            <PenLine className="h-[18px] w-[18px] shrink-0" strokeWidth={2} aria-hidden />
+            <span className="sr-only">Schreiben</span>
           </button>
           {diceEnabled && (
             <button
               type="button"
               onClick={() => setMode("roll")}
-              className={`relative flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-medium transition sm:px-3 ${
+              className={`relative flex items-center gap-1.5 rounded-md px-3.5 py-2 transition ${
                 mode === "roll" ? "bg-surface text-fg" : "text-muted hover:text-fg-soft"
               }`}
             >
-              <Dices className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden />
-              Würfeln
+              <Dices className="h-[18px] w-[18px] shrink-0" strokeWidth={2} aria-hidden />
+              <span className="sr-only">Würfeln</span>
               {offerIds.length > 0 && mode !== "roll" && (
                 <span aria-label="Glückspunkt möglich" className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500" />
               )}
@@ -348,12 +350,12 @@ export function StoryComposer({
           <button
             type="button"
             onClick={() => setMode("chat")}
-            className={`relative flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1.5 text-sm font-medium transition sm:px-3 ${
+            className={`relative flex items-center gap-1.5 whitespace-nowrap rounded-md px-3.5 py-2 transition ${
               mode === "chat" ? "bg-surface text-fg" : "text-muted hover:text-fg-soft"
             }`}
           >
-            <MessageCircle className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden />
-            Chat
+            <MessageCircle className="h-[18px] w-[18px] shrink-0" strokeWidth={2} aria-hidden />
+            <span className="sr-only">Chat</span>
             {chatUnread > 0 && mode !== "chat" && (
               <span aria-label={`${chatUnread} neue Nachrichten`} className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-accent-strong" />
             )}
@@ -366,6 +368,12 @@ export function StoryComposer({
             <Link href="/hilfe#wuerfeln" title="Hilfe zum Würfeln" aria-label="Hilfe zum Würfeln" className="flex h-8 w-8 items-center justify-center rounded-full text-muted transition hover:bg-surface-2 hover:text-fg">
               <CircleHelp className="h-4 w-4" strokeWidth={2} />
             </Link>
+          )}
+          {/* Am Computer stehen die Charaktere links; am Handy in einer Schublade */}
+          {table && (
+            <button type="button" onClick={table.openTable} aria-label="Charaktere und Zustände" data-tip="Charaktere und Zustände" className="flex h-8 w-8 items-center justify-center rounded-full text-muted transition hover:bg-surface-2 hover:text-fg lg:hidden">
+              <Users className="h-4 w-4" strokeWidth={2} />
+            </button>
           )}
           {mode !== "chat" && writer && <ChaboDrawer characterId={writer.id} characterName={writer.name} mentionCharacters={[...ownCharacters, ...characters.filter((c) => !ownCharacters.some((o) => o.id === c.id))]} />}
           {mode === "write" && (

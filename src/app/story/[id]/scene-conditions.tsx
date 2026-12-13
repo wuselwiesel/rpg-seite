@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { StoredCondition } from "@/lib/dice-conditions";
 import { natureStateOf } from "@/lib/nature-stages";
 import { restLeft } from "@/lib/combat";
+import { parseAvailability } from "@/lib/availability";
 import { ConditionStrip, type ConditionCharacter, type RuneChoice } from "./condition-strip";
 
 // Zustände der Charaktere dieser Szene: lädt selbst, was dafür nötig ist
@@ -12,6 +13,7 @@ export async function SceneConditions({
   diceEnabled,
   storyPostId,
   combat = false,
+  statusEnabled = true,
 }: {
   // Alle, die in der Szene vorkommen (geschrieben oder „Mit dabei“)
   characterIds: string[];
@@ -21,13 +23,21 @@ export async function SceneConditions({
   diceEnabled: boolean;
   storyPostId: string;
   combat?: boolean;
+  // Status-Zeile aus dem Profil (in manchen Welten abgeschaltet)
+  statusEnabled?: boolean;
 }) {
   const ids = [...new Set([...ownIds, ...characterIds])];
   if (!ids.length) return null;
   const supabase = await createClient();
   const [{ data: rows, error }, { data: characters }, { data: sheets }] = await Promise.all([
     supabase.from("character_conditions").select("character_id, condition_id, level").in("character_id", ids).returns<(StoredCondition & { character_id: string })[]>(),
-    supabase.from("characters").select("id, name, avatar_url").in("id", ids).is("deleted_at", null).order("name").returns<{ id: string; name: string; avatar_url: string | null }[]>(),
+    supabase
+      .from("characters")
+      .select("id, name, avatar_url, banner_url, location, availability, status_text")
+      .in("id", ids)
+      .is("deleted_at", null)
+      .order("name")
+      .returns<{ id: string; name: string; avatar_url: string | null; location: string | null; availability: string | null; status_text: string | null; banner_url: string | null }[]>(),
     // Natur samt Status und Rang: bei Vollmond und Blutdurst wirken sie anders
     supabase
       .from("character_sheets")
@@ -63,6 +73,11 @@ export async function SceneConditions({
     conditions: (rows ?? []).filter((r) => r.character_id === c.id),
     nature: natureStateOf(sheets?.find((s) => s.character_id === c.id)),
     rest: restInfo.get(c.id) ?? null,
+    inScene: characterIds.includes(c.id),
+    location: c.location,
+    availability: parseAvailability(c.availability),
+    status: statusEnabled ? c.status_text?.trim() || null : null,
+    banner: c.banner_url,
   }));
   // Rune: Gebundene in der Szene, deren Meister ein eigener Charakter ist
   const runes: RuneChoice[] = (sheets ?? [])

@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { isScenePath } from "@/lib/immersive-routes";
 
 // Rahmen um Seitenleiste und Inhalt. Das Wiki nutzt am großen Bildschirm viel Breite ohne App-Seitenleiste, aber nicht alles:
 // Seitenränder und Höchstbreite setzt wiki-shell.tsx (auf dem Handy bleibt die untere Leiste); alle anderen Seiten behalten
@@ -11,7 +12,7 @@ export function AppFrame({ sidebar, children }: { sidebar: React.ReactNode; chil
   return (
     <div
       className={`mx-auto flex min-h-full flex-col lg:flex-row ${
-        wide ? "" : "max-w-6xl min-[1440px]:max-w-[1360px] min-[1800px]:max-w-[1640px]"
+        wide || isScenePath(pathname) ? "" : "max-w-6xl min-[1440px]:max-w-[1360px] min-[1800px]:max-w-[1640px]"
       }`}
     >
       <div className={wide ? "contents lg:hidden" : "contents"}>{sidebar}</div>

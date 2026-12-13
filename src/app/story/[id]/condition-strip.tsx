@@ -2,17 +2,20 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BedDouble, Plus, Search, Sparkles, X } from "lucide-react";
+import { BedDouble, Check, Lock, Plus, Search, Sparkles, X } from "lucide-react";
 import { startRest } from "../actions";
 import { activateRune } from "../actions";
-import { canTakeWolfForm, isLockedCondition, lockedHint, WOLF_FORM, WOLF_FORM_HINT } from "@/lib/combat";
+import { canTakeWolfForm, HEALTH_MAX, healthOf, isLockedCondition, lockedHint, WOLF_FORM, WOLF_FORM_HINT } from "@/lib/combat";
 import { CharacterAvatar } from "@/components/character-avatar";
 import { SearchSelect } from "@/components/search-select";
 import type { NatureState } from "@/lib/nature-stages";
 import { activeConditions, applyConditionChanges, isCondition, CONDITION_GROUPS, CONDITION_LEVELS, CONDITIONS_EVENT, DICE_CONDITIONS, effectLines, type ActiveCondition, type StoredCondition } from "@/lib/dice-conditions";
 import { createClient } from "@/lib/supabase/client";
-import { HealthMeter } from "@/components/health-meter";
+import { HealthMeter, HealthRing } from "@/components/health-meter";
 import { ConditionIcon, LevelDots } from "@/components/condition-icon";
+import { useSceneTable } from "./scene-table";
+import { AVAILABILITY_LABEL, type Availability } from "@/lib/availability";
+import { EmojiText } from "@/components/custom-emoji-provider";
 
 // rest: laufende Erholung (Kampf) mit den noch fehlenden Nachrichten; here = in dieser Szene
 export type ConditionCharacter = {
@@ -23,6 +26,12 @@ export type ConditionCharacter = {
   conditions: StoredCondition[];
   nature: NatureState | null;
   rest?: { left: number; here: boolean } | null;
+  // Fürs Personenverzeichnis am Buchrand: in dieser Szene dabei, Aufenthalt, Verfügbarkeit und Status-Zeile aus dem Profil
+  inScene?: boolean;
+  location?: string | null;
+  availability?: Availability | null;
+  status?: string | null;
+  banner?: string | null;
 };
 // Rune: eigener Meister und sein Gebundener in dieser Szene
 export type RuneChoice = { boundId: string; boundName: string; masterName: string; active: boolean };
@@ -70,7 +79,9 @@ export function ConditionStrip({
   const characters = loaded.map((c) => (changes[c.id] ? { ...c, conditions: applyConditionChanges(c.conditions, changes[c.id]) } : c));
   const own = characters.filter((c) => c.own);
   const showHealth = combat && diceEnabled;
-  const alwaysId = showHealth ? ((own.find((c) => c.id === activeId) ?? own[0])?.id ?? null) : null;
+  // Am Spieltisch steht der eigene Charakter immer da (auch ohne Kampf), sonst bliebe die Spalte leer
+  const atTable = useSceneTable() !== null;
+  const alwaysId = showHealth || atTable ? ((own.find((c) => c.id === activeId) ?? own[0])?.id ?? null) : null;
   const affected = characters.map((c) => ({ ...c, active: activeConditions(c.conditions) })).filter((c) => c.active.length > 0 || c.id === alwaysId);
   const [open, setOpen] = useState(false);
   const [characterId, setCharacterId] = useState("");
@@ -80,6 +91,10 @@ export function ConditionStrip({
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState(CONDITION_GROUPS[0]);
   const [resting, setResting] = useState<string | null>(null);
+  // Angetippter Charakter am Tisch: darunter steht alles zu ihm
+  const [selected, setSelected] = useState<string | null>(null);
+  // Steckbrief: Bild, über dem die Maus gerade ist
+  const [peek, setPeek] = useState<string | null>(null);
 
   // Kampf: Rune des Gebundenen aktivieren (nur der Meister)
   async function rune(boundId: string) {
@@ -165,18 +180,109 @@ export function ConditionStrip({
     setOpen(true);
   }
 
-  if (!affected.length && !own.length && !runes.length) return null;
+  // Ab sieben Charakteren nebeneinander statt untereinander, damit links nichts gescrollt werden muss
+  const compact = affected.length > 6;
+  // Personenverzeichnis: alle in der Szene und dein schreibender Charakter; bei vielen ohne Status-Zeilen
+  const cast = characters.map((c) => ({ ...c, active: activeConditions(c.conditions) })).filter((c) => c.inScene || c.id === alwaysId);
+  const shownId = peek ?? (cast.some((c) => c.id === selected) ? selected : (alwaysId ?? cast[0]?.id ?? null));
+  if (!affected.length && !own.length && !runes.length && !(atTable && cast.length)) return null;
 
   return (
-    <section aria-label="Zustände" className="mb-3 flex flex-col gap-2">
-      {affected.map((c) => (
-        <div key={c.id} className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-          <span className="flex items-center gap-1.5 text-sm text-fg-soft">
-            <CharacterAvatar name={c.name} avatarUrl={c.avatarUrl} size={22} />
-            {c.name}
-            {showHealth && <HealthMeter conditions={c.conditions} label={false} />}
-          </span>
-          <span className="flex min-w-[11rem] flex-1 flex-wrap items-center gap-1.5">
+    <section aria-label="Zustände" className="@container mb-3 flex flex-col gap-2 [aside_&]:mb-0">
+      {/* Steckbrief am Spieltisch: oben die Bilder aller in der Szene; drüberfahren zeigt kurz, antippen behält */}
+      {atTable && cast.length > 1 && !open && (
+        <ul className="flex flex-wrap gap-1 lg:justify-end" onMouseLeave={() => setPeek(null)}>
+          {cast.map((c) => (
+            <li key={c.id}>
+              <button
+                type="button"
+                onClick={() => setSelected(c.id)}
+                onMouseEnter={() => setPeek(c.id)}
+                onFocus={() => setPeek(c.id)}
+                onBlur={() => setPeek(null)}
+                aria-pressed={shownId === c.id}
+                aria-label={c.name}
+                data-tip={c.name}
+                className={`flex rounded-full p-0.5 transition ${shownId === c.id ? "ring-2 ring-accent" : "opacity-70 hover:opacity-100"}`}
+              >
+                <HealthRing conditions={showHealth ? c.conditions : null}>
+                  <CharacterAvatar name={c.name} avatarUrl={c.avatarUrl} size={32} />
+                </HealthRing>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {!atTable && affected.length > 0 && (
+        <ul className={`flex flex-wrap gap-1 ${compact ? "" : "lg:flex-col"}`}>
+          {affected.map((c) => {
+            const icons = c.active.slice(0, 3);
+            const names = c.active.map((a) => (a.single ? a.label : `${a.label} ${a.levelLabel.toLowerCase()}`)).join(", ");
+            return (
+              <li key={c.id} className={`min-w-0 ${compact ? "" : "lg:w-full"}`}>
+                <button
+                  type="button"
+                  onClick={() => setSelected((now) => (now === c.id ? null : c.id))}
+                  aria-expanded={selected === c.id}
+                  aria-label={`${c.name}${showHealth ? `, Lebenskraft ${healthOf(c.conditions)} von ${HEALTH_MAX}` : ""}, ${names || "keine Zustände"}`}
+                  className={`flex w-16 flex-col items-center gap-1 rounded-xl p-1 text-left transition hover:bg-surface-2 ${compact ? "" : "lg:w-full lg:flex-row lg:gap-2.5 lg:px-2"} ${selected === c.id ? "bg-surface-2" : ""}`}
+                >
+                  <HealthRing conditions={showHealth ? c.conditions : null}>
+                    <CharacterAvatar name={c.name} avatarUrl={c.avatarUrl} size={32} />
+                  </HealthRing>
+                  <span className={`flex w-full min-w-0 flex-col items-center gap-0.5 ${compact ? "" : "lg:flex-1 lg:items-start"}`}>
+                    <span className={`w-full truncate text-center text-xs text-fg ${compact ? "" : "lg:text-left lg:text-sm"}`}>{c.name.split(" ")[0]}</span>
+                    <span className="flex h-3.5 items-center gap-1">
+                      {icons.map((a) => (
+                        <span key={a.id} data-tip={a.single ? a.label : `${a.label} (${a.levelLabel.toLowerCase()})`} className="flex">
+                          <ConditionIcon id={a.id} className="h-3.5 w-3.5" />
+                        </span>
+                      ))}
+                      {c.active.length > icons.length && <span className="text-[11px] leading-none text-muted">+{c.active.length - icons.length}</span>}
+                      {c.rest && <BedDouble className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" strokeWidth={2} aria-hidden />}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {(atTable ? cast.filter((c) => c.id === shownId) : affected.filter((c) => c.id === selected))
+        .filter(() => !open)
+        .map((c) => (
+          <div key={c.id} className={`flex flex-col gap-2 rounded-xl border border-line bg-surface ${atTable ? "overflow-hidden pb-3" : "p-2.5 animate-[pop-in_0.14s_ease-out]"}`}>
+            {atTable ? (
+              <div className="-mb-1">
+                {/* Banner wie im Profil; ohne Banner ein ruhiger Streifen */}
+                <div className="h-16 bg-surface-2 bg-cover bg-center" style={c.banner ? { backgroundImage: `url(${JSON.stringify(c.banner)})` } : undefined} />
+                <div className="-mt-7 flex items-end gap-2 px-3">
+                  <span className="rounded-full border-[3px] border-surface">
+                    <CharacterAvatar name={c.name} avatarUrl={c.avatarUrl} size={52} />
+                  </span>
+                </div>
+                <div className="px-3 pt-1.5">
+                  <a href={`/characters/${c.id}`} className="font-serif text-lg leading-tight text-fg hover:text-accent">{c.name}</a>
+                  {(c.location || c.availability) && (
+                    <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
+                      {c.availability && <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${c.availability === "free" ? "bg-emerald-500" : "bg-amber-500"}`} />}
+                      {[c.availability ? AVAILABILITY_LABEL[c.availability] : null, c.location].filter(Boolean).join(", ")}
+                    </p>
+                  )}
+                  {c.status && (
+                    <p className="mt-1.5 font-serif text-sm italic leading-snug text-fg-soft">
+                      »<EmojiText text={c.status} />«
+                    </p>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <p className="text-sm font-medium text-fg">{c.name}</p>
+            )}
+            {showHealth && <div className={atTable ? "px-3" : ""}><HealthMeter conditions={c.conditions} /></div>}
+            <div className={`flex flex-wrap items-center gap-1.5 ${atTable ? "px-3" : ""}`}>
           {c.active.length === 0 && <span className="text-xs text-muted">keine Zustände</span>}
           {c.active.map((a) => {
             const name = a.single ? a.label : `${a.label} (${a.levelLabel.toLowerCase()})`;
@@ -210,9 +316,9 @@ export function ConditionStrip({
               </span>
             );
           })}
-          </span>
+            </div>
           {c.rest ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-600/40 bg-sky-500/10 px-2.5 py-1 text-xs text-fg" title="Kann solange weder angreifen noch abwehren.">
+            <span className="inline-flex items-center gap-1.5 self-start rounded-full border border-sky-600/40 bg-sky-500/10 px-2.5 py-1 text-xs text-fg [aside_&]:mx-3" title="Kann solange weder angreifen noch abwehren.">
               <BedDouble className="h-3 w-3" strokeWidth={2.25} aria-hidden />
               {c.rest.here ? (c.rest.left > 0 ? `erholt sich, noch ${c.rest.left} ${c.rest.left === 1 ? "Nachricht" : "Nachrichten"}` : "erholt sich, Wurf beim nächsten Beitrag") : "erholt sich in einer anderen Szene"}
             </span>
@@ -226,18 +332,18 @@ export function ConditionStrip({
                 onClick={() => rest(c.id)}
                 disabled={resting === c.id}
                 title="Ein paar Nachrichten aussetzen, danach Erholungswurf auf Konstitution"
-                className="inline-flex items-center gap-1.5 rounded-full border border-line px-2.5 py-1 text-xs font-medium text-fg transition hover:border-accent hover:text-accent disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 self-start rounded-full border border-line px-2.5 py-1 text-xs font-medium text-fg transition hover:border-accent hover:text-accent disabled:opacity-50 [aside_&]:mx-3"
               >
                 <BedDouble className="h-3 w-3" strokeWidth={2.25} aria-hidden />
                 Erholen
               </button>
             )
           )}
-        </div>
-      ))}
+          </div>
+        ))}
 
       {diceEnabled && runes.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className={`flex flex-wrap items-center gap-1.5 ${atTable ? "lg:justify-end" : ""}`}>
           {runes.map((r) => (
             <button
               key={r.boundId}
@@ -245,7 +351,9 @@ export function ConditionStrip({
               onClick={() => rune(r.boundId)}
               disabled={r.active || resting === r.boundId}
               title={r.active ? "Die Rune wirkt schon." : `${r.masterName} macht alle Würfe von ${r.boundName} um 2 schwerer, bis ${r.boundName} wieder schreibt.`}
-              className="inline-flex items-center gap-1.5 rounded-full border border-rose-600/40 bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-fg transition hover:border-rose-600 disabled:opacity-50"
+              className={atTable
+                ? "inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 font-serif text-sm italic text-rose-500 transition hover:bg-surface-2 disabled:opacity-70 dark:text-rose-400"
+                : "inline-flex items-center gap-1.5 rounded-full border border-rose-600/40 bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-fg transition hover:border-rose-600 disabled:opacity-50"}
             >
               <Sparkles className="h-3 w-3" strokeWidth={2.25} aria-hidden />
               {r.active ? `Rune von ${r.boundName} wirkt` : `Rune von ${r.boundName} aktivieren`}
@@ -257,8 +365,10 @@ export function ConditionStrip({
       {!open && fallback && (
         <button
           type="button"
-          onClick={() => openFor(fallback.id)}
-          className="inline-flex items-center gap-1 self-start rounded-full border border-dashed border-line px-2.5 py-1 text-xs text-muted transition hover:border-accent hover:text-accent"
+          onClick={() => openFor(own.find((c) => c.id === selected)?.id ?? fallback.id)}
+          className={atTable
+            ? "inline-flex items-center gap-1 self-start rounded-md px-1.5 py-0.5 font-serif text-sm italic text-muted transition hover:text-accent lg:self-end"
+            : "inline-flex items-center gap-1 self-start rounded-full border border-dashed border-line px-2.5 py-1 text-xs text-muted transition hover:border-accent hover:text-accent"}
         >
           <Plus className="h-3 w-3" strokeWidth={2.25} />
           Zustand
@@ -332,7 +442,7 @@ export function ConditionStrip({
                 />
               </label>
               {!q && (
-                <div role="tablist" aria-label="Art des Zustands" className="flex gap-1 overflow-x-auto rounded-lg bg-surface-2 p-1">
+                <div role="tablist" aria-label="Art des Zustands" className="flex flex-wrap gap-1 rounded-lg bg-surface-2 p-1">
                   {CONDITION_GROUPS.map((g) => (
                     <button
                       key={g}
@@ -340,7 +450,7 @@ export function ConditionStrip({
                       role="tab"
                       aria-selected={tab === g}
                       onClick={() => setTab(g)}
-                      className={`shrink-0 rounded-md px-3 py-1.5 text-sm transition ${tab === g ? "bg-surface font-medium text-fg shadow-sm" : "text-muted hover:text-fg"}`}
+                      className={`shrink-0 rounded-md px-2 py-1 text-sm transition @min-[22rem]:px-3 @min-[22rem]:py-1.5 ${tab === g ? "bg-surface font-medium text-fg shadow-sm" : "text-muted hover:text-fg"}`}
                     >
                       {g}
                     </button>
@@ -350,13 +460,21 @@ export function ConditionStrip({
               {shown.length === 0 ? (
                 <p className="px-2 py-3 text-center text-sm text-muted">Nichts gefunden.</p>
               ) : (
-                <ul className="grid grid-cols-1 gap-0.5 min-[340px]:grid-cols-2">
+                <ul className="grid grid-cols-1 gap-0.5 @min-[19rem]:grid-cols-2">
                   {shown.map((c) => {
                     const has = chosen.conditions.find((x) => x.condition_id === c.id);
                     const locked = !!has && isLockedCondition(c.id);
                     // Wolfsgestalt: Lykanthropen erst ab Wut, Erregung oder Vollmond „Mittel“
                     const notYet = !has && c.id === WOLF_FORM && !canTakeWolfForm(chosen.nature?.race, chosen.conditions);
-                    const hasLabel = has ? (locked ? (c.id === "rune" ? "Rune" : "nur Erholen") : c.single ? "aktiv" : CONDITION_LEVELS.find((l) => l.id === has.level)?.label) : notYet ? "noch nicht" : null;
+                    const hasLabel = has
+                      ? locked
+                        ? <Lock className="h-3.5 w-3.5" strokeWidth={2} aria-label={c.id === "rune" ? "Rune wirkt" : "nur Erholen"} />
+                        : c.single
+                          ? <Check className="h-3.5 w-3.5" strokeWidth={2.5} aria-label="aktiv" />
+                          : <LevelDots step={CONDITION_LEVELS.findIndex((l) => l.id === has.level) + 1} />
+                      : notYet
+                        ? <Lock className="h-3.5 w-3.5" strokeWidth={2} aria-label="noch nicht" />
+                        : null;
                     return (
                       <li key={c.id} className="min-w-0">
                         <button
@@ -364,14 +482,14 @@ export function ConditionStrip({
                           onClick={() => pickCondition(c.id)}
                           disabled={locked || notYet}
                           title={locked ? lockedHint(c.id) : notYet ? WOLF_FORM_HINT : undefined}
-                          className="flex min-h-10 disabled:cursor-not-allowed disabled:opacity-60 w-full min-w-0 items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-fg transition hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none"
+                          className="flex min-h-9 disabled:cursor-not-allowed disabled:opacity-60 w-full min-w-0 items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-fg transition hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none"
                         >
                           <ConditionIcon id={c.id} />
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate">{c.label}</span>
+                            <span className="block">{c.label}</span>
                             {q && <span className="block truncate text-xs text-muted">{c.group}</span>}
                           </span>
-                          {hasLabel && <span className="shrink-0 rounded-full bg-accent/15 px-2 py-0.5 text-xs text-fg-soft">{hasLabel}</span>}
+                          {hasLabel && <span className="flex shrink-0 items-center text-fg-soft">{hasLabel}</span>}
                         </button>
                       </li>
                     );

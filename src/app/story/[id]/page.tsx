@@ -24,6 +24,7 @@ import { datesFromRow } from "@/lib/wiki-calendar";
 import type { StoryEntry, StoryPost } from "@/lib/types";
 import { SceneCast } from "./scene-cast";
 import { SceneConditions } from "./scene-conditions";
+import { SceneTable } from "./scene-table";
 import { SceneWidgetSlot } from "@/components/world-clock/scene-widget-slot";
 import { SceneArc } from "./scene-arc";
 import { StoryComposer } from "./story-composer";
@@ -50,6 +51,7 @@ import { SceneNote } from "./scene-note";
 import { TargetNotesButton } from "@/components/target-notes-button";
 import { noteCountForTarget } from "@/lib/notes-data";
 import { ChapterStrip } from "./chapter-strip";
+import { SceneMargin } from "./scene-margin";
 import { StoryPostControls } from "./story-post-controls";
 import { SceneMeta } from "./scene-meta";
 import type { SceneTrack } from "./scene-tracks";
@@ -198,7 +200,7 @@ export default async function StoryPostDetailPage({
     .limit(300));
   const accountLoad = Promise.resolve(supabase.from("profiles").select("username, nickname").eq("id", user.id).maybeSingle<{ username: string; nickname: string | null }>());
   const worldLoad = Promise.all([
-    supabase.from("worlds").select("created_by, dice_enabled").eq("id", storyPost.world_id).maybeSingle<{ created_by: string; dice_enabled: boolean | null }>(),
+    supabase.from("worlds").select("created_by, dice_enabled, status_enabled").eq("id", storyPost.world_id).maybeSingle<{ created_by: string; dice_enabled: boolean | null; status_enabled: boolean | null }>(),
     supabase
       .from("story_bookmarks")
       .select("id")
@@ -503,9 +505,31 @@ export default async function StoryPostDetailPage({
     ...sceneMasks.map((m) => ({ id: maskKey(m.id), name: m.label, own: ownMaskIds.has(m.id), wrote: true, color: m.color })),
   ].sort((a, b) => Number(b.own) - Number(a.own));
 
+  // Spieltisch (Charaktere und Würfel neben der Geschichte): nur, wo man mitschreiben kann
+  const hasTable = !storyPost.locked && ownCharacters.length > 0;
+  const stripChapters =
+    chapters.length > 0
+      ? [
+          { anchor: CHAPTER_ONE_ANCHOR, n: 1, title: chapterOneTitle({ title: storyPost.chapter_one_title ?? null, label: null }), label: storyPost.chapter_one_label?.trim() || null },
+          ...chapters.map((c, i) => ({ anchor: chapterAnchor(c.id), n: chapterNumber(i), title: c.chapter_title ?? c.content, label: c.chapter_label?.trim() || null })),
+        ]
+      : [];
+  const conditions = storyPost.locked ? null : (
+    <SceneConditions
+      characterIds={[...participantIds, ...cast.map((c) => c.id)]}
+      ownIds={ownCharacters.map((c) => c.id)}
+      activeId={activeCharacter?.id ?? null}
+      diceEnabled={world?.dice_enabled !== false}
+      statusEnabled={world?.status_enabled !== false}
+      storyPostId={storyPost.id}
+      combat={hasCombat(await talentsLoad)}
+    />
+  );
+
   return (
     <SceneMaskProvider storyPostId={storyPost.id} masks={sceneMasks} own={ownMasks}>
     <SceneBranchProvider storyPostId={storyPost.id} branches={branchRows ?? []} mainName={storyPost.main_branch_name ?? null} canCreate={!storyPost.locked && myCharacterIds.size > 0} canManage={isAuthor}>
+    <SceneTable enabled={hasTable} head={<SceneMargin chapters={stripChapters} sceneTitle={storyPost.title} />} cast={conditions}>
     <div className="relative isolate">
     {storyPost.ambience_image_url && (
       <div
@@ -666,12 +690,7 @@ export default async function StoryPostDetailPage({
       />
 
       {chapters.length > 0 && (
-        <ChapterStrip
-          chapters={[
-            { anchor: CHAPTER_ONE_ANCHOR, n: 1, title: chapterOneTitle({ title: storyPost.chapter_one_title ?? null, label: null }), label: storyPost.chapter_one_label?.trim() || null },
-            ...chapters.map((c, i) => ({ anchor: chapterAnchor(c.id), n: chapterNumber(i), title: c.chapter_title ?? c.content, label: c.chapter_label?.trim() || null })),
-          ]}
-        />
+        <ChapterStrip chapters={stripChapters} className={hasTable ? "lg:hidden" : ""} />
       )}
 
       <ClipSelectionProvider
@@ -802,14 +821,7 @@ export default async function StoryPostDetailPage({
         </p>
       ) : (
         <div data-tour="story-composer">
-          <SceneConditions
-            characterIds={[...participantIds, ...cast.map((c) => c.id)]}
-            ownIds={ownCharacters.map((c) => c.id)}
-            activeId={activeCharacter?.id ?? null}
-            diceEnabled={world?.dice_enabled !== false}
-            storyPostId={storyPost.id}
-            combat={hasCombat(await talentsLoad)}
-          />
+          {!hasTable && conditions}
           <BranchPicker />
           <StoryComposer
             storyPostId={storyPost.id}
@@ -836,6 +848,7 @@ export default async function StoryPostDetailPage({
       </ClipSelectionProvider>
     </div>
     </div>
+    </SceneTable>
     </SceneBranchProvider>
     </SceneMaskProvider>
   );

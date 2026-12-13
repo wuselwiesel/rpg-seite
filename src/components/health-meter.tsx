@@ -22,3 +22,20 @@ export function HealthMeter({ conditions, label = true }: { conditions: { condit
     </span>
   );
 }
+
+// Charakterbild mit Ring aus fünf Teilen: so viel Lebenskraft ist noch da
+export function HealthRing({ conditions, children }: { conditions: { condition_id: string; level: string }[] | null; children: React.ReactNode }) {
+  const now = conditions ? healthOf(conditions) : 0;
+  return (
+    <span className="relative flex h-11 w-11 shrink-0 items-center justify-center">
+      {conditions && (
+        <svg viewBox="0 0 44 44" className="absolute inset-0 -rotate-90" aria-hidden>
+          {Array.from({ length: HEALTH_MAX }, (_, i) => (
+            <circle key={i} cx="22" cy="22" r="20" fill="none" strokeWidth="3" strokeDasharray="22.1 103.6" transform={`rotate(${i * 72} 22 22)`} className={i < now ? "stroke-rose-500" : "stroke-fg/15"} />
+          ))}
+        </svg>
+      )}
+      {children}
+    </span>
+  );
+}

@@ -8,19 +8,19 @@ export type StripChapter = { anchor: string; n: number; title: string; label?: s
 
 // Schmaler Streifen oben in der Szene: zeigt das Kapitel, in dem man gerade liest („Kapitel 2 · Das nächste Drama“), und öffnet die Kapitelliste.
 // Er bleibt beim Scrollen oben stehen und ersetzt die frühere Chip-Zeile und den schwebenden Kapitel-Knopf.
-export function ChapterStrip({ chapters }: { chapters: StripChapter[] }) {
+// Kapitel, in dem man gerade liest: seine Überschrift ist über die Linie (px von oben) gerutscht
+export function useCurrentChapter(chapters: StripChapter[], getLine: () => number): number {
   const [current, setCurrent] = useState(0);
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const wrapRef = useRef<HTMLDivElement>(null);
-
+  const lineRef = useRef(getLine);
+  useEffect(() => {
+    lineRef.current = getLine;
+  });
   useEffect(() => {
     let frame = 0;
     function update() {
       frame = 0;
       let found = 0;
-      // Ein Kapitel gilt als „aktuell“, sobald seine Überschrift unter den Streifen gerutscht ist (mindestens 120 px: so weit landet sie nach einem Sprung (scroll-mt-28 = 112 px))
-      const line = Math.max((wrapRef.current?.getBoundingClientRect().bottom ?? 0) + 6, 120);
+      const line = lineRef.current();
       chapters.forEach((c, i) => {
         // Versteckte (eingeklappte) Überschriften haben keine Größe: sie zählen nicht
         const el = Array.from(document.querySelectorAll<HTMLElement>(`#${CSS.escape(c.anchor)}`)).find((e) => e.offsetParent !== null);
@@ -40,6 +40,15 @@ export function ChapterStrip({ chapters }: { chapters: StripChapter[] }) {
       if (frame) cancelAnimationFrame(frame);
     };
   }, [chapters]);
+  return current;
+}
+
+export function ChapterStrip({ chapters, className = "" }: { chapters: StripChapter[]; className?: string }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  // Ein Kapitel gilt als „aktuell“, sobald seine Überschrift unter den Streifen gerutscht ist (mindestens 120 px: so weit landet sie nach einem Sprung (scroll-mt-28 = 112 px))
+  const current = useCurrentChapter(chapters, () => Math.max((wrapRef.current?.getBoundingClientRect().bottom ?? 0) + 6, 120));
 
   useEffect(() => {
     if (!open) return;
@@ -58,7 +67,7 @@ export function ChapterStrip({ chapters }: { chapters: StripChapter[] }) {
   const c = chapters[Math.min(current, chapters.length - 1)];
   if (!c) return null;
   return (
-    <div ref={wrapRef} className="sticky top-[57px] z-10 mb-3 lg:top-0">
+    <div ref={wrapRef} className={`sticky top-[57px] z-10 mb-3 lg:top-0 ${className}`}>
       <nav aria-label="Kapitel" ref={ref} className="relative">
         <button
           type="button"

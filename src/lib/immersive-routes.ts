@@ -5,3 +5,8 @@ export function isImmersiveChatPath(pathname: string | null): boolean {
   if (!pathname) return false;
   return /^\/(?:chats|redaktion\/chat)\/(?!new(?:\/|$))[^/]+/.test(pathname);
 }
+
+// Eine einzelne Szene: dort ist die Seitenleiste am Computer nur eine schmale Zeichenleiste (Platz für den Spieltisch)
+export function isScenePath(pathname: string | null): boolean {
+  return !!pathname && /^\/story\/[0-9a-f]{8}-[0-9a-f-]{27}$/.test(pathname);
+}
