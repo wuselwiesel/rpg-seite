@@ -9,7 +9,7 @@ export function HealthMeter({ conditions, label = true }: { conditions: { condit
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted" role="group" aria-label={`Lebenskraft ${now} von ${HEALTH_MAX}, ${state}`}>
       {label && "Lebenskraft:"}
-      <span className="inline-flex items-center gap-0.5" aria-hidden title={`Lebenskraft ${now} von ${HEALTH_MAX} (${state})`}>
+      <span className="inline-flex items-center gap-0.5" aria-hidden data-tip={`Lebenskraft ${now} von ${HEALTH_MAX} (${state})`}>
         {Array.from({ length: HEALTH_MAX }, (_, i) => (
           <Heart key={i} className={`h-3.5 w-3.5 ${i < now ? "fill-rose-500 text-rose-500" : "text-rose-500/40"}`} strokeWidth={2} />
         ))}

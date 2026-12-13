@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyWound, attackStages, attackValue, boundBonus, canBite, canForceHit, canTakeWolfForm, defenseValue, hardnessOf, hasCombat, hitChance, masterPower, healthOf, drinkHeal, drinksBlood, isAttackTalent, isLockedCondition, restBonus, restLeft, restRule, rollSpecialFor, wolfPause } from "./combat";
+import { applyWound, attackStages, attackValue, boundBonus, canBite, canForceHit, canTakeWolfForm, defenseValue, hardnessOf, hasCombat, hitChance, masterPower, healthOf, drinkHeal, drinksBlood, isAttackTalent, isLockedCondition, restBonus, restLeft, restRule, rollSpecialFor, splitCombatCondition, wolfPause } from "./combat";
 import { conditionText } from "./dice-conditions";
 
 describe("Kampf", () => {
@@ -122,5 +122,10 @@ describe("Kampf", () => {
     expect(healthOf([{ condition_id: "verletzt", level: "sehr_stark" }, { condition_id: "kampfunfaehig", level: "leicht" }])).toBe(0);
     expect(hasCombat([{ name: "Nahkampf" }])).toBe(true);
     expect(hasCombat([{ name: "Klettern" }])).toBe(false);
+  });
+
+  it("Angriff ohne Zustände: der Ausgang gilt als Ergebnis, alte Zustandstexte bleiben Zustände", () => {
+    expect(splitCombatCondition("Abwehr 99, Härte 25: getroffen", "attack")).toEqual({ conditions: null, outcome: "Abwehr 99, Härte 25: getroffen" });
+    expect(splitCombatCondition("Verletzt (stark)", "attack")).toEqual({ conditions: "Verletzt (stark)", outcome: null });
   });
 });

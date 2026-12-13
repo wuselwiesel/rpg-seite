@@ -258,8 +258,8 @@ export function splitCombatCondition(text: string | null, kind: string | null): 
   if (!text) return { conditions: null, outcome: null };
   if (kind !== "attack" && kind !== "defense" && kind !== "recover") return { conditions: text, outcome: null };
   const at = text.lastIndexOf(COMBAT_OUTCOME_SEP);
-  // Ältere Angriffe ohne „→“ tragen nur ihre Zustände
-  if (at < 0) return kind === "attack" ? { conditions: text, outcome: null } : { conditions: null, outcome: text };
+  // Angriff ohne „→“: ohne Zustände steht nur der Ausgang da („Abwehr 99: …“), ältere Angriffe tragen nur ihre Zustände
+  if (at < 0) return kind === "attack" && !/Abwehr \d/.test(text) ? { conditions: text, outcome: null } : { conditions: null, outcome: text };
   return { conditions: text.slice(0, at), outcome: text.slice(at + COMBAT_OUTCOME_SEP.length) };
 }
 

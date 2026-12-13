@@ -105,6 +105,7 @@ import { WikiPreviewLayer } from "@/components/wiki-preview-layer";
 import { ServiceWorkerRegister } from "@/components/service-worker-register";
 import { PushSync } from "@/components/push-sync";
 import { AppTour } from "@/components/app-tour";
+import { IconTips } from "@/components/icon-tips";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -392,6 +393,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         </OnlineProvider>
         </ModeProvider>
         <ConfirmHost />
+        <IconTips />
         {ownPresence && <LastSeenPing />}
       </body>
     </html>

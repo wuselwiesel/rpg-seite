@@ -683,11 +683,11 @@ export function StoryEntryItem({
         ) : isRoll ? (
           <div className="flex items-start gap-2 text-sm">
             {entry.combat_kind === "attack" ? (
-              <Swords className="mt-0.5 h-4 w-4 shrink-0 text-muted" strokeWidth={2} aria-label="Angriff" />
+              <Swords className="mt-0.5 h-4 w-4 shrink-0 text-muted" strokeWidth={2} aria-label="Angriff" data-tip="Angriff" />
             ) : entry.combat_kind === "defense" ? (
-              <Shield className="mt-0.5 h-4 w-4 shrink-0 text-muted" strokeWidth={2} aria-label="Abwehr" />
+              <Shield className="mt-0.5 h-4 w-4 shrink-0 text-muted" strokeWidth={2} aria-label="Abwehr" data-tip="Abwehr" />
             ) : (
-              <Dices className="mt-0.5 h-4 w-4 shrink-0 text-muted" strokeWidth={2} />
+              <Dices className="mt-0.5 h-4 w-4 shrink-0 text-muted" strokeWidth={2} aria-label="Wurf" data-tip="Wurf" />
             )}
             <div className="flex min-w-0 flex-1 flex-col gap-1">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

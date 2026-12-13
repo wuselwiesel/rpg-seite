@@ -178,7 +178,7 @@ export default async function RollHistoryPage({ searchParams }: PageProps<"/stor
                     ) : isDuel(r) ? (
                       // Kampfwurf wie in der Szene: Wurf + Wert = Summe, ohne Erfolg oder Misserfolg
                       <>
-                        {r.combat_kind === "defense" ? <Shield className="h-4 w-4 text-muted" strokeWidth={2} aria-label="Abwehr" /> : <Swords className="h-4 w-4 text-muted" strokeWidth={2} aria-label="Angriff" />}
+                        {r.combat_kind === "defense" ? <Shield className="h-4 w-4 text-muted" strokeWidth={2} aria-label="Abwehr" data-tip="Abwehr" /> : <Swords className="h-4 w-4 text-muted" strokeWidth={2} aria-label="Angriff" data-tip="Angriff" />}
                         <span className="font-serif text-xl text-fg">
                           {r.roll_value != null ? `${r.roll_result} + ${r.roll_value + (r.roll_bonus ?? 0)} = ${(r.roll_result ?? 0) + r.roll_value + (r.roll_bonus ?? 0)}` : r.roll_result}
                         </span>
