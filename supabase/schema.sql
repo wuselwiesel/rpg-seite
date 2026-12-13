@@ -1002,32 +1002,43 @@ create policy "push_subscriptions_own" on public.push_subscriptions
   using (user_id = auth.uid())
   with check (user_id = auth.uid());
 
--- Security-definer Helfer, damit ein Server Action beim Erzeugen einer
--- Benachrichtigung auch die Push-Abos der Zielperson lesen/aufräumen kann,
--- obwohl RLS diese sonst auf die jeweils eigene user_id beschränkt - analog
--- zu create_notification.
-create function public.get_push_subscriptions(p_user_id uuid)
+-- Zum Verschicken liest der Server die Abos der Zielperson und räumt tote auf. Beides geht nur mit
+-- dem Geheimnis aus app_secrets ('cron', gleich der Umgebungsvariable CRON_SECRET).
+create or replace function public.push_subscriptions_for(p_secret text, p_user_id uuid)
 returns table(endpoint text, p256dh text, auth text)
-language sql
+language plpgsql
 security definer
 set search_path = public
 stable
 as $$
-  select endpoint, p256dh, auth from public.push_subscriptions where user_id = p_user_id;
+begin
+  if not exists (select 1 from public.app_secrets a where a.key = 'cron' and a.value = p_secret) then
+    raise exception 'Nicht erlaubt' using errcode = '42501';
+  end if;
+  return query
+    select s.endpoint, s.p256dh, s.auth from public.push_subscriptions s where s.user_id = p_user_id;
+end;
 $$;
 
-grant execute on function public.get_push_subscriptions(uuid) to authenticated;
+revoke all on function public.push_subscriptions_for(text, uuid) from public, anon;
+grant execute on function public.push_subscriptions_for(text, uuid) to authenticated;
 
-create function public.delete_stale_push_subscription(p_endpoint text)
+create or replace function public.delete_dead_push_subscription(p_secret text, p_endpoint text)
 returns void
-language sql
+language plpgsql
 security definer
 set search_path = public
 as $$
-  delete from public.push_subscriptions where endpoint = p_endpoint;
+begin
+  if not exists (select 1 from public.app_secrets a where a.key = 'cron' and a.value = p_secret) then
+    raise exception 'Nicht erlaubt' using errcode = '42501';
+  end if;
+  delete from public.push_subscriptions s where s.endpoint = p_endpoint;
+end;
 $$;
 
-grant execute on function public.delete_stale_push_subscription(text) to authenticated;
+revoke all on function public.delete_dead_push_subscription(text, text) from public, anon;
+grant execute on function public.delete_dead_push_subscription(text, text) to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Welt-Titelbilder (Supabase Storage)
@@ -1777,39 +1788,6 @@ create table if not exists public.app_secrets (
   value text not null
 );
 alter table public.app_secrets enable row level security;
-
--- Tägliche Zusammenfassung: wer bekommt sie heute? Nur mit dem Cron-Geheimnis aufrufbar.
-create or replace function public.digest_due(p_secret text)
-returns table(user_id uuid, unread_count integer, endpoint text, p256dh text, auth text)
-language plpgsql
-security definer
-set search_path = public
-as $$
-begin
-  if p_secret is distinct from (select value from public.app_secrets where key = 'cron') then
-    raise exception 'Nicht erlaubt';
-  end if;
-  return query
-  with due as (
-    select p.user_id,
-      (select count(*)::int from public.notifications n where n.user_id = p.user_id and n.read_at is null) as unread
-    from public.notification_prefs p
-    where p.digest_enabled
-      and (p.digest_last_sent_at is null or p.digest_last_sent_at < now() - interval '20 hours')
-  ),
-  marked as (
-    update public.notification_prefs np set digest_last_sent_at = now()
-    from due where np.user_id = due.user_id and due.unread > 0
-    returning np.user_id
-  )
-  select d.user_id, d.unread, s.endpoint, s.p256dh, s.auth
-  from due d
-  join marked m on m.user_id = d.user_id
-  join public.push_subscriptions s on s.user_id = d.user_id;
-end;
-$$;
-
-grant execute on function public.digest_due(text) to anon, authenticated;
 
 -- Szenen: Erzähler:in, Szene bearbeiten/löschen
 

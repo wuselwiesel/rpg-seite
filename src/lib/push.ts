@@ -23,10 +23,20 @@ export async function sendPushToUser(
   target: { recipientName?: string | null; recipientCharacterId?: string | null; type?: string } = {},
 ) {
   if (!ensureVapidConfigured()) return;
+  // Nur mit diesem Geheimnis gibt die Datenbank fremde Abos heraus (siehe migration_push_secret.sql)
+  const secret = process.env.CRON_SECRET;
+  if (!secret) {
+    console.error("Push: CRON_SECRET fehlt, es wird nichts verschickt.");
+    return;
+  }
   if (await shouldSuppressPush(userId, target)) return;
 
   const supabase = await createClient();
-  const { data } = await supabase.rpc("get_push_subscriptions", { p_user_id: userId });
+  const { data, error } = await supabase.rpc("push_subscriptions_for", { p_secret: secret, p_user_id: userId });
+  if (error) {
+    console.error("Push: Abos nicht lesbar:", error.message);
+    return;
+  }
   const subscriptions = data as { endpoint: string; p256dh: string; auth: string }[] | null;
   if (!subscriptions?.length) return;
 
@@ -40,7 +50,7 @@ export async function sendPushToUser(
       } catch (err) {
         const statusCode = (err as { statusCode?: number }).statusCode;
         if (statusCode === 404 || statusCode === 410) {
-          await supabase.rpc("delete_stale_push_subscription", { p_endpoint: sub.endpoint });
+          await supabase.rpc("delete_dead_push_subscription", { p_secret: secret, p_endpoint: sub.endpoint });
         }
       }
     }),
