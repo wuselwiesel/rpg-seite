@@ -156,7 +156,8 @@ export async function createPost(_prevState: string | null, formData: FormData) 
 
   after(() => syncCharacterBadges(characterId));
   revalidatePath("/");
-  redirect(isScheduled ? `/characters/${characterId}?tab=scheduled` : `/posts/${data.id}`);
+  // Auch geplante Beiträge: die Beitragsseite zeigt „Geplant für …“ (sichtbar nur für die Besitzer:in)
+  redirect(`/posts/${data.id}`);
 }
 
 export async function createComment(

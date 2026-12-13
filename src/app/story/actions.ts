@@ -26,7 +26,7 @@ import { isRateLimited } from "@/lib/rate-limit";
 import { natureStateOf } from "@/lib/nature-stages";
 import { attrsForStat, conditionText, formatModifier, rollModifier, type StoredCondition } from "@/lib/dice-conditions";
 import { effectiveRollValue, rollSucceeds } from "@/lib/roll-rules";
-import { getStatOptions, luckPointsFromGl } from "@/lib/charakterbogen-stats";
+import { getStatOptions } from "@/lib/charakterbogen-stats";
 import { attrRows, normalizeSheet, talentRows, type SheetData } from "@/lib/sheet-rules";
 import { natureHasMagic } from "@/lib/natures";
 import { normalizeMagic } from "@/lib/magic";
@@ -35,6 +35,7 @@ import { exhaustedModifier, isSpellStat, spellRoll } from "@/lib/spell-roll";
 import { getCharacterNatures } from "@/lib/world-natures";
 import { applyWound, ATTACK_TALENTS, attackStages, attackValue, canBite, AGAINST_MASTER, canThreaten, COMBAT_FACTOR, COMBAT_OUTCOME_SEP, defenseValue, DODGE_TALENT, hardnessOf, hitChance, isAttackTalent, isBound, isVampire, KNOCKED_OUT, masterPower, restBonus, restRule, RUNE, STAKE_BONUS, STAKE_TALENT, THREAT_PENALTY, THREAT_STAT, WOLF_ATTACK_BONUS, WOLF_FORM, WOLF_TALENTS, wolfPause, WOUND_LABELS, WOUND_LEVELS, WOUNDED, type Fighter, type RollSpecial } from "@/lib/combat";
 import { DEFAULT_TALENTS, parseTalentConfig, talentSlug } from "@/lib/talents";
+import { getLuckRemaining, sceneLuck } from "@/lib/luck-offer-server";
 import { columnsFromDates, parsePageDates } from "@/lib/wiki-calendar";
 import { readSceneTime, type SceneTimeInput } from "@/lib/scene-clock";
 import { saveNewSceneTime } from "@/lib/scene-clock-data";
@@ -631,9 +632,11 @@ async function afterWriting(
   const own = await getOwnMasks(supabase, storyPostId);
   const mask = own.find((m) => m.characterId === characterId) ?? null;
   const chosen = own.find((m) => m.characterId === nextChoice);
-  const next = await assignNextTurn(supabase, storyPostId, characterId, chosen ? maskKey(chosen.id) : nextChoice, mask ? [...alsoOwnIds, maskKey(mask.id)] : alsoOwnIds);
-  // Kampf: fällige Erholungen in der Szene auswürfeln (zählt geschriebene Nachrichten; ohne Kampf passiert nichts)
-  await supabase.rpc("combat_finish_rests", { p_story: storyPostId });
+  const [next] = await Promise.all([
+    assignNextTurn(supabase, storyPostId, characterId, chosen ? maskKey(chosen.id) : nextChoice, mask ? [...alsoOwnIds, maskKey(mask.id)] : alsoOwnIds),
+    // Kampf: fällige Erholungen in der Szene auswürfeln (zählt geschriebene Nachrichten; ohne Kampf passiert nichts)
+    supabase.rpc("combat_finish_rests", { p_story: storyPostId }),
+  ]);
   const previous = before?.turn_mask_id ? maskKey(before.turn_mask_id as string) : before?.turn_character_id;
   if (notify && next && next !== previous && before) {
     await notifyTurn(supabase, storyPostId, await sceneNotificationTitle(supabase, storyPostId, before.title), userId, characterId, next, neutralActor, mask?.label ?? null, branchId);
@@ -1421,28 +1424,6 @@ export async function getLuckPointsRemaining(
   return getLuckRemaining(supabase, storyPostId, characterId, luckMax);
 }
 
-// Letzter bekannter Glückspunkte-Stand dieses Charakters in dieser Szene (der jüngste Wurf mit
-// gesetztem roll_luck_remaining) - ohne vorherigen Eintrag gilt der volle Wert aus dem Charakterbogen.
-async function getLuckRemaining(
-  supabase: SupabaseClient,
-  storyPostId: string,
-  characterId: string,
-  luckMax: number,
-): Promise<number> {
-  const mask = await getWriterMask(supabase, storyPostId, characterId);
-  const { data } = await supabase
-    .from("story_entries")
-    .select("roll_luck_remaining")
-    .eq("story_post_id", storyPostId)
-    .eq(mask ? "mask_id" : "character_id", mask ? mask.id : characterId)
-    .not("roll_luck_remaining", "is", null)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  // Ältere Einträge können aus früherer Berechnung mehr Punkte enthalten als jetzt erlaubt.
-  return Math.min(data?.roll_luck_remaining ?? luckMax, luckMax);
-}
-
 // Ziel eines Wurfs: ein verborgenes Profil („mask:…“ oder ein eigener verborgener Charakter) oder ein Charakter der Welt
 async function resolveRollTarget(
   supabase: SupabaseClient,
@@ -1499,10 +1480,12 @@ async function raceOf(supabase: SupabaseClient, characterId: string): Promise<st
 
 // Natur, Rang und Meister aus dem Bogen (Kampfmacht)
 async function natureOf(supabase: SupabaseClient, characterId: string): Promise<{ race: string; rank: string; status: string; master: string; bound: number }> {
-  const { data } = await supabase.from("character_sheets").select("data").eq("character_id", characterId).maybeSingle<{ data: unknown }>();
+  const [{ data }, { count }] = await Promise.all([
+    supabase.from("character_sheets").select("data").eq("character_id", characterId).maybeSingle<{ data: unknown }>(),
+    supabase.from("character_sheets").select("character_id", { count: "exact", head: true }).eq("data->>natureMaster", characterId).eq("data->>race", "blgeb"),
+  ]);
   const state = natureStateOf(data?.data);
   const raw = (data?.data as { natureMaster?: unknown } | null)?.natureMaster;
-  const { count } = await supabase.from("character_sheets").select("character_id", { count: "exact", head: true }).eq("data->>natureMaster", characterId).eq("data->>race", "blgeb");
   const master = typeof raw === "string" ? raw : "";
   // Die Macht des Meisters folgt aus seinem Rang im Blutadel (außer bei Abtrünnigen)
   let rank = state.rank;
@@ -1544,21 +1527,26 @@ async function prepareAttack(
   // Ein Angriff trifft immer einen anderen Charakter der Welt (keine Maske, nicht sich selbst)
   const noTarget = { error: "Ein Angriff braucht ein Ziel: Wähle bei „Wen trifft der Angriff?“ einen Charakter." };
   if (!targetRaw || isMaskKey(targetRaw) || targetRaw === characterId) return noTarget;
-  const { data: target } = await supabase.from("characters").select("id, name, world_id").eq("id", targetRaw).maybeSingle<{ id: string; name: string; world_id: string }>();
-  if (!target || target.world_id !== worldId) return noTarget;
-  if (await conditionLevel(supabase, target.id, KNOCKED_OUT)) return { error: `${target.name} ist kampfunfähig.` };
-  // Nach einem Rückzug ist der Kampf vorbei, bis der Charakter selbst wieder angreift
-  const [{ data: retreat }, { data: ownAttack }] = await Promise.all([
-    supabase.from("story_entries").select("created_at").eq("story_post_id", storyPostId).eq("character_id", target.id).eq("combat_kind", "retreat").order("created_at", { ascending: false }).limit(1).maybeSingle<{ created_at: string }>(),
-    supabase.from("combat_attacks").select("created_at").eq("story_post_id", storyPostId).eq("attacker_id", target.id).order("created_at", { ascending: false }).limit(1).maybeSingle<{ created_at: string }>(),
+  const [{ data: target }, targetDown, [{ data: retreat }, { data: ownAttack }], resting, attacker, { data: wolf }, { count: threats }] = await Promise.all([
+    supabase.from("characters").select("id, name, world_id").eq("id", targetRaw).maybeSingle<{ id: string; name: string; world_id: string }>(),
+    conditionLevel(supabase, targetRaw, KNOCKED_OUT),
+    // Nach einem Rückzug ist der Kampf vorbei, bis der Charakter selbst wieder angreift
+    Promise.all([
+      supabase.from("story_entries").select("created_at").eq("story_post_id", storyPostId).eq("character_id", targetRaw).eq("combat_kind", "retreat").order("created_at", { ascending: false }).limit(1).maybeSingle<{ created_at: string }>(),
+      supabase.from("combat_attacks").select("created_at").eq("story_post_id", storyPostId).eq("attacker_id", targetRaw).order("created_at", { ascending: false }).limit(1).maybeSingle<{ created_at: string }>(),
+    ]),
+    openRest(supabase, characterId),
+    natureOf(supabase, characterId),
+    supabase.from("character_conditions").select("created_at").eq("character_id", characterId).eq("condition_id", WOLF_FORM).maybeSingle<{ created_at: string }>(),
+    supabase.from("combat_threats").select("id", { count: "exact", head: true }).eq("story_post_id", storyPostId).eq("source_id", targetRaw).eq("target_id", characterId),
   ]);
+  if (!target || target.world_id !== worldId) return noTarget;
+  if (targetDown) return { error: `${target.name} ist kampfunfähig.` };
   if (retreat && (!ownAttack || ownAttack.created_at < retreat.created_at)) return { error: `${target.name} hat sich aus dem Kampf zurückgezogen.` };
-  if (await openRest(supabase, characterId)) return { error: "Dein Charakter erholt sich gerade und kann nicht angreifen." };
-  const attacker = await natureOf(supabase, characterId);
+  if (resting) return { error: "Dein Charakter erholt sich gerade und kann nicht angreifen." };
   const attackerRace = attacker.race;
   if (statName === "Biss" && !canBite(attackerRace)) return { error: "Beißen können nur Vampire, Lykanthropen und Hybride." };
   // Wolfsgestalt: keine Waffen; bei „Erste Verwandlungen“ erst nach einer geschriebenen Nachricht angreifen
-  const { data: wolf } = await supabase.from("character_conditions").select("created_at").eq("character_id", characterId).eq("condition_id", WOLF_FORM).maybeSingle<{ created_at: string }>();
   if (wolf && statName === STAKE_TALENT) return { error: "In Wolfsgestalt gehen keine Waffen." };
   if (wolf) {
     const pause = wolfPause(attackerRace, attacker.status);
@@ -1574,7 +1562,6 @@ async function prepareAttack(
       if ((count ?? 0) < pause) return { error: "Die erste Verwandlung braucht Zeit: Angreifen geht erst nach der nächsten geschriebenen Nachricht in der Szene." };
     }
   }
-  const { count: threats } = await supabase.from("combat_threats").select("id", { count: "exact", head: true }).eq("story_post_id", storyPostId).eq("source_id", target.id).eq("target_id", characterId);
   return {
     combat: { targetId: target.id, wolf: !!wolf, stake: special === "pflock" && statName === STAKE_TALENT, threat: (threats ?? 0) > 0, againstMaster: isBound(attackerRace) && attacker.master === target.id },
   };
@@ -1737,11 +1724,9 @@ async function performAttack(
   if (!scene || !target?.characterId) return { error: "Ungültiges Ziel.", luckRemaining: null };
   const targetId = target.characterId;
 
-  const attacker = await loadFighter(supabase, scene.world_id, characterId);
+  const [attacker, against, rest] = await Promise.all([loadFighter(supabase, scene.world_id, characterId), defenseAgainst(supabase, scene.world_id, targetId), openRest(supabase, targetId)]);
   const value = attackValue(statName, attacker.talent(statName), attacker.fighter).total;
-  const against = await defenseAgainst(supabase, scene.world_id, targetId);
   const mods = await attackModifiers(supabase, characterId, statName, combat, against.race);
-  const rest = await openRest(supabase, targetId);
   const resting = rest?.story_post_id === storyPostId;
 
   const result = 1 + Math.floor(Math.random() * 100);
@@ -1817,19 +1802,31 @@ export async function getCombatPreview(storyPostId: string, characterId: string,
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user || !(await ownsCharacter(supabase, user.id, characterId))) return null;
-  const { data: scene } = await supabase.from("story_posts").select("world_id").eq("id", storyPostId).maybeSingle<{ world_id: string }>();
-  if (!scene) return null;
-  const me = await loadFighter(supabase, scene.world_id, characterId);
+  if (!user) return null;
+  const [owns, { data: scene }] = await Promise.all([
+    ownsCharacter(supabase, user.id, characterId),
+    supabase.from("story_posts").select("world_id").eq("id", storyPostId).maybeSingle<{ world_id: string }>(),
+  ]);
+  if (!owns || !scene) return null;
+  const aim = targetId && !isMaskKey(targetId) && targetId !== characterId ? targetId : null;
   const names = ATTACK_TALENTS;
+  const [me, foe] = await Promise.all([
+    loadFighter(supabase, scene.world_id, characterId),
+    aim
+      ? Promise.all([
+          defenseAgainst(supabase, scene.world_id, aim),
+          conditionLevel(supabase, characterId, WOLF_FORM),
+          natureOf(supabase, characterId),
+          supabase.from("combat_threats").select("id", { count: "exact", head: true }).eq("story_post_id", storyPostId).eq("source_id", aim).eq("target_id", characterId),
+          openRest(supabase, aim),
+        ])
+      : Promise.resolve(null),
+  ]);
   const values: Record<string, number> = Object.fromEntries(names.map((n) => [n, attackValue(n, me.talent(n), me.fighter).total]));
-  if (!targetId || isMaskKey(targetId) || targetId === characterId) return { values, target: null };
-  const against = await defenseAgainst(supabase, scene.world_id, targetId);
-  const wolf = !!(await conditionLevel(supabase, characterId, WOLF_FORM));
-  const attacker = await natureOf(supabase, characterId);
-  const { count: threats } = await supabase.from("combat_threats").select("id", { count: "exact", head: true }).eq("story_post_id", storyPostId).eq("source_id", targetId).eq("target_id", characterId);
-  const combat: CombatInfo = { targetId, wolf, stake, threat: (threats ?? 0) > 0, againstMaster: isBound(attacker.race) && attacker.master === targetId };
-  const resting = (await openRest(supabase, targetId))?.story_post_id === storyPostId;
+  if (!aim || !foe) return { values, target: null };
+  const [against, wolf, attacker, { count: threats }, rest] = foe;
+  const combat: CombatInfo = { targetId: aim, wolf: !!wolf, stake, threat: (threats ?? 0) > 0, againstMaster: isBound(attacker.race) && attacker.master === aim };
+  const resting = rest?.story_post_id === storyPostId;
   const chance = Object.fromEntries(
     await Promise.all(
       names.map(async (n) => {
@@ -1844,25 +1841,6 @@ export async function getCombatPreview(storyPostId: string, characterId: string,
 // Glückspunkt: Wer getroffen wurde, lässt den Angriff neu würfeln. Die Verletzung aus dem Treffer wird zurückgenommen und neu ausgerechnet.
 // Nur für den letzten Treffer gegen den Charakter und nur einmal; Folgen wie Trinken oder geteilter Schmerz bleiben.
 // Glückspunkte, die ein Charakter in dieser Szene noch hat (aus Glück im Charakterbogen)
-async function sceneLuck(supabase: SupabaseClient, storyPostId: string, characterId: string): Promise<number> {
-  const { data: sheet } = await supabase.from("character_sheets").select("data").eq("character_id", characterId).maybeSingle<{ data: unknown }>();
-  const glueck = sheet ? getStatOptions(normalizeSheet(sheet.data)).find((o) => o.category === "Attribut" && o.name === "Glück") : null;
-  const max = glueck ? luckPointsFromGl(glueck.base ?? glueck.value) : 0;
-  return max > 0 ? getLuckRemaining(supabase, storyPostId, characterId, max) : 0;
-}
-
-// Für den Knopf am Treffer: wie viele Glückspunkte das eigene Ziel noch hat
-export async function getHitLuck(entryId: string): Promise<number> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return 0;
-  const attack = await loadAttack(supabase, entryId);
-  if (!attack || !(await ownsCharacter(supabase, user.id, attack.target_id))) return 0;
-  return sceneLuck(supabase, attack.story_post_id, attack.target_id);
-}
-
 export async function rerollHit(entryId: string): Promise<{ error: string | null }> {
   const supabase = await createClient();
   const {
@@ -2055,6 +2033,7 @@ async function performDiceRoll(
 
   // Zustände des Charakters (z. B. betrunken und verletzt): der Server rechnet sie bei jeder Probe selbst ein,
   // damit niemand sie weglassen oder ändern kann
+  const sceneLoad = Promise.resolve(supabase.from("story_posts").select("world_id").eq("id", storyPostId).maybeSingle());
   const magicFx = value === null ? NO_MAGIC : await magicEffect(supabase, characterId, statName);
   const conditions = value === null ? { text: null, modifier: 0 } : await conditionEffect(supabase, characterId, statName, magicFx.spellAttrs);
   const effect = {
@@ -2082,7 +2061,7 @@ async function performDiceRoll(
       ? `${verb} ${what}: ${result} (W${die})`
       : `${verb} ${what}: ${result}/${effectiveValue}${shown.bonus !== 0 ? ` (${shown.value}${shown.bonus > 0 ? "+" : ""}${shown.bonus})` : ""} (W${die}) – ${success ? "Erfolg" : "Misserfolg"}`;
 
-  const { data: scene } = await supabase.from("story_posts").select("world_id").eq("id", storyPostId).maybeSingle();
+  const { data: scene } = await sceneLoad;
   const target = targetCharacterId && scene ? await resolveRollTarget(supabase, storyPostId, scene.world_id, targetCharacterId) : null;
   if (targetCharacterId && !target) return { error: "Ungültiges Ziel.", luckRemaining: null };
 
@@ -2168,26 +2147,24 @@ export async function createDiceRoll(
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { error: "Nicht angemeldet.", luckRemaining: null };
-  const { data: diceWorld } = await supabase.from("worlds").select("dice_enabled").eq("id", worldId).maybeSingle<{ dice_enabled: boolean | null }>();
+  const [{ data: diceWorld }, characterId] = await Promise.all([
+    supabase.from("worlds").select("dice_enabled").eq("id", worldId).maybeSingle<{ dice_enabled: boolean | null }>(),
+    resolveWriter(user.id, worldId, String(formData.get("character_id") ?? "").trim()),
+  ]);
   if (diceWorld?.dice_enabled === false) return { error: "Würfeln ist in dieser Welt ausgeschaltet.", luckRemaining: null };
-
-  const characterId = await resolveWriter(user.id, worldId, String(formData.get("character_id") ?? "").trim());
   if (!characterId) return { error: "Du brauchst zuerst einen Charakter in dieser Welt.", luckRemaining: null };
 
-  if (value !== null || statName) {
-    const knocked = await knockedOutError(supabase, characterId, statName);
-    if (knocked) return { error: knocked, luckRemaining: null };
-  }
-  const attack = await prepareAttack(supabase, storyPostId, worldId, characterId, statName, targetCharacterId, special);
+  const [knocked, attack, fromSheet] = await Promise.all([
+    value !== null || statName ? knockedOutError(supabase, characterId, statName) : Promise.resolve(null),
+    prepareAttack(supabase, storyPostId, worldId, characterId, statName, targetCharacterId, special),
+    statName ? sheetStatValue(supabase, worldId, characterId, statName) : Promise.resolve(null),
+  ]);
+  if (knocked) return { error: knocked, luckRemaining: null };
   if (attack && "error" in attack) return { error: attack.error, luckRemaining: null };
+  if (fromSheet && "error" in fromSheet) return { error: fromSheet.error, luckRemaining: null };
 
-  let rollValue = value;
+  const rollValue = fromSheet ? fromSheet.value : value;
   const casting = isSpellStat(statName);
-  if (statName) {
-    const fromSheet = await sheetStatValue(supabase, worldId, characterId, statName);
-    if (fromSheet && "error" in fromSheet) return { error: fromSheet.error, luckRemaining: null };
-    if (fromSheet) rollValue = fromSheet.value;
-  }
   // Ein Zauber kostet Magiekraft; reicht sie nicht, gibt es keinen Wurf
   if (casting && statName) {
     const magic = await loadMagicSheet(supabase, characterId);

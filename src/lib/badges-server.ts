@@ -245,6 +245,7 @@ export async function syncCharacterBadges(characterId: string): Promise<string[]
 
   for (const b of fresh) {
     await createNotification(supabase, {
+      sendNow: true,
       userId: user.id,
       type: "badge",
       actorName: "Neues Badge",
@@ -278,6 +279,7 @@ export async function syncAccountBadges(): Promise<string[]> {
   if (error) return [];
   for (const b of fresh) {
     await createNotification(supabase, {
+      sendNow: true,
       userId: user.id,
       type: "badge",
       actorName: "Neues Redaktions-Abzeichen",

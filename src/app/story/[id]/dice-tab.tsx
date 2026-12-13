@@ -15,6 +15,8 @@ export function DiceTab({
   ownCharacters,
   writerId,
   onTyping,
+  luck,
+  luckKey,
 }: {
   storyPostId: string;
   worldId: string;
@@ -23,6 +25,8 @@ export function DiceTab({
   ownCharacters: Character[];
   writerId: string;
   onTyping?: () => void;
+  luck?: React.ReactNode;
+  luckKey?: string;
 }) {
   const [mode, setMode] = useState<"dice" | "yesno" | "cradle">("dice");
   const item = (id: "dice" | "yesno" | "cradle", label: string) => (
@@ -44,7 +48,7 @@ export function DiceTab({
         {item("cradle", "Schicksalswiege")}
       </div>
       {mode === "dice" ? (
-        <DiceRollForm storyPostId={storyPostId} worldId={worldId} sheetUrl={sheetUrl} targets={targets} writerId={writerId} onTyping={onTyping} />
+        <DiceRollForm storyPostId={storyPostId} worldId={worldId} sheetUrl={sheetUrl} targets={targets} writerId={writerId} onTyping={onTyping} luck={luck} luckKey={luckKey} />
       ) : mode === "yesno" ? (
         <YesNoRollForm storyPostId={storyPostId} worldId={worldId} writerId={writerId} onTyping={onTyping} />
       ) : (

@@ -114,13 +114,15 @@ export async function Sidebar() {
 
   // Zählung über alle eigenen Figuren (auch anderer Welten); der Zähler am Chat-Reiter folgt der aktiven Figur wie die Chatliste
   const allCharacterIds = allCharacters.map((c) => c.id);
-  const { forActive: unreadCounts, perCharacter: unreadPerCharacter } = await getUnreadOverview(user.id, allCharacterIds, activeCharacter?.id);
+  const [{ forActive: unreadCounts, perCharacter: unreadPerCharacter }, appAdmin, { data: ticketUnreadData }, altAccount] = await Promise.all([
+    getUnreadOverview(user.id, allCharacterIds, activeCharacter?.id),
+    isAppAdmin(),
+    supabase.rpc("ticket_unread_count"),
+    getAltAccountLabel(),
+  ]);
   // Besitzer:in oder Admin: darf die Welt bearbeiten
   const canManage = activeWorld.created_by === user.id || myMembership?.role === "admin";
-  const appAdmin = await isAppAdmin();
-  const { data: ticketUnreadData } = await supabase.rpc("ticket_unread_count");
   const ticketUnread = typeof ticketUnreadData === "number" ? ticketUnreadData : 0;
-  const altAccount = await getAltAccountLabel();
 
   return (
     <UnreadProvider userId={user.id} characterIds={allCharacterIds} activeCharacterId={activeCharacter?.id ?? null} initialCounts={unreadCounts} initialPerCharacter={unreadPerCharacter}>

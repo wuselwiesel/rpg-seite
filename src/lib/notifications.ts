@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { parseMentions } from "@/lib/mentions";
@@ -24,6 +25,8 @@ export async function createNotification(
     message: string;
     // Charakter der Empfänger:in, für den die Benachrichtigung gedacht ist.
     recipientName?: string | null;
+    // Push sofort senden: nötig beim Seitenaufbau, dort geht es nach der Antwort nicht mehr (Cookies sind dann weg)
+    sendNow?: boolean;
   },
 ) {
   await supabase.rpc("create_notification", {
@@ -36,7 +39,8 @@ export async function createNotification(
     p_recipient_name: params.recipientName ?? null,
   });
 
-  await sendPushToUser(params.userId, {
+  // Die Push-Meldung geht nach der Antwort raus: Der Versand an die Geräte dauert oft Sekunden, niemand soll darauf warten
+  const push = () => sendPushToUser(params.userId, {
     title: params.actorName,
     // „für <Charakter>“ steht hinten: ein Namenspräfix würde wie der Absender aussehen
     body: params.recipientName ? `${params.message} (für ${params.recipientName})` : params.message,
@@ -45,6 +49,17 @@ export async function createNotification(
     // Gleiche Art + Ziel ersetzt die vorige Push-Meldung, statt sich zu stapeln.
     tag: BUNDLED_TYPES.has(params.type) ? `${params.type}:${params.link}` : undefined,
   }, { recipientName: params.recipientName, type: params.type });
+  if (params.sendNow) await push();
+  else await afterResponse(push);
+}
+
+// Nach der Antwort ausführen; außerhalb einer Anfrage (Tests, Skripte) sofort
+async function afterResponse(task: () => Promise<unknown>): Promise<void> {
+  try {
+    after(task);
+  } catch {
+    await task();
+  }
 }
 
 export type AppNotification = {

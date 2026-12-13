@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
+import { createPortal } from "react-dom";
 import { BookMarked, FilePlus, X } from "lucide-react";
 import { appendSceneNote, listWikiTargets, type WikiTarget } from "@/app/wiki/scene-note-actions";
 import { newPageFromSelectionHref } from "@/lib/scene-note";
@@ -9,7 +10,8 @@ import { newPageFromSelectionHref } from "@/lib/scene-note";
 type Sel = { text: string; entryId: string | null; x: number; y: number };
 
 // Text in der Szene markieren → „Ins Wiki“: eine Notiz mit Link zur Stelle an einen Wiki-Eintrag hängen (zum Beispiel an den Charakter),
-// oder „Neue Seite“: neuen Artikel anlegen, Titel und Zitat mit Link zur Stelle sind schon eingetragen (nur mit dem Recht, Seiten anzulegen).
+// im Fenster lässt sich auch ein neuer Artikel anlegen, Titel und Zitat mit Link zur Stelle sind dann schon eingetragen (nur mit dem Recht,
+// Seiten anzulegen). Seiten erscheinen erst beim Suchen, keine Vorschlagsliste.
 export function SelectionToWiki({ sceneId, canCreatePage = false }: { sceneId: string; canCreatePage?: boolean }) {
   const [sel, setSel] = useState<Sel | null>(null);
   const [open, setOpen] = useState<Sel | null>(null);
@@ -37,13 +39,18 @@ export function SelectionToWiki({ sceneId, canCreatePage = false }: { sceneId: s
       const f = (s.focusNode instanceof Element ? s.focusNode : s.focusNode?.parentElement)?.closest('[id^="beitrag-"]');
       if (!a || a !== f) return setSel(null);
       const r = s.getRangeAt(0).getBoundingClientRect();
-      setSel({ text, entryId: a.id.replace("beitrag-", ""), x: r.left + r.width / 2, y: Math.min(r.bottom + 8, window.innerHeight - 56) });
+      // Am Touch-Gerät steht die Leiste „Zitieren/Speichern“ direkt unter der Auswahl: „Ins Wiki“ rückt darunter,
+      // unten am Bildschirmrand stattdessen über die Auswahl
+      const coarse = window.matchMedia("(pointer: coarse)").matches;
+      const below = r.bottom + (coarse ? 66 : 8);
+      const y = below <= window.innerHeight - 56 ? below : coarse ? Math.max(8, r.top - 48) : window.innerHeight - 56;
+      setSel({ text, entryId: a.id.replace("beitrag-", ""), x: r.left + r.width / 2, y });
     }
     document.addEventListener("selectionchange", onChange);
     return () => document.removeEventListener("selectionchange", onChange);
   }, []);
 
-  // Leiste unter der Auswahl mittig, aber immer ganz im Fenster (ihre Breite hängt davon ab, ob „Neue Seite“ dabei ist)
+  // Knopf unter der Auswahl mittig, aber immer ganz im Fenster
   useLayoutEffect(() => {
     const bar = barRef.current;
     if (!sel || !bar) return;
@@ -69,7 +76,7 @@ export function SelectionToWiki({ sceneId, canCreatePage = false }: { sceneId: s
   const matches = useMemo(() => {
     const list = targets ?? [];
     const q = query.trim().toLowerCase();
-    return (q ? list.filter((t) => t.title.toLowerCase().includes(q)) : list.filter((t) => t.isCharacter)).slice(0, 8);
+    return q ? list.filter((t) => t.title.toLowerCase().includes(q)).slice(0, 8) : [];
   }, [targets, query]);
 
   function close() {
@@ -99,20 +106,11 @@ export function SelectionToWiki({ sceneId, canCreatePage = false }: { sceneId: s
             <BookMarked className="h-4 w-4" strokeWidth={2} />
             Ins Wiki
           </button>
-          {canCreatePage && (
-            <Link
-              href={newPageFromSelectionHref(sel.text, sceneId, sel.entryId)}
-              onMouseDown={(e) => e.preventDefault()}
-              className="flex items-center gap-1.5 border-l border-on-accent-strong/25 px-3.5 py-2 transition hover:bg-black/10"
-            >
-              <FilePlus className="h-4 w-4" strokeWidth={2} />
-              Neue Seite
-            </Link>
-          )}
         </div>
       )}
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center" role="dialog" aria-modal="true" aria-label="Ins Wiki">
+      {/* Direkt an den body: die Szene ist eine eigene Ebene, darin läge das Fenster unter der unteren Leiste am Handy */}
+      {open && createPortal(
+        <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/40 p-4 sm:items-center" role="dialog" aria-modal="true" aria-label="Ins Wiki">
           <div className="flex max-h-[90vh] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-2xl border border-line bg-app p-4 shadow-xl">
             <div className="flex items-center justify-between">
               <h2 className="font-serif text-xl text-fg">Ins Wiki</h2>
@@ -145,8 +143,8 @@ export function SelectionToWiki({ sceneId, canCreatePage = false }: { sceneId: s
                   ) : (
                     <>
                       <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Seite suchen" className="rounded-md border border-line bg-surface px-3 py-2 text-base text-fg outline-none focus:border-accent sm:text-sm" />
-                      <ul className="flex flex-col">
-                        {targets === null && <li className="px-1 py-1 text-muted">Lädt…</li>}
+                      <ul className="flex flex-col empty:hidden">
+                        {query.trim() !== "" && targets === null && <li className="px-1 py-1 text-muted">Lädt…</li>}
                         {matches.map((t) => (
                           <li key={t.id}>
                             <button type="button" onClick={() => setPicked(t)} className="w-full rounded-md px-3 py-2 text-left text-fg transition hover:bg-surface-2">
@@ -154,7 +152,7 @@ export function SelectionToWiki({ sceneId, canCreatePage = false }: { sceneId: s
                             </button>
                           </li>
                         ))}
-                        {targets !== null && matches.length === 0 && <li className="px-1 py-1 text-muted">Keine Seite gefunden.</li>}
+                        {query.trim() !== "" && targets !== null && matches.length === 0 && <li className="px-1 py-1 text-muted">Keine Seite gefunden.</li>}
                       </ul>
                       {canCreatePage && (
                         <Link
@@ -180,7 +178,8 @@ export function SelectionToWiki({ sceneId, canCreatePage = false }: { sceneId: s
               </>
             )}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );

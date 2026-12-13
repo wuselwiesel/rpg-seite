@@ -1,8 +1,9 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { Clover, Dices } from "lucide-react";
-import { createDiceRoll, getCombatPreview, getLuckPointsRemaining, rerollWithLuck, type CombatPreview, type DiceRollState } from "../actions";
+import { createDiceRoll, type CombatPreview, type DiceRollState } from "../actions";
+import { backgroundRead } from "@/lib/background-read";
 import { parseSheetUrl, fetchPublicSheet } from "@/lib/charakterbogen";
 import { DEFAULT_TALENTS, parseTalentConfig, type TalentDef } from "@/lib/talents";
 import { getStatOptions, luckPointsFromGl, type StatOption } from "@/lib/charakterbogen-stats";
@@ -11,28 +12,18 @@ import { DEFAULT_NATURES, natureHasMagic, parseNatureConfig } from "@/lib/nature
 import { SPELL_PREFIX, exhaustedModifier, spellOptions, spellRoll } from "@/lib/spell-roll";
 import { EXHAUSTED_PENALTY, powerLeft } from "@/lib/magic";
 import { natureStateOf, type NatureState } from "@/lib/nature-stages";
-import { canBite, hasCombat, isAttackTalent, rollSpecialFor, type RollSpecial } from "@/lib/combat";
+import { canBite, hasCombat, isAttackTalent, rollSpecialFor } from "@/lib/combat";
 import { isMaskKey } from "@/lib/scene-mask";
 import { HealthMeter } from "@/components/health-meter";
 import { attrsForStat, CONDITIONS_EVENT, conditionText, formatModifier, rollModifier, type StoredCondition } from "@/lib/dice-conditions";
 import { createClient } from "@/lib/supabase/client";
 import type { Character } from "@/lib/types";
 import { SearchSelect } from "@/components/search-select";
-import { BranchField, useSceneBranches } from "./scene-branches";
+import { BranchField } from "./scene-branches";
 import { StatPicker, type PickerItem } from "./stat-picker";
 
 const DICE_SIZES = [4, 6, 8, 10, 12, 20, 100];
 const INITIAL_STATE: DiceRollState = { error: null, luckRemaining: null };
-
-type LastRoll = {
-  label: string;
-  statName: string | null;
-  value: number | null;
-  bonus: number;
-  die: number;
-  targetCharacterId: string | null;
-  special: RollSpecial | null;
-};
 
 function CloverRow({ remaining }: { remaining: number }) {
   return (
@@ -52,6 +43,8 @@ export function DiceRollForm({
   targets,
   writerId,
   onTyping,
+  luck,
+  luckKey,
 }: {
   storyPostId: string;
   worldId: string;
@@ -59,6 +52,9 @@ export function DiceRollForm({
   targets: Character[];
   writerId: string;
   onTyping?: () => void;
+  // Offene Glückspunkte (unter dem Würfeln-Knopf); luckKey ändert sich, wenn einer eingesetzt wurde
+  luck?: React.ReactNode;
+  luckKey?: string;
 }) {
   const action = createDiceRoll.bind(null, storyPostId, worldId);
   const [state, formAction, pending] = useActionState(action, INITIAL_STATE);
@@ -82,14 +78,6 @@ export function DiceRollForm({
   const wasPending = useRef(false);
 
   const [luckRemaining, setLuckRemaining] = useState<number | null>(null);
-  const [lastRoll, setLastRoll] = useState<LastRoll | null>(null);
-  const { writeTo } = useSceneBranches();
-  const [rerolling, startReroll] = useTransition();
-  const [rerollError, setRerollError] = useState<string | null>(null);
-  // Ergebnis des letzten Wurfs (null = freier Wurf) und ob die Frage „Glückspunkt nutzen?“ weggeklickt wurde
-  const [lastSuccess, setLastSuccess] = useState<boolean | null>(null);
-  const [luckDismissed, setLuckDismissed] = useState(false);
-
   const spellList = magicSheet ? spellOptions(magicSheet) : [];
   const pickerItems: PickerItem[] = [
     // Angriffstalente stehen unter „Kampf“ (mit Hinweis, dass ein Ziel dazugehört)
@@ -157,7 +145,7 @@ export function DiceRollForm({
     if (!fights) return;
     let cancelled = false;
     const load = () =>
-      getCombatPreview(storyPostId, writerId, target || null, specialOn).then((preview) => {
+      backgroundRead("combatPreview", storyPostId, writerId, target || null, specialOn).then((preview) => {
         if (!cancelled) setCombat(preview);
       });
     void load();
@@ -199,59 +187,30 @@ export function DiceRollForm({
       return;
     }
     let cancelled = false;
-    getLuckPointsRemaining(storyPostId, writerId, luckMax).then((remaining) => {
+    backgroundRead("luckPoints", storyPostId, writerId, luckMax).then((remaining) => {
       if (!cancelled) setLuckRemaining(remaining);
     });
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [storyPostId, writerId, luckMax]);
+  }, [storyPostId, writerId, luckMax, luckKey]);
 
   useEffect(() => {
     if (wasPending.current && !pending && !state.error) {
-      setLastRoll({
-        label,
-        statName: statName || null,
-        value: value === "" ? null : Number(value),
-        // Kein eigener Bonus; die Zustände rechnet der Server bei jedem Wurf selbst dazu
-        bonus: 0,
-        die,
-        targetCharacterId: target || null,
-        special,
-      });
       // eslint-disable-next-line react-hooks/set-state-in-effect -- gehört zum Abschluss der Server-Action (siehe oben)
       if (state.luckRemaining !== null) setLuckRemaining(state.luckRemaining);
-      setLastSuccess(state.success ?? null);
-      setLuckDismissed(false);
       setLabel("");
       setStatName("");
       setValue("");
       setTarget("");
       setSpecialOn(false);
-      setRerollError(null);
       // Nach einem Zauber ist die Magiekraft gesunken: Bogen neu laden
       if (spellInfo) setSheetVersion((v) => v + 1);
     }
     wasPending.current = pending;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending, state]);
-
-  function reroll() {
-    if (!lastRoll || !glueckOption) return;
-    setRerollError(null);
-    startReroll(async () => {
-      const result = await rerollWithLuck(storyPostId, worldId, {
-        ...lastRoll,
-        characterId: writerId,
-        branchId: writeTo,
-        luckMax,
-      });
-      if (result.error) setRerollError(result.error);
-      if (result.luckRemaining !== null) setLuckRemaining(result.luckRemaining);
-      if (!result.error) setLastSuccess(result.success ?? null);
-    });
-  }
 
   return (
     <form action={formAction} className="flex flex-col gap-3 rounded-xl bg-surface-2 p-4">
@@ -433,29 +392,7 @@ export function DiceRollForm({
         {pending ? "Würfle..." : "Würfeln"}
       </button>
 
-      {lastRoll && lastRoll.value !== null && lastSuccess === false && glueckOption && luckRemaining !== null && luckRemaining > 0 && !luckDismissed && (
-        <div role="group" aria-label="Glückspunkt nutzen" className="flex flex-col gap-2.5 rounded-xl border border-emerald-600/30 bg-emerald-500/10 p-3.5">
-          <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-fg">
-            <Clover className="h-4 w-4 text-emerald-600 dark:text-emerald-400" strokeWidth={2} />
-            Glückspunkt nutzen?
-            <CloverRow remaining={luckRemaining} />
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={reroll}
-              disabled={rerolling}
-              className="rounded-md bg-accent-strong px-3.5 py-1.5 text-sm font-medium text-on-accent-strong transition hover:opacity-90 disabled:opacity-50"
-            >
-              {rerolling ? "Würfle nochmal..." : "Ja, nochmal würfeln"}
-            </button>
-            <button type="button" onClick={() => setLuckDismissed(true)} disabled={rerolling} className="rounded-md px-3 py-1.5 text-sm text-muted transition hover:bg-surface hover:text-fg disabled:opacity-50">
-              Nein
-            </button>
-          </div>
-          {rerollError && <p className="text-xs text-red-600 dark:text-red-400">{rerollError}</p>}
-        </div>
-      )}
+      {luck}
     </form>
   );
 }

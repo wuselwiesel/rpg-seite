@@ -8,7 +8,8 @@ import { createClient } from "@/lib/supabase/client";
 import { countAfterReads, keepCounts, startCounts, subscribeReads } from "@/lib/read-marks";
 import { OnlineAnyDot } from "@/components/online-status";
 import { PresenceDot } from "@/components/character-presence";
-import { getBubbleChats, getBubbleUnread, type BubbleChat, type BubbleData } from "@/app/bubble-actions";
+import type { BubbleChat, BubbleData } from "@/app/bubble-actions";
+import { backgroundRead } from "@/lib/background-read";
 import { chatTime, messagePreview } from "@/lib/chat-preview";
 import { NameBadge } from "@/components/name-badge";
 import { CharacterAvatar } from "./character-avatar";
@@ -149,7 +150,7 @@ function BubbleInner({
   });
 
   const refresh = useCallback(async () => {
-    const next = await getBubbleChats(rpCharacterRef.current);
+    const next = await backgroundRead("bubbleChats", rpCharacterRef.current);
     setData(next);
     dataRef.current = next;
     return next;
@@ -161,7 +162,7 @@ function BubbleInner({
     // Höchstens einmal pro 45 s (Fokus, Sichtbarkeit und Zeitgeber lösen sonst kurz hintereinander aus; jede Abfrage ist ein Funktionsaufruf bei Vercel)
     if (!force && Date.now() - lastCountsAt.current < 45_000) return;
     lastCountsAt.current = Date.now();
-    const next = await countAfterReads(() => getBubbleUnread(rpCharacterRef.current));
+    const next = await countAfterReads(() => backgroundRead("bubbleUnread", rpCharacterRef.current));
     keepCounts(`bubble:rp:${userId}`, next.rp);
     keepCounts(`bubble:account:${userId}`, next.account);
     setRpUnread(next.rp);
@@ -186,7 +187,7 @@ function BubbleInner({
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    getBubbleChats(rpCharacterId).then((next) => {
+    backgroundRead("bubbleChats", rpCharacterId).then((next) => {
       if (cancelled) return;
       setData(next);
       dataRef.current = next;

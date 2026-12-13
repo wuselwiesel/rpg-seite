@@ -2,7 +2,8 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { getFeaturedBadges, type FeaturedBadge } from "@/app/badges/actions";
+import type { FeaturedBadge } from "@/app/badges/actions";
+import { backgroundRead } from "@/lib/background-read";
 import { BADGE_NAMES_KEY, BADGE_PREF_EVENT } from "@/lib/badges";
 import { badgePrefEnabled } from "./badge-row";
 import { NameSymbol } from "./name-symbol";
@@ -25,7 +26,7 @@ function flush() {
   timer = null;
   const batch = pending;
   pending = { characters: new Set(), users: new Set() };
-  getFeaturedBadges([...batch.characters], [...batch.users])
+  backgroundRead("badges", [...batch.characters], [...batch.users])
     .then((res) => {
       for (const id of batch.characters) cache.characters.set(id, toDecor(res.characters[id], res.symbols.characters[id]));
       for (const id of batch.users) cache.users.set(id, toDecor(res.users[id], res.symbols.users[id], res.marks?.[id]));

@@ -159,8 +159,6 @@ export type CombatAttack = {
   laterEntries: number;
   // seither hat sich ein Beteiligter zurückgezogen
   over: boolean;
-  // Treffer, den das Ziel noch mit einem Glückspunkt neu würfeln lassen kann
-  luckOpen: boolean;
 };
 
 export const STATUS_LABELS: Record<AttackStatus, string> = { open: "noch offen", blocked: "abgewehrt", hit: "getroffen", void: "Kampf beendet" };

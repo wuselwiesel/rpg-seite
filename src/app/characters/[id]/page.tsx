@@ -11,12 +11,13 @@ import { getCharacterBadges, syncCharacterBadges, visibleBadges } from "@/lib/ba
 import { EmojiText } from "@/components/custom-emoji-provider";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ChevronDown, Clock, Grid3x3, History, IdCard, Images, MessageCircle, NotebookPen, Pencil, Pin, Rows3 } from "lucide-react";
+import { ChevronDown, Grid3x3, History, IdCard, Images, MessageCircle, NotebookPen, Pencil, Pin, Rows3 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getBloodMasters, getBoundCharacters } from "@/lib/bound-characters";
 import { getActiveWorld } from "@/lib/worlds";
 import { getActiveCharacter, getOwnCharacters } from "@/lib/active-character";
 import { ProfileNotes } from "./profile-notes";
+import { ProfileTabs } from "./profile-tabs";
 import { POST_SELECT, toFeedPost } from "@/lib/feed";
 import { SocialPostCard } from "@/components/social-post-card";
 import { FollowButton } from "@/components/follow-button";
@@ -85,88 +86,94 @@ export default async function CharacterProfilePage({
   const reviewStatus = (character as { review_status?: "pending" | "approved" | "rejected" }).review_status ?? "approved";
   const isWorldAdmin = access.worldAdminIds.includes(user.id);
   const mayReview = character.is_npc !== true && (isOwnerView || isWorldAdmin);
-  const { count: openProposals } = mayReview
-    ? await supabase.from("character_change_proposals").select("id", { count: "exact", head: true }).eq("character_id", id).eq("status", "open")
-    : { count: 0 };
   // Ist „Neue Charaktere prüfen“ in der Welt aus, gibt es keine Marke („Genehmigt“ usw.) und keinen Zugang zur Prüfseite;
   // nur was noch offen ist (zur Prüfung, abgelehnt, offene Änderungsvorschläge) bleibt sichtbar, bis es erledigt ist.
   const reviewOn = (character.worlds as { review_characters?: boolean } | null | undefined)?.review_characters === true;
-  const showReview = mayReview && (reviewOn || reviewStatus !== "approved" || (openProposals ?? 0) > 0);
   const isNpcProfile = character.is_npc === true;
   // Frei: normaler Charakter, aber noch ohne Spieler:in; folgen und anschreiben ist dann sinnlos
   const isVacantProfile = character.vacant === true;
   const gone = Boolean(character.deleted_at);
-  const tab = tabParam === "chabo" ? "chabo" : tabParam === "scheduled" && isOwnerView ? "scheduled" : tabParam === "notizen" && isOwnerView ? "notizen" : "posts";
-  const [sheet, mentionCharacters, randomLists] = await Promise.all([
-    getCharacterSheet(id, canEdit),
-    getMentionableCharacters(user.id, character.world_id),
-    canEdit ? fetchRandomLists(supabase, character.world_id) : Promise.resolve(undefined),
-  ]);
+  const tab = tabParam === "chabo" ? "chabo" : tabParam === "notizen" && isOwnerView ? "notizen" : "posts";
   const listView = ansicht === "liste";
   const nowIso = new Date().toISOString();
 
   let postsQuery = supabase
     .from("posts")
     .select(POST_SELECT)
+    .eq("character_id", id)
+    .lte("publish_at", nowIso)
     .order("pinned", { ascending: false })
     .order("created_at", { ascending: false });
-  if (tab === "scheduled") {
-    postsQuery = postsQuery.eq("character_id", id).gt("publish_at", nowIso);
-  } else {
-    postsQuery = postsQuery.eq("character_id", id).lte("publish_at", nowIso);
-  }
   if (listView) postsQuery = postsQuery.limit(30);
 
-  const [{ data: posts }, { count: publishedCount }, activeWorld] = await Promise.all([
-    postsQuery.returns<Post[]>(),
-    supabase
-      .from("posts")
-      .select("*", { count: "exact", head: true })
-      .eq("character_id", id)
-      .lte("publish_at", nowIso),
-    getActiveWorld(user.id),
-  ]);
-
-  const activeCharacter = activeWorld ? await getActiveCharacter(user.id, activeWorld.id) : null;
-  if (character.owner_id === user.id) await syncCharacterBadges(character.id);
-  const allBadges = await getCharacterBadges(character.id);
-  const wikiAbout = await getWikiPagesAboutCharacter(character).catch(() => []);
-  const choiceList = choiceEntries(character.choices, await getWorldChoiceLists(character.world_id).catch(() => []));
-  const wikiTypes = wikiAbout.length > 0 ? await getWikiTypes(character.world_id).catch(() => []) : [];
-  const badges = character.owner_id === user.id ? allBadges : visibleBadges(allBadges);
-  const myCharacters = activeWorld
-    ? (await getOwnCharacters(user.id, activeWorld.id)).map((c) => ({ id: c.id, name: c.name, avatar_url: c.avatar_url }))
-    : [];
-
-  const [{ data: activeStories }, { data: highlightRows }] = await Promise.all([
-    supabase
-      .from("stories")
-      .select("*")
-      .eq("character_id", id)
-      .gt("expires_at", new Date().toISOString())
-      .order("created_at", { ascending: true })
-      .returns<Story[]>(),
-    supabase
-      .from("highlights")
-      .select("*, highlight_stories(position, stories(*))")
-      .eq("character_id", id)
-      .order("created_at", { ascending: true })
-      .returns<Highlight[]>(),
-  ]);
-
-  // Follow-Tabelle kann fehlen, solange die Migration nicht eingespielt ist: Fehler = 0 / nicht gefolgt.
-  const [{ count: followerCount }, { count: followingCount }, { data: followRow }] = await Promise.all([
+  // Alles, was nicht voneinander abhängt, gleichzeitig laden: nacheinander dauerte ein Reiterwechsel mehrere Sekunden
+  const activeWorldLoad = getActiveWorld(user.id);
+  const activeCharacterLoad = activeWorldLoad.then((w) => (w ? getActiveCharacter(user.id, w.id) : null));
+  const wikiAboutLoad = getWikiPagesAboutCharacter(character).catch(() => []);
+  const [
+    sheet,
+    { data: posts },
+    { count: publishedCount },
+    activeWorld,
+    activeCharacter,
+    myCharacters,
+    allBadges,
+    wikiAbout,
+    wikiTypes,
+    choiceList,
+    { data: activeStories },
+    { data: highlightRows },
+    { count: followerCount },
+    { count: followingCount },
+    { data: followRow },
+    openProposals,
+    diceEnabled,
+    faceclaim,
+    noteCount,
+    connections,
+  ] = await Promise.all([
+    getCharacterSheet(id, canEdit),
+    tab === "posts" ? postsQuery.returns<Post[]>() : Promise.resolve({ data: null }),
+    supabase.from("posts").select("*", { count: "exact", head: true }).eq("character_id", id).lte("publish_at", nowIso),
+    activeWorldLoad,
+    activeCharacterLoad,
+    activeWorldLoad.then(async (w) => (w ? (await getOwnCharacters(user.id, w.id)).map((c) => ({ id: c.id, name: c.name, avatar_url: c.avatar_url })) : [])),
+    (isOwnerView ? syncCharacterBadges(character.id) : Promise.resolve()).then(() => getCharacterBadges(character.id)),
+    wikiAboutLoad,
+    wikiAboutLoad.then((pages) => (pages.length > 0 ? getWikiTypes(character.world_id).catch(() => []) : [])),
+    getWorldChoiceLists(character.world_id)
+      .catch(() => [])
+      .then((lists) => choiceEntries(character.choices, lists)),
+    supabase.from("stories").select("*").eq("character_id", id).gt("expires_at", nowIso).order("created_at", { ascending: true }).returns<Story[]>(),
+    supabase.from("highlights").select("*, highlight_stories(position, stories(*))").eq("character_id", id).order("created_at", { ascending: true }).returns<Highlight[]>(),
+    // Follow-Tabelle kann fehlen, solange die Migration nicht eingespielt ist: Fehler = 0 / nicht gefolgt.
     supabase.from("character_follows").select("*", { count: "exact", head: true }).eq("followed_id", id),
     supabase.from("character_follows").select("*", { count: "exact", head: true }).eq("follower_id", id),
-    activeCharacter
-      ? supabase
-          .from("character_follows")
-          .select("followed_id")
-          .eq("follower_id", activeCharacter.id)
-          .eq("followed_id", id)
-          .maybeSingle()
-      : Promise.resolve({ data: null }),
+    activeCharacterLoad.then(async (me) => (me ? await supabase.from("character_follows").select("followed_id").eq("follower_id", me.id).eq("followed_id", id).maybeSingle() : { data: null })),
+    mayReview
+      ? supabase.from("character_change_proposals").select("id", { count: "exact", head: true }).eq("character_id", id).eq("status", "open").then((r) => r.count ?? 0)
+      : Promise.resolve(0),
+    getWorldDiceEnabled(character.world_id),
+    canEdit && !gone ? getFaceclaim(supabase, character.id, user.id) : Promise.resolve(null),
+    gone ? Promise.resolve(0) : noteCountForTarget(supabase, user.id, "character", character.id),
+    gone ? Promise.resolve([]) : connectionsForCharacter(supabase, user.id, character.id),
   ]);
+  const showReview = mayReview && (reviewOn || reviewStatus !== "approved" || openProposals > 0);
+  const badges = isOwnerView ? allBadges : visibleBadges(allBadges);
+  // Nur für den offenen Reiter
+  const chabo =
+    tab === "chabo"
+      ? await Promise.all([
+          getWorldTalents(character.world_id),
+          getWorldNatures(character.world_id),
+          getWorldSpells(character.world_id),
+          getBoundCharacters(supabase, id),
+          getBloodMasters(supabase, character.world_id),
+          getMentionableCharacters(user.id, character.world_id),
+          canEdit ? fetchRandomLists(supabase, character.world_id) : Promise.resolve(undefined),
+        ]).then(([talents, natures, spells, bound, bloodMasters, mentions, randomLists]) => ({ talents, natures, spells, bound, bloodMasters, mentions, randomLists }))
+      : null;
+  const notes = tab === "notizen" ? await notesForTarget(supabase, user.id, "character", character.id) : null;
 
   const isOwn = character.owner_id === user.id;
   const isActiveProfile = activeCharacter?.id === character.id;
@@ -302,7 +309,7 @@ export default async function CharacterProfilePage({
               </span>
             )}
           </h1>
-          {showReview && <ReviewChip characterId={character.id} status={reviewStatus} openProposals={openProposals ?? 0} admin={isWorldAdmin} />}
+          {showReview && <ReviewChip characterId={character.id} status={reviewStatus} openProposals={openProposals} admin={isWorldAdmin} />}
           {character.quote && character.worlds?.quote_enabled !== false && <p className="mt-1 font-serif text-base italic text-fg-soft">„{character.quote}“</p>}
           <p className="text-sm text-muted">
             {character.username ? `@${character.username}` : isOwn ? "kein.nutzername" : null}
@@ -310,11 +317,11 @@ export default async function CharacterProfilePage({
           </p>
           {!gone && (
             <div className="-ml-1.5 mt-0.5 flex flex-wrap items-center gap-1">
-              {canEdit && <FaceclaimButton characterId={character.id} initial={await getFaceclaim(supabase, character.id, user.id)} />}
-              <TargetNotesButton kind="character" targetId={character.id} targetLabel={character.name} count={await noteCountForTarget(supabase, user.id, "character", character.id)} />
+              {faceclaim !== null && <FaceclaimButton characterId={character.id} initial={faceclaim} />}
+              <TargetNotesButton kind="character" targetId={character.id} targetLabel={character.name} count={noteCount} />
             </div>
           )}
-          {!gone && <CharacterConnections connections={await connectionsForCharacter(supabase, user.id, character.id)} />}
+          {!gone && <CharacterConnections connections={connections} />}
 
           <div className="mt-4 flex gap-6 text-sm text-fg-soft">
             <span><b className="font-semibold text-fg">{publishedCount ?? 0}</b> {publishedCount === 1 ? "Beitrag" : "Beiträge"}</span>
@@ -468,34 +475,17 @@ export default async function CharacterProfilePage({
         <CharacterTimeline character={character} />
         </div>
 
-        <div className="mt-6 flex justify-center gap-0.5 border-t border-line sm:gap-6">
-          {[
-            { id: "posts", label: "Beiträge", icon: Grid3x3, show: true },
-            { id: "chabo", label: chaboLabel(await getWorldDiceEnabled(character.world_id)), icon: IdCard, show: Boolean(sheet) || canEdit },
-            { id: "notizen", label: "Notizen", icon: NotebookPen, show: isOwnerView },
-            { id: "scheduled", label: "Geplant", icon: Clock, show: isOwnerView },
-          ]
-            .filter((t) => t.show)
-            .map(({ id: tabId, label, icon: Icon }) => (
-              <Link
-                key={tabId}
-                href={profileHref(tabId, listView)}
-                replace
-                scroll={false}
-                aria-current={tab === tabId ? "page" : undefined}
-                className={`-mt-px flex items-center gap-1.5 border-t px-2.5 py-3 text-[11px] font-semibold uppercase tracking-wider transition sm:px-4 sm:text-xs sm:tracking-widest ${
-                  tab === tabId ? "border-fg text-fg" : "border-transparent text-muted hover:text-fg-soft"
-                }`}
-              >
-                <Icon className="hidden h-3.5 w-3.5 sm:block" strokeWidth={2} />
-                {label}
-              </Link>
-            ))}
-        </div>
-
+        <ProfileTabs
+          active={tab}
+          tabs={[
+            { id: "posts", label: "Beiträge", href: profileHref("posts", listView), icon: <Grid3x3 className="hidden h-3.5 w-3.5 sm:block" strokeWidth={2} />, show: true },
+            { id: "chabo", label: chaboLabel(diceEnabled), href: profileHref("chabo", listView), icon: <IdCard className="hidden h-3.5 w-3.5 sm:block" strokeWidth={2} />, show: Boolean(sheet) || canEdit },
+            { id: "notizen", label: "Notizen", href: profileHref("notizen", listView), icon: <NotebookPen className="hidden h-3.5 w-3.5 sm:block" strokeWidth={2} />, show: isOwnerView },
+          ].filter((t) => t.show)}
+        >
         {tab === "notizen" ? (
-          <ProfileNotes notes={await notesForTarget(supabase, user.id, "character", character.id)} characterId={character.id} characterName={character.name} />
-        ) : tab === "chabo" ? (
+          <ProfileNotes notes={notes ?? []} characterId={character.id} characterName={character.name} />
+        ) : chabo ? (
           <div className="px-3 pb-24 pt-4 sm:px-0 lg:pb-10">
             {!character.is_npc && (
               <div className="mb-2 flex justify-end">
@@ -505,7 +495,7 @@ export default async function CharacterProfilePage({
                 </Link>
               </div>
             )}
-            <Chabo key={id} diceEnabled={await getWorldDiceEnabled(character.world_id)} talentDefs={await getWorldTalents(character.world_id)} natureDefs={await getWorldNatures(character.world_id)} spellTemplates={await getWorldSpells(character.world_id)} characterId={id} characterName={character.name} profileImageUrl={character.avatar_url} initial={sheet} editable={canEdit} mentionCharacters={mentionCharacters} boundCharacters={await getBoundCharacters(supabase, id)} bloodMasters={await getBloodMasters(supabase, character.world_id)} randomLists={randomLists} variant="panel" choices={choiceList} />
+            <Chabo key={id} diceEnabled={diceEnabled} talentDefs={chabo.talents} natureDefs={chabo.natures} spellTemplates={chabo.spells} characterId={id} characterName={character.name} profileImageUrl={character.avatar_url} initial={sheet} editable={canEdit} mentionCharacters={chabo.mentions} boundCharacters={chabo.bound} bloodMasters={chabo.bloodMasters} randomLists={chabo.randomLists} variant="panel" choices={choiceList} />
           </div>
         ) : (
           <>
@@ -580,11 +570,6 @@ export default async function CharacterProfilePage({
                       {multi && <Images className="h-4 w-4" strokeWidth={2} aria-label="Mehrere Fotos" />}
                     </span>
                   )}
-                  {tab === "scheduled" && post.publish_at && (
-                    <span className="absolute inset-x-0 bottom-0 bg-black/60 px-1.5 py-1 text-center text-[10px] font-medium text-white">
-                      {new Date(post.publish_at).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
-                    </span>
-                  )}
                   <div className="absolute inset-0 hidden items-center justify-center gap-4 bg-black/40 text-sm font-semibold text-white opacity-0 transition group-hover:opacity-100 sm:flex">
                     <span className="flex items-center gap-1.5">
                       <MessageCircle className="h-5 w-5 fill-white" strokeWidth={0} />
@@ -597,11 +582,12 @@ export default async function CharacterProfilePage({
           </div>
         ) : (
           <p className="py-16 text-center text-muted">
-            {tab === "scheduled" ? "Keine geplanten Beiträge." : "Noch keine Beiträge."}
+            Noch keine Beiträge.
           </p>
         )}
           </>
         )}
+        </ProfileTabs>
       </div>
     </ProfileThemeWrapper>
   );

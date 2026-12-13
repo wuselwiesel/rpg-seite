@@ -37,6 +37,7 @@ import { getOwnMasks } from "@/lib/scene-mask-server";
 import { TurnTitle } from "@/components/turn-title";
 import { ClipSelectionProvider } from "./clip-selection";
 import { CombatProvider } from "./combat";
+import { loadLuckOffers } from "@/lib/luck-offer-server";
 import { hasCombat, type CombatAttack } from "@/lib/combat";
 import { getWorldTalents } from "@/lib/world-talents";
 import { SelectionToWiki } from "./selection-to-wiki";
@@ -112,7 +113,6 @@ export default async function StoryPostDetailPage({
   }
 
   const activeCharacter = await getActiveCharacter(user.id, storyPost.world_id);
-  const worldMembers = await getWorldMembers(storyPost.world_id);
 
   // Aus einer Benachrichtigung ("… wartet auf dich"): zum angesprochenen Charakter wechseln.
   if (typeof asCharacterId === "string" && asCharacterId !== activeCharacter?.id) {
@@ -127,10 +127,11 @@ export default async function StoryPostDetailPage({
     }
   }
 
-  // Lange Szenen: zuerst nur die neuesten Beiträge (plus alle Kapitel); frühere lädt die Liste auf Wunsch nach.
   const NOT_CHAPTER = "kind.is.null,kind.neq.chapter";
-  const [{ data: recentRows }, { data: chapterRows }, { count: totalCount }, { count: writingTotal }, { data: writerRows }] =
-    await Promise.all([
+  // Alle unabhängigen Abfragen sofort starten (unten werden sie nur noch abgeholt): nacheinander dauerte die Szene mehrere
+  // Sekunden, und nach jedem Würfelwurf wird die Seite neu aufgebaut. Promise.resolve stößt auch die Supabase-Abfragen an.
+  const worldMembersLoad = getWorldMembers(storyPost.world_id);
+  const entriesLoad = Promise.all([
       supabase
         .from("story_entries")
         .select(ENTRIES_SELECT)
@@ -155,23 +156,141 @@ export default async function StoryPostDetailPage({
         .is("roll_label", null),
       supabase.from("story_entries").select("character_id").eq("story_post_id", id).limit(2000),
     ]);
-  // Verborgene Charaktere: alle Profile der Szene und die eigenen (die Zuordnung liefert die Datenbank nur an die Besitzer:in)
-  const [{ data: maskRows }, ownMasks] = await Promise.all([
+  const masksLoad = Promise.all([
     supabase.from("scene_masks").select("id, label, color").eq("story_post_id", id).order("created_at").returns<SceneMask[]>(),
     getOwnMasks(supabase, id),
   ]);
-  const { data: branchRows } = await supabase.from("scene_branches").select("id, name, color, from_entry_id").eq("story_post_id", id).order("created_at").returns<SceneBranch[]>();
-  // Kampf: Angriffe der Szene und ihr Stand (offene mit der Zahl geschriebener Beiträge seither, für „Treffen lassen“)
-  const [{ data: attackRows }, { data: retreatRows }] = await Promise.all([
+  const branchLoad = Promise.resolve(supabase.from("scene_branches").select("id, name, color, from_entry_id").eq("story_post_id", id).order("created_at").returns<SceneBranch[]>());
+  const attackLoad = Promise.all([
     supabase
       .from("combat_attacks")
-      .select("entry_id, attacker_id, target_id, talent, status, created_at, margin, story_entries(roll_die)")
+      .select("entry_id, attacker_id, target_id, talent, status, created_at")
       .eq("story_post_id", id)
       .order("created_at", { ascending: false })
       .limit(200)
-      .returns<{ entry_id: string; attacker_id: string; target_id: string; talent: string; status: CombatAttack["status"]; created_at: string; margin: number; story_entries: { roll_die: number | null } | null }[]>(),
+      .returns<{ entry_id: string; attacker_id: string; target_id: string; talent: string; status: CombatAttack["status"]; created_at: string }[]>(),
     supabase.from("story_entries").select("character_id, created_at").eq("story_post_id", id).eq("combat_kind", "retreat").returns<{ character_id: string; created_at: string }[]>(),
   ]);
+  const mentionableLoad = getMentionableCharacters(user.id, storyPost.world_id);
+  const ownLoad = Promise.all([getOwnCharacters(user.id, storyPost.world_id), getOwnNpcs(user.id, storyPost.world_id)]).then(([own, npcs]) => [...own, ...npcs]);
+  const myCharactersLoad = Promise.resolve(supabase
+    .from("characters")
+    .select("id")
+    .eq("owner_id", user.id));
+  const wikiLoad = Promise.all([getWikiTerms(storyPost.world_id), getWikiCalendar(storyPost.world_id)]);
+  const chainLoad = Promise.all([
+    storyPost.previous_story_id
+      ? supabase.from("story_posts").select("id, title, recap").eq("id", storyPost.previous_story_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+    supabase.from("story_posts").select("id, title").eq("previous_story_id", storyPost.id).maybeSingle(),
+    supabase.from("story_posts").select("location").eq("world_id", storyPost.world_id).not("location", "is", null),
+  ]);
+  const markedLoad = Promise.all([
+    supabase.from("wiki_pages").select("id, title, source_entry_id").eq("source_story_id", storyPost.id),
+    getWikiTypes(storyPost.world_id),
+  ]);
+  const chainOptionsLoad = Promise.resolve(supabase
+    .from("story_posts")
+    .select("id, title, previous_story_id")
+    .eq("world_id", storyPost.world_id)
+    .neq("id", storyPost.id)
+    .order("created_at", { ascending: false })
+    .limit(300));
+  const accountLoad = Promise.resolve(supabase.from("profiles").select("username, nickname").eq("id", user.id).maybeSingle<{ username: string; nickname: string | null }>());
+  const worldLoad = Promise.all([
+    supabase.from("worlds").select("created_by, dice_enabled").eq("id", storyPost.world_id).maybeSingle<{ created_by: string; dice_enabled: boolean | null }>(),
+    supabase
+      .from("story_bookmarks")
+      .select("id")
+      .eq("user_id", user.id)
+      .eq("story_post_id", storyPost.id)
+      .maybeSingle(),
+  ]);
+  const roleLoad = Promise.resolve(supabase.from("world_members").select("role").eq("world_id", storyPost.world_id).eq("user_id", user.id).maybeSingle());
+  const noteLoad = Promise.resolve(supabase
+    .from("scene_notes")
+    .select("body")
+    .eq("story_post_id", id)
+    .eq("user_id", user.id)
+    .maybeSingle<{ body: string }>());
+  const trackLoad = Promise.resolve(supabase
+    .from("scene_tracks")
+    .select("id, url, title, added_by")
+    .eq("story_post_id", storyPost.id)
+    .order("created_at")
+    .returns<{ id: string; url: string; title: string | null; added_by: string }[]>());
+  const folderLoad = Promise.resolve(supabase.from("story_folders").select("id, name, parent_id").eq("world_id", storyPost.world_id));
+  const datedLoad = loadDatedScenes(storyPost.world_id);
+  const linkedLoad = Promise.resolve(supabase
+    .from("posts")
+    .select("id, content, media_url, media_type, created_at, characters!posts_character_id_fkey(name, username)")
+    .eq("story_post_id", id)
+    .lte("publish_at", new Date().toISOString())
+    .order("created_at", { ascending: false })
+    .limit(10)
+    .returns<
+      {
+        id: string;
+        content: string;
+        media_url: string | null;
+        media_type: string | null;
+        created_at: string;
+        characters: { name: string; username: string | null } | null;
+      }[]
+    >());
+  const castLoad = Promise.resolve(supabase
+    .from("story_post_cast")
+    .select("characters(id, name, avatar_url)")
+    .eq("story_post_id", id)
+    .returns<{ characters: { id: string; name: string; avatar_url: string | null } | null }[]>());
+  const sceneArcLoad = Promise.resolve(supabase
+    .from("story_post_arcs")
+    .select("arc_id, created_at, story_arcs(name)")
+    .eq("story_post_id", id)
+    .order("created_at")
+    .returns<{ arc_id: string; created_at: string; story_arcs: { name: string } | null }[]>());
+  const arcLoad = Promise.resolve(supabase.from("story_arcs").select("id, name").eq("world_id", storyPost.world_id).order("name").returns<{ id: string; name: string }[]>());
+  const worldCharactersLoad = getWorldCharacters(user.id, storyPost.world_id);
+  const sessionLoad = Promise.resolve(supabase
+    .from("scene_sessions")
+    .select("id, ended_by, started_at, ended_at, title, stats, redaktion_post_id, scene_session_ratings(user_id, stars, liked, disliked)")
+    .eq("story_post_id", id)
+    .order("ended_at", { ascending: false })
+    .limit(30)
+    .returns<
+      {
+        id: string;
+        ended_by: string;
+        started_at: string;
+        ended_at: string;
+        title: string | null;
+        stats: unknown;
+        redaktion_post_id: string | null;
+        scene_session_ratings: { user_id: string; stars: number; liked: string | null; disliked: string | null }[];
+      }[]
+    >());
+  const ratingLoad = Promise.resolve(supabase
+    .from("scene_ratings")
+    .select("user_id, stars, liked, disliked")
+    .eq("story_post_id", id)
+    .order("created_at")
+    .returns<{ user_id: string; stars: number; liked: string | null; disliked: string | null }[]>());
+  const startLoad = Promise.resolve(supabase.from("scene_session_starts").select("entry_id, start_at").eq("story_post_id", id).maybeSingle<{ entry_id: string | null; start_at: string }>());
+  const noteCountLoad = noteCountForTarget(supabase, user.id, "scene", storyPost.id);
+  const talentsLoad = getWorldTalents(storyPost.world_id);
+  const rightsLoad = getWorldRights(storyPost.world_id, user.id);
+  const timeStartLoad = wikiLoad.then(([, cal]) => loadSceneTimeStart(storyPost.world_id, cal, storyPost.id));
+  const luckLoad = Promise.all([ownLoad, masksLoad]).then(([own, [, masks]]) => loadLuckOffers(supabase, id, own.map((c) => c.id), masks));
+
+  const worldMembers = await worldMembersLoad;
+  // Lange Szenen: zuerst nur die neuesten Beiträge (plus alle Kapitel); frühere lädt die Liste auf Wunsch nach.
+  const [{ data: recentRows }, { data: chapterRows }, { count: totalCount }, { count: writingTotal }, { data: writerRows }] =
+    await entriesLoad;
+  // Verborgene Charaktere: alle Profile der Szene und die eigenen (die Zuordnung liefert die Datenbank nur an die Besitzer:in)
+  const [{ data: maskRows }, ownMasks] = await masksLoad;
+  const { data: branchRows } = await branchLoad;
+  // Kampf: Angriffe der Szene und ihr Stand (offene mit der Zahl geschriebener Beiträge seither, für „Treffen lassen“)
+  const [{ data: attackRows }, { data: retreatRows }] = await attackLoad;
   const combatAttacks: CombatAttack[] = await Promise.all(
     (attackRows ?? []).map(async (a) => {
       const later =
@@ -189,9 +308,7 @@ export default async function StoryPostDetailPage({
           : 0;
       // Rückzug eines Beteiligten danach: der Kampf um diesen Angriff ist vorbei
       const over = (retreatRows ?? []).some((r) => r.created_at > a.created_at && (r.character_id === a.attacker_id || r.character_id === a.target_id));
-      // Glückspunkt gegen den Treffer: nur W100-Angriffe und noch nicht genutzt
-      const luckOpen = a.status === "hit" && a.story_entries?.roll_die === 100 && a.margin < 20;
-      return { entryId: a.entry_id, attackerId: a.attacker_id, targetId: a.target_id, talent: a.talent, status: a.status, createdAt: a.created_at, laterEntries: later, over, luckOpen };
+      return { entryId: a.entry_id, attackerId: a.attacker_id, targetId: a.target_id, talent: a.talent, status: a.status, createdAt: a.created_at, laterEntries: later, over };
     }),
   );
   const sceneMasks = maskRows ?? [];
@@ -204,9 +321,9 @@ export default async function StoryPostDetailPage({
   const olderCount = Math.max(0, (totalCount ?? recent.length) - recent.length);
   const olderBefore = olderCount > 0 && recent.length > 0 ? recent[0].created_at : null;
 
-  const mentionableCharacters = await getMentionableCharacters(user.id, storyPost.world_id);
+  const mentionableCharacters = await mentionableLoad;
   // In Szenen schreibt man als eigener Charakter oder als eigener NPC (die Auswahl trennt beides)
-  const ownCharacters = [...(await getOwnCharacters(user.id, storyPost.world_id)), ...(await getOwnNpcs(user.id, storyPost.world_id))];
+  const ownCharacters = await ownLoad;
 
   // Zuletzt benutzte eigene Charaktere (aus den neuesten Nachrichten in allen Szenen), für den Vorschlag beim Bündeln
   const ownIds = ownCharacters.map((c) => c.id);
@@ -215,42 +332,24 @@ export default async function StoryPostDetailPage({
     : { data: [] as { character_id: string }[] };
   const recentIds = recentCharacterIds(recentEntries ?? []);
 
-  const { data: myCharacters } = await supabase
-    .from("characters")
-    .select("id")
-    .eq("owner_id", user.id);
+  const { data: myCharacters } = await myCharactersLoad;
   const myCharacterIds = new Set((myCharacters ?? []).map((c) => c.id));
   // Beiträge, die ich bearbeiten darf: meine Charaktere und meine verborgenen Profile
   const manageIds = new Set([...myCharacterIds, ...ownMasks.map((m) => maskKey(m.id))]);
 
-  const [wikiTerms, calendar] = await Promise.all([getWikiTerms(storyPost.world_id), getWikiCalendar(storyPost.world_id)]);
+  const [wikiTerms, calendar] = await wikiLoad;
   const link = (html: string) => autolinkHtml(html, { wiki: wikiTerms, tagHref: "/story" });
 
   // Kapitel = neue Szene: vorherige und nächste Szene (die Sichtbarkeit regelt die Datenbank), dazu die Orte der Welt für die Auswahl
-  const [{ data: prevScene }, { data: nextScene }, { data: locationRows }] = await Promise.all([
-    storyPost.previous_story_id
-      ? supabase.from("story_posts").select("id, title, recap").eq("id", storyPost.previous_story_id).maybeSingle()
-      : Promise.resolve({ data: null }),
-    supabase.from("story_posts").select("id, title").eq("previous_story_id", storyPost.id).maybeSingle(),
-    supabase.from("story_posts").select("location").eq("world_id", storyPost.world_id).not("location", "is", null),
-  ]);
+  const [{ data: prevScene }, { data: nextScene }, { data: locationRows }] = await chainLoad;
   // Nachrichten dieser Szene, aus denen schon ein Ereignis gemacht wurde (Flagge an der Nachricht)
-  const [{ data: markedRows }, wikiTypes] = await Promise.all([
-    supabase.from("wiki_pages").select("id, title, source_entry_id").eq("source_story_id", storyPost.id),
-    getWikiTypes(storyPost.world_id),
-  ]);
+  const [{ data: markedRows }, wikiTypes] = await markedLoad;
   const markedByEntry = new Map((markedRows ?? []).filter((r) => r.source_entry_id).map((r) => [r.source_entry_id as string, { id: r.id as string, title: r.title as string }]));
   const sceneMark = (markedRows ?? []).find((r) => !r.source_entry_id);
   const eventType = wikiTypes.some((t) => t.id === "ereignis") ? "ereignis" : null;
 
   // Auswahl für „Vorherige Szene“: andere Szenen der Welt, die noch keine Folgeszene haben (außer der jetzigen vorherigen)
-  const { data: chainRows } = await supabase
-    .from("story_posts")
-    .select("id, title, previous_story_id")
-    .eq("world_id", storyPost.world_id)
-    .neq("id", storyPost.id)
-    .order("created_at", { ascending: false })
-    .limit(300);
+  const { data: chainRows } = await chainOptionsLoad;
   const taken = new Set((chainRows ?? []).map((r) => r.previous_story_id).filter(Boolean));
   const chainOptions = (chainRows ?? [])
     .filter((r) => r.id === storyPost.previous_story_id || !taken.has(r.id))
@@ -258,38 +357,20 @@ export default async function StoryPostDetailPage({
   const locations = Array.from(new Set((locationRows ?? []).map((r) => r.location as string))).sort();
 
   // Kontoname für „… schreibt“ im Erzähler-Modus
-  const { data: accountProfile } = await supabase.from("profiles").select("username, nickname").eq("id", user.id).maybeSingle<{ username: string; nickname: string | null }>();
+  const { data: accountProfile } = await accountLoad;
   const accountName = accountProfile?.nickname || accountProfile?.username || "Erzähler:in";
-  const [{ data: world }, { data: bookmark }] = await Promise.all([
-    supabase.from("worlds").select("created_by, dice_enabled").eq("id", storyPost.world_id).maybeSingle<{ created_by: string; dice_enabled: boolean | null }>(),
-    supabase
-      .from("story_bookmarks")
-      .select("id")
-      .eq("user_id", user.id)
-      .eq("story_post_id", storyPost.id)
-      .maybeSingle(),
-  ]);
-  const { data: myWorldRole } = await supabase.from("world_members").select("role").eq("world_id", storyPost.world_id).eq("user_id", user.id).maybeSingle();
+  const [{ data: world }, { data: bookmark }] = await worldLoad;
+  const { data: myWorldRole } = await roleLoad;
   // Besitzer:in oder Admin der Welt (Moderation: anpinnen, abschließen, archivieren)
   const isWorldOwner = world?.created_by === user.id || myWorldRole?.role === "admin";
   // Eigene Notiz zu dieser Szene (nur für dich)
-  const { data: sceneNote } = await supabase
-    .from("scene_notes")
-    .select("body")
-    .eq("story_post_id", id)
-    .eq("user_id", user.id)
-    .maybeSingle<{ body: string }>();
+  const { data: sceneNote } = await noteLoad;
   const isAuthor = myCharacterIds.has(storyPost.character_id);
 
   // Musikliste der Szene (jede:r Mitspielende darf Titel hinzufügen; entfernen: wer ihn hinzugefügt hat, die Autor:in, Admins)
-  const { data: trackRows } = await supabase
-    .from("scene_tracks")
-    .select("id, url, title, added_by")
-    .eq("story_post_id", storyPost.id)
-    .order("created_at")
-    .returns<{ id: string; url: string; title: string | null; added_by: string }[]>();
+  const { data: trackRows } = await trackLoad;
   const memberName = new Map(worldMembers.map((m) => [m.id, m.name]));
-  const { data: folderRows } = await supabase.from("story_folders").select("id, name, parent_id").eq("world_id", storyPost.world_id);
+  const { data: folderRows } = await folderLoad;
   const sceneFolders = (folderRows ?? []).map((f) => ({ id: f.id as string, name: f.name as string, parentId: f.parent_id as string | null }));
   const tracks: SceneTrack[] = (trackRows ?? []).map((t) => ({
     id: t.id,
@@ -302,7 +383,7 @@ export default async function StoryPostDetailPage({
   const chapters = (entries ?? []).filter((e) => e.kind === "chapter");
   const lastChapter = chapters[chapters.length - 1] ?? null;
   // Anschluss beim Wählen eines Datums: für die Szene, was davor spielte; für Kapitel, was in dieser Szene davor kam
-  const datedScenes = await loadDatedScenes(storyPost.world_id);
+  const datedScenes = await datedLoad;
   const thisScene: DatedScene = {
     id: storyPost.id,
     title: storyPost.title,
@@ -337,39 +418,14 @@ export default async function StoryPostDetailPage({
   );
 
   // Ingame-Beiträge, die mit dieser Story-Szene verknüpft sind ("Aus der Story").
-  const { data: linkedPosts } = await supabase
-    .from("posts")
-    .select("id, content, media_url, media_type, created_at, characters!posts_character_id_fkey(name, username)")
-    .eq("story_post_id", id)
-    .lte("publish_at", new Date().toISOString())
-    .order("created_at", { ascending: false })
-    .limit(10)
-    .returns<
-      {
-        id: string;
-        content: string;
-        media_url: string | null;
-        media_type: string | null;
-        created_at: string;
-        characters: { name: string; username: string | null } | null;
-      }[]
-    >();
+  const { data: linkedPosts } = await linkedLoad;
 
   // „Mit dabei“: beim Anlegen der Szene eingetragene Charaktere
-  const { data: castRows } = await supabase
-    .from("story_post_cast")
-    .select("characters(id, name, avatar_url)")
-    .eq("story_post_id", id)
-    .returns<{ characters: { id: string; name: string; avatar_url: string | null } | null }[]>();
+  const { data: castRows } = await castLoad;
   const cast = (castRows ?? []).map((r) => r.characters).filter((c): c is { id: string; name: string; avatar_url: string | null } => !!c);
 
   // Handlungsstränge dieser Szene (mehrere möglich; der erste steht auch in story_posts.arc_id)
-  const { data: sceneArcRows } = await supabase
-    .from("story_post_arcs")
-    .select("arc_id, created_at, story_arcs(name)")
-    .eq("story_post_id", id)
-    .order("created_at")
-    .returns<{ arc_id: string; created_at: string; story_arcs: { name: string } | null }[]>();
+  const { data: sceneArcRows } = await sceneArcLoad;
   const sceneArcs = (sceneArcRows ?? [])
     .filter((r) => r.story_arcs?.name)
     .map((r) => ({ id: r.arc_id, name: r.story_arcs!.name }))
@@ -377,13 +433,13 @@ export default async function StoryPostDetailPage({
 
   // Handlungsstränge der Welt (nur für die, die den Strang ändern dürfen)
   const { data: arcRows } = isAuthor || isWorldOwner
-    ? await supabase.from("story_arcs").select("id, name").eq("world_id", storyPost.world_id).order("name").returns<{ id: string; name: string }[]>()
+    ? await arcLoad
     : { data: [] as { id: string; name: string }[] };
   const arcOptions = arcRows ?? [];
 
   // Auswahl für „Mit dabei“ (nur die Autor:in kann sie ändern): alle Charaktere der Welt; die Autor-Figur nur im Erzähler-Modus (sonst ist sie ohnehin dabei)
   const castOptions = isAuthor
-    ? (await getWorldCharacters(user.id, storyPost.world_id)).filter((c) => c.id !== storyPost.character_id || !!storyPost.narrator).map((c) => ({ id: c.id, name: c.name, avatar_url: c.avatar_url }))
+    ? (await worldCharactersLoad).filter((c) => c.id !== storyPost.character_id || !!storyPost.narrator).map((c) => ({ id: c.id, name: c.name, avatar_url: c.avatar_url }))
     : [];
 
   // Charaktere für den Filter: erst die eigenen, dann alle übrigen, die in der Szene schreiben oder erwähnt werden.
@@ -401,24 +457,7 @@ export default async function StoryPostDetailPage({
     ...foreignMasks.map((m) => ({ id: maskKey(m.id), name: m.label })),
   ];
   // Beendete Sessions mit Bewertungen; fehlen die Tabellen noch (Migration nicht eingespielt), bleibt der Bereich einfach weg
-  const { data: sessionRows, error: sessionsError } = await supabase
-    .from("scene_sessions")
-    .select("id, ended_by, started_at, ended_at, title, stats, redaktion_post_id, scene_session_ratings(user_id, stars, liked, disliked)")
-    .eq("story_post_id", id)
-    .order("ended_at", { ascending: false })
-    .limit(30)
-    .returns<
-      {
-        id: string;
-        ended_by: string;
-        started_at: string;
-        ended_at: string;
-        title: string | null;
-        stats: unknown;
-        redaktion_post_id: string | null;
-        scene_session_ratings: { user_id: string; stars: number; liked: string | null; disliked: string | null }[];
-      }[]
-    >();
+  const { data: sessionRows, error: sessionsError } = await sessionLoad;
   // Kontonamen der Bewertenden laden (Spitzname > Benutzername)
   const raterIds = [...new Set((sessionRows ?? []).flatMap((s) => s.scene_session_ratings.map((r) => r.user_id)))];
   const profileMap = new Map<string, string>();
@@ -439,12 +478,7 @@ export default async function StoryPostDetailPage({
         redaktionPostId: s.redaktion_post_id,
       }));
   // Bewertung der ganzen Szene (nur bei abgeschlossener Szene sichtbar); fehlt die Tabelle noch, bleibt der Bereich weg
-  const { data: sceneRatingRows, error: sceneRatingsError } = await supabase
-    .from("scene_ratings")
-    .select("user_id, stars, liked, disliked")
-    .eq("story_post_id", id)
-    .order("created_at")
-    .returns<{ user_id: string; stars: number; liked: string | null; disliked: string | null }[]>();
+  const { data: sceneRatingRows, error: sceneRatingsError } = await ratingLoad;
   const sceneRatingNames = new Map<string, string>();
   if (!sceneRatingsError && (sceneRatingRows ?? []).length > 0) {
     const { data: ratingProfiles } = await supabase.from("profiles").select("id, username, nickname").in("id", sceneRatingRows!.map((r) => r.user_id));
@@ -460,7 +494,7 @@ export default async function StoryPostDetailPage({
   const lastSessionEnd = sceneSessions[0]?.endedAt ?? null;
   const { data: startRow } = sessionsError
     ? { data: null }
-    : await supabase.from("scene_session_starts").select("entry_id, start_at").eq("story_post_id", id).maybeSingle<{ entry_id: string | null; start_at: string }>();
+    : await startLoad;
   const pendingStart = startRow && (!lastSessionEnd || startRow.start_at > lastSessionEnd) ? { entryId: startRow.entry_id, at: startRow.start_at } : null;
   const filterCharacters = [
     ...mentionableCharacters
@@ -606,7 +640,7 @@ export default async function StoryPostDetailPage({
         />
       )}
 
-      <SceneNote storyPostId={storyPost.id} initial={sceneNote?.body ?? ""} notesButton={<TargetNotesButton kind="scene" targetId={storyPost.id} targetLabel={storyPost.title} count={await noteCountForTarget(supabase, user.id, "scene", storyPost.id)} />} />
+      <SceneNote storyPostId={storyPost.id} initial={sceneNote?.body ?? ""} notesButton={<TargetNotesButton kind="scene" targetId={storyPost.id} targetLabel={storyPost.title} count={await noteCountLoad} />} />
 
       <SceneSummary
         storyPostId={storyPost.id}
@@ -774,7 +808,7 @@ export default async function StoryPostDetailPage({
             activeId={activeCharacter?.id ?? null}
             diceEnabled={world?.dice_enabled !== false}
             storyPostId={storyPost.id}
-            combat={hasCombat(await getWorldTalents(storyPost.world_id))}
+            combat={hasCombat(await talentsLoad)}
           />
           <BranchPicker />
           <StoryComposer
@@ -788,16 +822,17 @@ export default async function StoryPostDetailPage({
             calendar={calendar}
             locations={locations}
             sceneLocation={storyPost.location}
-            timeStart={await loadSceneTimeStart(storyPost.world_id, calendar, storyPost.id)}
+            timeStart={await timeStartLoad}
             userId={user.id}
             accountName={accountName}
             worldMembers={worldMembers}
             startInChat={chatParam === "1"}
             diceEnabled={world?.dice_enabled !== false}
+            luckOffers={world?.dice_enabled !== false ? await luckLoad : {}}
           />
         </div>
       )}
-        <SelectionToWiki sceneId={storyPost.id} canCreatePage={(await getWorldRights(storyPost.world_id, user.id)).wikiCreate} />
+        <SelectionToWiki sceneId={storyPost.id} canCreatePage={(await rightsLoad).wikiCreate} />
       </ClipSelectionProvider>
     </div>
     </div>

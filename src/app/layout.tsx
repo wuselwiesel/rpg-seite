@@ -336,10 +336,12 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   const [emojiMap, accountFont, ownPresence, cookieStore] = await Promise.all([getEmojiMap(), getAccountDefaultFont(), getOwnPresence(), cookies()]);
   const rememberedMode = parseRememberedMode(cookieStore.get(MODE_COOKIE)?.value);
   const activeWorld = ownPresence?.userId ? await getActiveWorld(ownPresence.userId) : null;
-  const activeCharacter = activeWorld && ownPresence?.userId ? await getActiveCharacter(ownPresence.userId, activeWorld.id) : null;
+  const [activeCharacter, rights] =
+    activeWorld && ownPresence?.userId
+      ? await Promise.all([getActiveCharacter(ownPresence.userId, activeWorld.id), getWorldRights(activeWorld.id, ownPresence.userId)])
+      : [null, FULL_RIGHTS];
   const diceEnabled = activeWorld ? activeWorld.dice_enabled !== false : true;
   const fateEnabled = activeWorld ? activeWorld.fate_enabled !== false : true;
-  const rights = activeWorld && ownPresence?.userId ? await getWorldRights(activeWorld.id, ownPresence.userId) : FULL_RIGHTS;
   return (
     <html
       lang="de"

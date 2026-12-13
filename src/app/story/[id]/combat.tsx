@@ -1,12 +1,12 @@
 "use client";
 
-// Kampf in der Szene (lib/combat.ts): Stand eines Angriffs und die Knöpfe „Glückspunkt“, „Rückzug“ und „Treffen lassen“ am Angriffseintrag
-import { createContext, useContext, useEffect, useState, useTransition } from "react";
+// Kampf in der Szene (lib/combat.ts): Stand eines Angriffs und die Knöpfe „Rückzug“ und „Treffen lassen“ am Angriffseintrag
+import { createContext, useContext, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Clover, Footprints, Swords } from "lucide-react";
+import { Footprints, Swords } from "lucide-react";
 import { canForceHit, FORCE_HIT_ENTRIES, FORCE_HIT_HOURS, STATUS_LABELS, type CombatAttack } from "@/lib/combat";
 import { CONDITIONS_EVENT } from "@/lib/dice-conditions";
-import { forceCombatHit, getHitLuck, rerollHit, retreatFromCombat } from "../actions";
+import { forceCombatHit, retreatFromCombat } from "../actions";
 
 type Value = { attacks: Record<string, CombatAttack>; mine: string[] };
 const Context = createContext<Value>({ attacks: {}, mine: [] });
@@ -30,21 +30,7 @@ export function CombatBar({ entryId }: { entryId: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [luck, setLuck] = useState(0);
   const attack = attacks[entryId];
-  // Glückspunkt nur gegen den letzten Treffer auf einen eigenen Charakter
-  const luckOffer =
-    !!attack?.luckOpen && mine.includes(attack.targetId) && !Object.values(attacks).some((a) => a.targetId === attack.targetId && a.status === "hit" && a.createdAt > attack.createdAt);
-  useEffect(() => {
-    if (!luckOffer) return;
-    let cancelled = false;
-    void getHitLuck(entryId).then((left) => {
-      if (!cancelled) setLuck(left);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [luckOffer, entryId, attacks]);
   if (!attack) return null;
   const isTarget = mine.includes(attack.targetId);
   const isAttacker = mine.includes(attack.attackerId);
@@ -74,12 +60,6 @@ export function CombatBar({ entryId }: { entryId: string }) {
           <Swords className="h-3 w-3" strokeWidth={2.25} aria-hidden />
           {STATUS_LABELS[attack.status]}
         </span>
-        {luckOffer && luck > 0 && (
-          <button type="button" onClick={() => run(() => rerollHit(entryId))} disabled={pending} className={`${button} border-emerald-600/40`} title="Der Angriff wird neu gewürfelt, der niedrigere Wurf zählt.">
-            <Clover className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" strokeWidth={2} aria-hidden />
-            Glückspunkt: neu würfeln lassen ({luck} übrig)
-          </button>
-        )}
         {open && isAttacker && !isTarget && canForceHit(attack.createdAt, attack.laterEntries) && (
           <button type="button" onClick={() => run(() => forceCombatHit(entryId))} disabled={pending} className={button}>
             <Swords className="h-3.5 w-3.5" strokeWidth={2} aria-hidden />

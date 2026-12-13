@@ -8,6 +8,8 @@ import { QUOTE_EVENT, type QuoteDraft } from "@/lib/scene-quote";
 import { createClient } from "@/lib/supabase/client";
 import { StoryEntryForm } from "./story-entry-form";
 import { DiceTab } from "./dice-tab";
+import { LuckOffers } from "./luck-offers";
+import type { LuckOffer } from "@/lib/luck-offer";
 import { NextSceneForm } from "./next-scene-form";
 import { ChapterForm } from "./chapter-form";
 import { insertChapter } from "../actions";
@@ -40,6 +42,7 @@ export function StoryComposer({
   worldMembers,
   startInChat = false,
   diceEnabled = true,
+  luckOffers = {},
 }: {
   storyPostId: string;
   worldId: string;
@@ -65,6 +68,8 @@ export function StoryComposer({
   startInChat?: boolean;
   // Würfeln der Welt eingeschaltet? Aus: kein Reiter „Würfeln“
   diceEnabled?: boolean;
+  // Offene Glückspunkte je eigenem Charakter (lib/luck-offer.ts)
+  luckOffers?: Record<string, LuckOffer>;
 }) {
   const [writerId, setWriterId] = useState(activeCharacterId ?? ownCharacters[0]?.id ?? "");
 
@@ -180,6 +185,28 @@ export function StoryComposer({
       void supabase.removeChannel(channel);
     };
   }, [sceneChatId, userId]);
+  // Mit „Nein“ weggeklickte Glückspunkte bleiben auf diesem Gerät weg
+  const dismissedKey = `wortwinkel:luck-no:${storyPostId}`;
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Browser-Speicher ist erst nach dem Hydrieren lesbar
+      setDismissed(new Set(JSON.parse(localStorage.getItem(dismissedKey) ?? "[]") as string[]));
+    } catch {
+      /* egal */
+    }
+  }, [dismissedKey]);
+  function dismissLuck(entryId: string) {
+    const next = [...dismissed, entryId].slice(-50);
+    setDismissed(new Set(next));
+    try {
+      localStorage.setItem(dismissedKey, JSON.stringify(next));
+    } catch {
+      /* egal */
+    }
+  }
+  const offer = luckOffers[writerId];
+  const offerIds = [offer?.hit?.entryId, offer?.roll?.entryId].filter((id): id is string => !!id && !dismissed.has(id));
   const [showToolbar, setShowToolbar] = useState(false);
   const [narrator, setNarrator] = useState(false);
   // Der Erzähler-Modus bleibt über ein Neuladen an, sonst wäre der darin begonnene Text scheinbar verschwunden
@@ -306,11 +333,14 @@ export function StoryComposer({
             <button
               type="button"
               onClick={() => setMode("roll")}
-              className={`rounded-md px-2 py-1.5 text-sm font-medium transition sm:px-3 ${
+              className={`relative rounded-md px-2 py-1.5 text-sm font-medium transition sm:px-3 ${
                 mode === "roll" ? "bg-surface text-fg" : "text-muted hover:text-fg-soft"
               }`}
             >
               Würfeln
+              {offerIds.length > 0 && mode !== "roll" && (
+                <span aria-label="Glückspunkt möglich" className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500" />
+              )}
             </button>
           )}
           <button
@@ -460,6 +490,8 @@ export function StoryComposer({
             ownCharacters={ownCharacters}
             writerId={writerId}
             onTyping={() => announceTyping("roll")}
+            luckKey={offerIds.join(",")}
+            luck={offer && <LuckOffers storyPostId={storyPostId} worldId={worldId} writerId={writerId} offer={offer} dismissed={dismissed} onDismiss={dismissLuck} />}
           />
           <div className="flex flex-wrap items-center gap-3">{maskControl}</div>
         </>
