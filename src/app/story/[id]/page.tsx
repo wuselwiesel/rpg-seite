@@ -690,7 +690,7 @@ export default async function StoryPostDetailPage({
       />
 
       {chapters.length > 0 && (
-        <ChapterStrip chapters={stripChapters} className={hasTable ? "lg:hidden" : ""} />
+        <ChapterStrip chapters={stripChapters} className={hasTable ? "lg:[[data-tisch=offen]_&]:hidden" : ""} />
       )}
 
       <ClipSelectionProvider
