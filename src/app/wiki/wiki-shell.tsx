@@ -280,7 +280,7 @@ export function WikiShell({ worldId, worldName, worlds, folders, pages, order, u
         <div className="flex shrink-0 items-center gap-1">
           <nav aria-label="Zurück in die App" className="flex items-center gap-1 text-sm">
             {[
-              { href: "/story", label: "Story" },
+              { href: "/story", label: "Szenen" },
               { href: "/profile", label: "Profil" },
             ].map((l) => (
               <Link key={l.href} href={l.href} className="rounded-lg px-3 py-1.5 text-fg-soft transition hover:bg-surface-2 hover:text-fg">

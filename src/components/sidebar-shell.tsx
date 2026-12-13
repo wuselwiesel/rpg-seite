@@ -58,7 +58,7 @@ export function SidebarShell({ chaboHref, children }: { chaboHref: string; child
             <Search className="h-5 w-5" strokeWidth={2} />
           </Link>
           <span className="my-1 h-px w-6 bg-line" aria-hidden />
-          <Link href="/story" aria-label="Story" data-tip="Story" className={`${item} bg-accent-strong !text-on-accent-strong`}>
+          <Link href="/story" aria-label="Szenen" data-tip="Szenen" className={`${item} bg-accent-strong !text-on-accent-strong`}>
             <BookOpen className="h-5 w-5" strokeWidth={2} />
           </Link>
           <Link href="/welt" aria-label="Welt" data-tip="Welt" className={item}>

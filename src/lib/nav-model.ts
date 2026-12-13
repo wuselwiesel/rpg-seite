@@ -54,7 +54,7 @@ export function navItems(mode: AppMode, ctx: NavContext): NavItem[] {
   }
   const first: NavItem =
     mode === "story"
-      ? { id: "story", label: "Story", href: "/story", icon: "story", exclude: ["/story/wuerfe", "/story/charaktere"] }
+      ? { id: "story", label: "Szenen", href: "/story", icon: "story", exclude: ["/story/wuerfe", "/story/charaktere"] }
       : { id: "feed", label: "Feed", href: "/", icon: "feed", exact: true };
   return [first, WELT, CHATS, characterItem(ctx)];
 }
