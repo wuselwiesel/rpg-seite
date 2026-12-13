@@ -2124,3 +2124,9 @@ html:not(.dark) .winter-lights .glass { stroke: rgba(20, 40, 80, 0.4); stroke-wi
   .winter-lights .bulb, .winter-lights .bulb.flash, .winter-lights .glow, .winter-lights .glass { animation: none; }
   .winter-lights .glow { opacity: 0.35; }
 }
+
+/* „+ Kapitel oder neue Szene“ am Handy: nicht dauerhaft, nur wenn eine Nachricht angetippt oder das Menü offen ist */
+@media (hover: none) {
+  .chapter-gap:not([data-open]) { display: none; }
+  body:has([data-tapped]) .chapter-gap { display: block; }
+}

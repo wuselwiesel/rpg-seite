@@ -181,7 +181,9 @@ export function StoryEntryItem({
   useEffect(() => {
     if (!tapped) return;
     const outside = (e: PointerEvent) => {
-      if (!cardRef.current?.contains(e.target as Node)) setTapped(false);
+      const target = e.target as Element;
+      // Die Kapitel-Linie unter der letzten Nachricht erscheint nur solange eine Nachricht angetippt ist
+      if (!cardRef.current?.contains(target) && !target.closest?.("[data-chapter-gap]")) setTapped(false);
     };
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
