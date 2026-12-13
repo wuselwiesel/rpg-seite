@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useSceneTable } from "./scene-table";
 import Link from "next/link";
-import { BookMarked, CircleHelp, Dices, Feather, MessageCircle, PenLine, Type, Users } from "lucide-react";
+import { CircleHelp, Dices, Feather, MessageCircle, PenLine, Type, Users } from "lucide-react";
 import { SceneChatPanel } from "./scene-chat";
 import { QUOTE_EVENT, type QuoteDraft } from "@/lib/scene-quote";
 import { createClient } from "@/lib/supabase/client";
@@ -231,7 +231,7 @@ export function StoryComposer({
       /* egal */
     }
   }
-  // Buch-Symbol: erst wählen („Neues Kapitel in dieser Szene“ oder „Neue Szene beginnen“), dann das passende Formular
+  // Linie über dem Schreibfeld: erst wählen („Neues Kapitel in dieser Szene“ oder „Neue Szene beginnen“), dann das passende Formular
   const [chapterStep, setChapterStep] = useState<"closed" | "choose" | "chapter" | "scene">("closed");
   const router = useRouter();
 
@@ -316,11 +316,64 @@ export function StoryComposer({
     return () => clearInterval(timer);
   }, [mode, typingId, writerName]);
 
-  // Steht unten beim Absenden bzw. unter dem Würfeln
-  const maskControl = writer && <MaskControl key={writer.id} storyPostId={storyPostId} characterId={writer.id} characterName={writer.name} mask={writerMask} />;
+  // Der Masken-Knopf steht oben neben dem T, sein Aufgeklapptes direkt unter der Leiste
+  const [maskButtonSlot, setMaskButtonSlot] = useState<HTMLElement | null>(null);
+  const [maskPanelSlot, setMaskPanelSlot] = useState<HTMLElement | null>(null);
+  const maskControl = writer && (
+    <MaskControl key={writer.id} storyPostId={storyPostId} characterId={writer.id} characterName={writer.name} mask={writerMask} slots={{ button: maskButtonSlot, panel: maskPanelSlot }} />
+  );
 
   return (
     <div className="flex flex-col gap-3">
+      {/* Wie zwischen zwei Nachrichten, hier hinter der letzten: mit Maus erst beim Überfahren, am Handy immer zu sehen */}
+      {mode !== "chat" && (
+        <div className="relative -mb-3 h-4 [@media(hover:hover)]:h-0">
+          <button
+            type="button"
+            onClick={() => setChapterStep((v) => (v === "closed" ? "choose" : "closed"))}
+            aria-expanded={chapterStep !== "closed"}
+            className={`group/gap absolute inset-x-0 top-0 z-[1] flex h-4 items-center gap-2 text-xs transition hover:text-accent focus-visible:opacity-100 hover:opacity-100 [@media(hover:hover)]:-top-4 ${
+              chapterStep === "closed" ? "text-muted [@media(hover:hover)]:opacity-0" : "text-accent"
+            }`}
+          >
+            <span className="h-px flex-1 border-t border-dashed border-line group-hover/gap:border-accent" />
+            + Kapitel oder neue Szene
+            <span className="h-px flex-1 border-t border-dashed border-line group-hover/gap:border-accent" />
+          </button>
+        </div>
+      )}
+      {mode !== "chat" && chapterStep === "choose" && (
+        <div className="flex flex-col gap-1 rounded-xl border border-line bg-surface p-1.5 shadow-sm" role="menu" aria-label="Neues Kapitel oder neue Szene">
+          <button type="button" role="menuitem" onClick={() => setChapterStep("chapter")} className="rounded-lg px-3 py-2 text-left transition hover:bg-surface-2">
+            <span className="block text-sm font-medium text-fg">Neues Kapitel in dieser Szene</span>
+            <span className="block text-xs text-muted">Die Szene bleibt, ab hier beginnt ein neuer Abschnitt.</span>
+          </button>
+          <button type="button" role="menuitem" onClick={() => setChapterStep("scene")} className="rounded-lg px-3 py-2 text-left transition hover:bg-surface-2">
+            <span className="block text-sm font-medium text-fg">Neue Szene beginnen</span>
+            <span className="block text-xs text-muted">Eigene Szene, folgt auf diese; die alte wird abgeschlossen.</span>
+          </button>
+        </div>
+      )}
+      {mode !== "chat" && chapterStep === "chapter" && (
+        <ChapterForm
+          calendar={calendar}
+          heading="Neues Kapitel in dieser Szene"
+          anchor={timeStart.anchor}
+          submitLabel="Kapitel beginnen"
+          onCancel={() => setChapterStep("closed")}
+          onSubmit={async (formData) => {
+            const err = await insertChapter(storyPostId, null, formData);
+            if (!err) {
+              setChapterStep("closed");
+              router.refresh();
+            }
+            return err;
+          }}
+        />
+      )}
+      {mode !== "chat" && chapterStep === "scene" && (
+        <NextSceneForm storyPostId={storyPostId} writerId={writerId} calendar={calendar} locations={locations} location={sceneLocation} timeStart={timeStart} onDone={() => setChapterStep("closed")} />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-1 sm:gap-2">
         <div className="flex w-fit shrink-0 gap-0.5 rounded-lg bg-surface-2 p-1 sm:gap-1">
           <button
@@ -392,18 +445,6 @@ export function StoryComposer({
               </button>
               <button
                 type="button"
-                onClick={() => setChapterStep((v) => (v === "closed" ? "choose" : "closed"))}
-                aria-pressed={chapterStep !== "closed"}
-                aria-expanded={chapterStep === "choose"}
-                title="Neues Kapitel oder neue Szene beginnen"
-                className={`flex h-8 w-8 items-center justify-center rounded-full transition ${
-                  chapterStep !== "closed" ? "bg-surface-2 text-accent" : "text-muted hover:bg-surface-2 hover:text-fg"
-                }`}
-              >
-                <BookMarked className="h-4 w-4" strokeWidth={2} />
-              </button>
-              <button
-                type="button"
                 onClick={() => setShowToolbar((v) => !v)}
                 title={showToolbar ? "Formatierung ausblenden" : "Formatierung anzeigen"}
                 className={`flex h-8 w-8 items-center justify-center rounded-full transition ${
@@ -414,8 +455,10 @@ export function StoryComposer({
               </button>
             </>
           )}
+          <span ref={setMaskButtonSlot} className="contents" />
         </div>
       </div>
+      <div ref={setMaskPanelSlot} className="flex flex-wrap items-center gap-3 empty:hidden" />
 
       {mode === "chat" && <SceneChatPanel storyPostId={storyPostId} userId={userId} onOpened={setSceneChatId} quoteDraft={quoteDraft} onQuoteChange={setQuoteDraft} />}
 
@@ -424,39 +467,6 @@ export function StoryComposer({
         <p className="text-xs text-muted" role="status">
           <span className="text-sm font-medium text-fg-soft">{accountName}</span> schreibt
         </p>
-      )}
-
-      {mode === "write" && chapterStep === "choose" && (
-        <div className="flex flex-col gap-1 rounded-xl border border-line bg-surface p-1.5 shadow-sm" role="menu" aria-label="Neues Kapitel oder neue Szene">
-          <button type="button" role="menuitem" onClick={() => setChapterStep("chapter")} className="rounded-lg px-3 py-2 text-left transition hover:bg-surface-2">
-            <span className="block text-sm font-medium text-fg">Neues Kapitel in dieser Szene</span>
-            <span className="block text-xs text-muted">Die Szene bleibt, ab hier beginnt ein neuer Abschnitt.</span>
-          </button>
-          <button type="button" role="menuitem" onClick={() => setChapterStep("scene")} className="rounded-lg px-3 py-2 text-left transition hover:bg-surface-2">
-            <span className="block text-sm font-medium text-fg">Neue Szene beginnen</span>
-            <span className="block text-xs text-muted">Eigene Szene, folgt auf diese; die alte wird abgeschlossen.</span>
-          </button>
-        </div>
-      )}
-      {mode === "write" && chapterStep === "chapter" && (
-        <ChapterForm
-          calendar={calendar}
-          heading="Neues Kapitel in dieser Szene"
-          anchor={timeStart.anchor}
-          submitLabel="Kapitel beginnen"
-          onCancel={() => setChapterStep("closed")}
-          onSubmit={async (formData) => {
-            const err = await insertChapter(storyPostId, null, formData);
-            if (!err) {
-              setChapterStep("closed");
-              router.refresh();
-            }
-            return err;
-          }}
-        />
-      )}
-      {mode === "write" && chapterStep === "scene" && (
-        <NextSceneForm storyPostId={storyPostId} writerId={writerId} calendar={calendar} locations={locations} location={sceneLocation} timeStart={timeStart} onDone={() => setChapterStep("closed")} />
       )}
 
       {mode !== "chat" && Object.keys(typing).length > 0 && (

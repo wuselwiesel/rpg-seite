@@ -541,7 +541,8 @@ export function StoryEntryItem({
                   title="Kapitel beginnt hier"
                   aria-label="Kapitel beginnt hier"
                   aria-pressed={insertingChapter}
-                  className={`rounded p-1 transition hover:bg-surface-2 ${insertingChapter ? "text-accent" : `text-muted hover:text-fg ${REVEAL}`}`}
+                  // Mit Maus geht das über die Linie zwischen zwei Nachrichten; nur am Handy braucht es den Knopf
+                  className={`rounded p-1 transition hover:bg-surface-2 [@media(hover:hover)]:hidden ${insertingChapter ? "text-accent" : `text-muted hover:text-fg ${REVEAL}`}`}
                 >
                   <BookMarked className="h-3.5 w-3.5" strokeWidth={2} />
                 </button>

@@ -2,6 +2,7 @@
 
 import { useCallback, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { createPortal } from "react-dom";
 import { VenetianMask } from "lucide-react";
 import { confirmDialog } from "@/components/confirm-dialog";
 import { MASK_COLORS, type OwnMask } from "@/lib/scene-mask";
@@ -17,8 +18,11 @@ export async function confirmReveal(storyPostId: string, mask: OwnMask, characte
   return ok ? revealSceneMask(storyPostId, mask.id) : null;
 }
 
+// Eigene Plätze für Knopf und Aufgeklapptes (oben in der Werkzeugleiste des Schreibfelds); ohne sie steht beides beieinander
+export type MaskSlots = { button: HTMLElement | null; panel: HTMLElement | null };
+
 // Beim Schreiben: den gewählten Charakter in dieser Szene verbergen (Bezeichnung und Farbe), ändern oder enttarnen
-export function MaskControl({ storyPostId, characterId, characterName, mask }: { storyPostId: string; characterId: string; characterName: string; mask: OwnMask | null }) {
+export function MaskControl({ storyPostId, characterId, characterName, mask, slots }: { storyPostId: string; characterId: string; characterName: string; mask: OwnMask | null; slots?: MaskSlots }) {
   const router = useRouter();
   const { rememberOwn } = useSceneMasks();
   const [open, setOpen] = useState(false);
@@ -75,23 +79,27 @@ export function MaskControl({ storyPostId, characterId, characterName, mask }: {
     } else edit();
   }
 
-  return (
-    <>
-      {/* Nur das Zeichen; was es tut, steht beim Darüberfahren daneben und nach dem Antippen darunter */}
-      <button type="button" onClick={toggle} aria-expanded={open} aria-label={title} className="group/mask ml-auto flex h-8 min-w-8 items-center justify-center rounded-full px-2 text-muted transition hover:bg-surface-2 hover:text-fg">
-        {mask ? (
-          // Ist der Charakter verborgen, bleibt die Bezeichnung immer sichtbar, damit man nicht aus Versehen falsch schreibt
-          <span className="mr-1.5 max-w-40 truncate text-xs font-semibold" style={{ color: mask.color }}>
-            {mask.label}
-          </span>
-        ) : (
-          <span aria-hidden className="max-w-0 overflow-hidden whitespace-nowrap text-xs opacity-0 transition-all duration-200 group-hover/mask:mr-1.5 group-hover/mask:max-w-60 group-hover/mask:opacity-100 group-focus-visible/mask:mr-1.5 group-focus-visible/mask:max-w-60 group-focus-visible/mask:opacity-100">
-            {title}
-          </span>
-        )}
-        <VenetianMask className="h-4 w-4 shrink-0" strokeWidth={2} style={mask ? { color: mask.color } : undefined} />
-      </button>
+  const button = (
+    <button
+      type="button"
+      onClick={toggle}
+      aria-expanded={open}
+      aria-label={title}
+      data-tip={title}
+      className={`flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-full px-2 transition hover:bg-surface-2 hover:text-fg ${open ? "bg-surface-2 text-accent" : "text-muted"}`}
+    >
+      {/* Ist der Charakter verborgen, bleibt die Bezeichnung immer sichtbar, damit man nicht aus Versehen falsch schreibt */}
+      {mask && (
+        <span className="max-w-24 truncate text-xs font-semibold sm:max-w-40" style={{ color: mask.color }}>
+          {mask.label}
+        </span>
+      )}
+      <VenetianMask className="h-4 w-4 shrink-0" strokeWidth={2} style={mask ? { color: mask.color } : undefined} />
+    </button>
+  );
 
+  const panel = (
+    <>
       {open && mask && !editing && (
         <div ref={bringIntoView} className="order-last flex basis-full scroll-mb-28 flex-wrap items-center gap-2 rounded-xl bg-surface-2 p-3">
           <span className="mr-auto text-xs text-muted">
@@ -155,6 +163,21 @@ export function MaskControl({ storyPostId, characterId, characterName, mask }: {
         </div>
       )}
       {error && <p role="alert" className="order-last basis-full text-xs text-red-600 dark:text-red-400">{error}</p>}
+    </>
+  );
+
+  if (!slots) {
+    return (
+      <>
+        {button}
+        {panel}
+      </>
+    );
+  }
+  return (
+    <>
+      {slots.button && createPortal(button, slots.button)}
+      {slots.panel && createPortal(panel, slots.panel)}
     </>
   );
 }
