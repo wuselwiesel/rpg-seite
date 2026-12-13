@@ -15,7 +15,7 @@ import { useDraft } from "@/lib/use-draft";
 import { ACTION_FAILED_EVENT } from "@/components/update-notice";
 import type { Character } from "@/lib/types";
 import { SearchSelect } from "@/components/search-select";
-import { BranchField } from "./scene-branches";
+import { BranchField, BranchPicker } from "./scene-branches";
 import { AvatarUpload } from "@/components/avatar-upload";
 import { DEFAULT_AVATAR_URL } from "@/lib/default-avatar";
 
@@ -489,6 +489,7 @@ export function StoryEntryForm({
         )}
         {/* Beim Bündeln wird je Abschnitt verborgen */}
         {!bundling && actions}
+        <BranchPicker />
       </div>
     </form>
   );

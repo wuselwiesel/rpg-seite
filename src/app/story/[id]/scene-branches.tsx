@@ -522,6 +522,8 @@ export function BranchPicker() {
     setOpen(false);
   };
   const [open, setOpen] = useState(false);
+  // Steht der Knopf rechts, öffnet die Liste nach links, damit sie nicht aus dem Bild ragt
+  const [alignRight, setAlignRight] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -541,10 +543,14 @@ export function BranchPicker() {
   const item = (active: boolean) =>
     `flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-sm transition ${active ? "bg-accent-strong/15 text-accent" : "text-fg-soft hover:bg-surface-2 hover:text-fg"}`;
   return (
-    <div ref={ref} className="relative mb-2 inline-block">
+    <div ref={ref} className="relative inline-block">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          const left = ref.current?.getBoundingClientRect().left ?? 0;
+          setAlignRight(left + 248 > window.innerWidth);
+          setOpen((v) => !v);
+        }}
         aria-haspopup="listbox"
         aria-expanded={open}
         className="flex items-center gap-1.5 rounded-full bg-surface-2 px-3 py-1 text-xs text-fg-soft transition hover:text-fg"
@@ -554,7 +560,7 @@ export function BranchPicker() {
         <ChevronDown className={`h-3 w-3 transition-transform ${open ? "rotate-180" : ""}`} strokeWidth={2.5} />
       </button>
       {open && (
-        <div role="listbox" aria-label="Schreiben in Strang" className="menu-pop absolute bottom-full left-0 z-30 mb-1 max-h-64 w-60 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-1.5 shadow-lg">
+        <div role="listbox" aria-label="Schreiben in Strang" className={`menu-pop absolute bottom-full ${alignRight ? "right-0" : "left-0"} z-30 mb-1 max-h-64 w-60 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border border-line bg-surface p-1.5 shadow-lg`}>
           <button
             type="button"
             role="option"

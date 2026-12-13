@@ -31,7 +31,7 @@ import { StoryComposer } from "./story-composer";
 import { StoryEntryItem } from "./story-entry-item";
 import { EntryList } from "./entry-list";
 import { SceneMaskProvider } from "./scene-masks";
-import { SceneBranchProvider, BranchPicker } from "./scene-branches";
+import { SceneBranchProvider } from "./scene-branches";
 import type { SceneBranch } from "@/lib/scene-branch";
 import { ENTRIES_SELECT, maskCharacter, maskKey, realCharacterIds, withMask, type SceneMask } from "@/lib/scene-mask";
 import { getOwnMasks } from "@/lib/scene-mask-server";
@@ -822,7 +822,6 @@ export default async function StoryPostDetailPage({
       ) : (
         <div data-tour="story-composer">
           {!hasTable && conditions}
-          <BranchPicker />
           <StoryComposer
             storyPostId={storyPost.id}
             worldId={storyPost.world_id}

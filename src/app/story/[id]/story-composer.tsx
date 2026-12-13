@@ -8,6 +8,7 @@ import { SceneChatPanel } from "./scene-chat";
 import { QUOTE_EVENT, type QuoteDraft } from "@/lib/scene-quote";
 import { createClient } from "@/lib/supabase/client";
 import { StoryEntryForm } from "./story-entry-form";
+import { BranchPicker } from "./scene-branches";
 import { DiceTab } from "./dice-tab";
 import { LuckOffers } from "./luck-offers";
 import type { LuckOffer } from "@/lib/luck-offer";
@@ -504,7 +505,10 @@ export function StoryComposer({
             luckKey={offerIds.join(",")}
             luck={offer && <LuckOffers storyPostId={storyPostId} worldId={worldId} writerId={writerId} offer={offer} dismissed={dismissed} onDismiss={dismissLuck} />}
           />
-          <div className="flex flex-wrap items-center gap-3">{maskControl}</div>
+          <div className="flex flex-wrap items-center gap-3">
+            {maskControl}
+            <BranchPicker />
+          </div>
         </>
       )}
     </div>
