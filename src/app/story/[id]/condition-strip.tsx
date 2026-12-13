@@ -99,9 +99,7 @@ export function ConditionStrip({
   // Ort und Verfügbarkeit setzen: für welchen eigenen Charakter das Feld offen ist
   const [placeFor, setPlaceFor] = useState<string | null>(null);
   const placeChar = own.find((c) => c.id === placeFor) ?? null;
-  // Handy (Schublade): Bild, über dem gerade der Finger bzw. die Maus ist
-  const [peek, setPeek] = useState<string | null>(null);
-  // Computer: Liste mit Bildern und Zuständen, Steckbrief erst beim Antippen; Handy: Bilderreihe mit Steckbrief darunter
+  // Computer: Liste mit Bildern und ausgeschriebenen Zuständen; Handy: Bilder nebeneinander mit Zeichen. Steckbrief jeweils erst beim Antippen
   const wide = useSyncExternalStore(subscribeWide, readWide, () => false);
 
   // Kampf: Rune des Gebundenen aktivieren (nur der Meister)
@@ -192,38 +190,44 @@ export function ConditionStrip({
   const compact = affected.length > 6;
   // Personenverzeichnis: alle in der Szene und dein schreibender Charakter; bei vielen ohne Status-Zeilen
   const cast = characters.map((c) => ({ ...c, active: activeConditions(c.conditions) })).filter((c) => c.inScene || c.id === alwaysId);
-  // Am Computer öffnet sich der Steckbrief erst beim Antippen eines Bildes; am Handy steht er immer da
-  const picked = cast.some((c) => c.id === selected) ? selected : null;
-  const shownId = wide ? picked : (peek ?? picked ?? alwaysId ?? cast[0]?.id ?? null);
+  // Der Steckbrief öffnet sich erst beim Antippen eines Bildes
+  const shownId = cast.some((c) => c.id === selected) ? selected : null;
   if (!affected.length && !own.length && !runes.length && !(atTable && cast.length)) return null;
 
   return (
     <section aria-label="Zustände" className="@container mb-3 flex flex-col gap-2 [aside_&]:mb-0">
-      {/* Spieltisch: alle in der Szene als Bild mit ihren Zuständen; antippen öffnet darunter den Steckbrief */}
-      {atTable && !wide && cast.length > 1 && !open && (
-        <ul className="flex flex-wrap gap-1" onMouseLeave={() => setPeek(null)}>
-          {cast.map((c) => (
+      {/* Spieltisch am Handy: wer einen Zustand hat, als Bild mit Zeichen; antippen öffnet darunter den Steckbrief */}
+      {atTable && !wide && !open && cast.some((c) => c.active.length > 0 || c.rest) && (
+        <ul className="flex flex-wrap gap-1">
+          {cast.filter((c) => c.active.length > 0 || c.rest).map((c) => (
             <li key={c.id}>
               <button
                 type="button"
-                onClick={() => setSelected(c.id)}
-                onMouseEnter={() => setPeek(c.id)}
-                onFocus={() => setPeek(c.id)}
-                onBlur={() => setPeek(null)}
-                aria-pressed={shownId === c.id}
-                aria-label={c.name}
-                data-tip={c.name}
-                className={`flex rounded-full p-0.5 transition ${shownId === c.id ? "ring-2 ring-accent" : "opacity-70 hover:opacity-100"}`}
+                onClick={() => setSelected((now) => (now === c.id ? null : c.id))}
+                aria-expanded={shownId === c.id}
+                aria-label={`${c.active.length ? `${c.name}: ${c.active.map((a) => a.label).join(", ")}` : c.name}${c.rest ? ", erholt sich" : ""}. Steckbrief ${shownId === c.id ? "schließen" : "öffnen"}`}
+                className={`flex w-[4.5rem] flex-col items-center gap-1 rounded-xl p-1 transition ${shownId === c.id ? "bg-surface-2" : ""}`}
               >
-                <HealthRing conditions={showHealth ? c.conditions : null}>
-                  <CharacterAvatar name={c.name} avatarUrl={c.avatarUrl} size={32} />
-                </HealthRing>
+                <span className={`flex rounded-full ${shownId === c.id ? "ring-2 ring-accent ring-offset-2 ring-offset-app" : ""}`}>
+                  <HealthRing conditions={showHealth ? c.conditions : null}>
+                    <CharacterAvatar name={c.name} avatarUrl={c.avatarUrl} size={40} />
+                  </HealthRing>
+                </span>
+                <span className="w-full truncate text-center text-xs text-fg">{c.name.split(" ")[0]}</span>
+                <span className="flex h-3.5 items-center gap-1">
+                  {c.active.slice(0, 3).map((a) => (
+                    <ConditionIcon key={a.id} id={a.id} className="h-3.5 w-3.5" />
+                  ))}
+                  {c.active.length > 3 && <span className="text-[11px] leading-none text-muted">+{c.active.length - 3}</span>}
+                  {c.rest && <BedDouble className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" strokeWidth={2} aria-hidden />}
+                </span>
               </button>
             </li>
           ))}
         </ul>
       )}
 
+      {/* Spieltisch am Computer: Liste mit Bild und ausgeschriebenen Zuständen */}
       {atTable && wide && !open && cast.some((c) => c.active.length > 0 || c.rest) && (
         <ul className="flex flex-col gap-1">
           {cast.filter((c) => c.active.length > 0 || c.rest).map((c) => {
@@ -320,7 +324,7 @@ export function ConditionStrip({
                 </div>
                 <div className="px-3 pt-1.5">
                   <a href={`/characters/${c.id}`} className="font-serif text-lg leading-tight text-fg hover:text-accent">{c.name}</a>
-                  <Whereabouts characterId={c.id} own={c.own && wide} availability={c.availability ?? null} location={c.location ?? null} sceneLocation={sceneLocation} />
+                  <Whereabouts characterId={c.id} own={c.own} availability={c.availability ?? null} location={c.location ?? null} sceneLocation={sceneLocation} />
                   {c.status && (
                     <p className="mt-1.5 font-serif text-sm italic leading-snug text-fg-soft">
                       »<EmojiText text={c.status} />«
@@ -341,7 +345,7 @@ export function ConditionStrip({
             const icon = (
               <>
                 <ConditionIcon id={a.id} />
-                {atTable && wide && <span className="text-xs text-fg">{a.label}</span>}
+                {atTable && <span className="text-xs text-fg">{a.label}</span>}
                 {!a.single && <LevelDots step={a.step} />}
               </>
             );
@@ -414,7 +418,7 @@ export function ConditionStrip({
       )}
 
       {/* Ort und Verfügbarkeit für jeden eigenen Charakter, auch ohne Zustand */}
-      {atTable && wide && !open && placeFor && placeChar && (
+      {atTable && !open && placeFor && placeChar && (
         <div className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3 animate-[pop-in_0.14s_ease-out]">
           <div className="flex items-center gap-2">
             {own.length > 1 ? (
@@ -447,7 +451,7 @@ export function ConditionStrip({
 
       {!open && fallback && (
         <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${atTable ? "self-start lg:self-end" : "self-start"}`}>
-          {atTable && wide && !placeFor && (
+          {atTable && !placeFor && (
             <button
               type="button"
               onClick={() => setPlaceFor(own.find((c) => c.id === selected)?.id ?? fallback.id)}
@@ -656,3 +660,4 @@ function subscribeWide(onChange: () => void) {
 function readWide() {
   return window.matchMedia(WIDE).matches;
 }
+
