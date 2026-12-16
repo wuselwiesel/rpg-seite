@@ -60,6 +60,17 @@ export function NotificationBell({
   const [unreadCount, setUnreadCount] = useState(initialUnreadCount);
   const panelRef = useRef<HTMLDivElement>(null);
   const instanceId = useId();
+  // Handy- und Computer-Leiste bauen beide eine Glocke ein, eine davon versteckt die CSS. Nur die sichtbare
+  // hört live mit: sonst hielte jedes Gerät zwei Verbindungen für dieselben Meldungen offen (Realtime ist
+  // laut Supabase-Protokoll der größte Verbraucher der Anwendung).
+  const [listening, setListening] = useState(false);
+  const wasListening = useRef(false);
+  useEffect(() => {
+    const check = () => setListening((panelRef.current?.getClientRects().length ?? 0) > 0);
+    check();
+    window.addEventListener("resize", check);
+    return () => window.removeEventListener("resize", check);
+  }, []);
   const pathname = usePathname();
   const notificationsRef = useRef(notifications);
   useEffect(() => {
@@ -94,6 +105,7 @@ export function NotificationBell({
   }, [pathname]);
 
   useEffect(() => {
+    if (!listening) return;
     const supabase = createClient();
 
     const channel = supabase
@@ -162,13 +174,16 @@ export function NotificationBell({
     const interval = setInterval(pollForNew, 60_000);
     const onVisible = () => void pollForNew();
     document.addEventListener("visibilitychange", onVisible);
+    // Gerade erst sichtbar geworden (Fenster umgestellt): einmal nachholen, was in der Zeit ohne Verbindung kam
+    if (wasListening.current) void pollForNew();
+    wasListening.current = true;
 
     return () => {
       clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisible);
       supabase.removeChannel(channel);
     };
-  }, [userId, instanceId, worldFilter]);
+  }, [userId, instanceId, worldFilter, listening]);
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {

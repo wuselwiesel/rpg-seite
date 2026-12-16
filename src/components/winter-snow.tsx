@@ -71,7 +71,11 @@ export function WinterSnow() {
     let nextSparkle = 0;
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      // Am Handy mit einfacher Auflösung zeichnen: die Leinwand liegt über der ganzen Seite und wird bei
+      // JEDEM Bild komplett gelöscht und neu gezeichnet. Bei doppelter Auflösung sind das viermal so viele
+      // Bildpunkte je Bild — genau das, was auf dem Telefon das Scrollen zäh macht. Flocken und Schneedecke
+      // sind weiche runde Formen, denen man den Unterschied kaum ansieht.
+      const dpr = window.innerWidth < 520 ? 1 : Math.min(window.devicePixelRatio || 1, 2);
       const sameWidth = width === window.innerWidth;
       width = window.innerWidth;
       height = window.innerHeight;
@@ -269,16 +273,21 @@ export function WinterSnow() {
     // Finger: eigene Touch-Ereignisse, weil Zeiger-Ereignisse beim Scrollen abbrechen. Nichts wird blockiert.
     let touch: { x: number; startX: number; startY: number; moved: boolean } | null = null;
     const onTouchStart = (e: TouchEvent) => {
+      if (!pileOn) return;
       const p = e.touches[0];
       touch = e.touches.length === 1 && p ? { x: p.clientX, startX: p.clientX, startY: p.clientY, moved: false } : null;
     };
     const onTouchMove = (e: TouchEvent) => {
       const p = e.touches[0];
       if (!touch || !p) return;
+      // „Bewegt“ muss immer mitlaufen, sonst gilt ein schnelles Wischen am Ende als Antippen und wirbelt Schnee auf
       if (Math.hypot(p.clientX - touch.startX, p.clientY - touch.startY) > 8) touch.moved = true;
-      const dir = Math.sign(p.clientX - touch.x);
-      if (dir && nearPile(p.clientY, 36)) for (const x of wipePoints(touch.x, p.clientX, 12)) blow(x, 30, dir);
+      const from = touch.x;
+      const dir = Math.sign(p.clientX - from);
       touch.x = p.clientX;
+      // Der Rest läuft bei JEDEM Wischen mit, also auch beim normalen Scrollen: nur rechnen, wenn der
+      // Finger wirklich an der Schneedecke ist
+      if (dir && nearPile(p.clientY, 36)) for (const x of wipePoints(from, p.clientX, 12)) blow(x, 30, dir);
     };
     const onTouchEnd = () => {
       if (touch && !touch.moved && nearPile(touch.startY, 36)) blow(touch.startX, 46, 0);
