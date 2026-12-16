@@ -28,23 +28,30 @@ export type RosterCharacter = {
   myRequestId: string | null;
   offer: { claimId: string; toName: string } | null;
   requestCount: number;
+  // Verstorben: „† Datum, in „Szene““; steht nur unter dem Filter „Verstorben“
+  deathLine: string | null;
 };
+
+type RosterFilter = "all" | RosterStatus | "dead";
 
 export type RosterMember = { id: string; name: string; hasCharacter: boolean };
 
 const PAGE = 40;
 
-const FILTERS: { key: RosterStatus; label: string }[] = [
+const FILTERS: { key: Exclude<RosterFilter, "all">; label: string }[] = [
   { key: "free", label: "Zu vergeben" },
   { key: "taken", label: "Vergeben" },
   { key: "review", label: "Zur Prüfung" },
   { key: "mine", label: "Meine" },
   { key: "npc", label: "NPCs" },
+  { key: "dead", label: "† Verstorben" },
 ];
 
 // „Zu vergeben“: alles, was man anfragen kann (ohne Spieler:in, freigegebene NPCs und Charaktere, die jemand abgeben will).
 // „Vergeben“ heißt: hat eine:n Spieler:in, also auch die eigenen Charaktere
-function matchesFilter(c: RosterCharacter, filter: "all" | RosterStatus) {
+function matchesFilter(c: RosterCharacter, filter: RosterFilter) {
+  if (filter === "dead") return c.deathLine !== null;
+  if (c.deathLine !== null) return false;
   if (filter === "all") return true;
   if (filter === "free") return c.status === "free" || c.claimable;
   if (filter === "taken") return c.status === "taken" || c.status === "mine";
@@ -56,6 +63,7 @@ function norm(s: string) {
 }
 
 function StatusChip({ c }: { c: RosterCharacter }) {
+  if (c.deathLine) return <span className="rounded-full border border-line px-2 py-0.5 text-xs text-fg-soft">{c.deathLine}</span>;
   if (c.status === "free") {
     return <span className="rounded-full bg-accent/15 px-2 py-0.5 text-xs font-medium text-accent">{c.offer ? `Angeboten an ${c.offer.toName}` : "Frei, ohne Spieler:in"}</span>;
   }
@@ -67,7 +75,7 @@ function StatusChip({ c }: { c: RosterCharacter }) {
 
 // „Zu vergeben“ neben dem Stand: NPCs und Charaktere, die ihre Besitzer:in abgeben will
 function OfferedChip({ c }: { c: RosterCharacter }) {
-  if (!c.claimable || c.status === "free") return null;
+  if (!c.claimable || c.status === "free" || c.deathLine) return null;
   return <span className="rounded-full bg-accent/15 px-2 py-0.5 text-xs font-medium text-accent">{c.offer ? `Angeboten an ${c.offer.toName}` : "Zu vergeben"}</span>;
 }
 
@@ -83,9 +91,9 @@ export function WorldRoster({
   members: RosterMember[];
   offerTargets: { id: string; name: string }[];
   isAdmin: boolean;
-  initialFilter?: "all" | RosterStatus;
+  initialFilter?: RosterFilter;
 }) {
-  const [filter, setFilter] = useState<"all" | RosterStatus>(initialFilter);
+  const [filter, setFilter] = useState<RosterFilter>(initialFilter);
   const [species, setSpecies] = useState("");
   const [sort, setSort] = useState<"name" | "neu">("name");
   // Weitere Filter (Spieler:in, Wesen, Sortierung) erst nach Tippen auf „Filtern“
@@ -98,8 +106,9 @@ export function WorldRoster({
   const [open, setOpen] = useState<string | null>(null);
 
   const counts = useMemo(() => {
-    const m = new Map<string, number>([["all", characters.length]]);
-    for (const c of characters) m.set(c.status, (m.get(c.status) ?? 0) + 1);
+    const alive = characters.filter((c) => c.deathLine === null);
+    const m = new Map<string, number>([["all", alive.length], ["dead", characters.length - alive.length]]);
+    for (const c of alive) m.set(c.status, (m.get(c.status) ?? 0) + 1);
     m.set("taken", (m.get("taken") ?? 0) + (m.get("mine") ?? 0));
     m.set("free", characters.filter((c) => matchesFilter(c, "free")).length);
     return m;
@@ -244,19 +253,19 @@ export function WorldRoster({
       ) : (
         <ul className="flex flex-col gap-2">
           {visible.slice(0, shown).map((c) => {
-            const hasOptions = c.canManage || (c.claimable && c.status !== "mine");
+            const hasOptions = !c.deathLine && (c.canManage || (c.claimable && c.status !== "mine"));
             const isOpen = open === c.id;
             const toggle = () => setOpen(isOpen ? null : c.id);
             return (
               <li key={c.id} className="rounded-2xl border border-line bg-surface">
                 <div className="flex items-start gap-1 p-3">
                   <Link href={`/characters/${c.id}`} className="flex min-w-0 flex-1 items-center gap-3">
-                    <CharacterAvatar name={c.name} avatarUrl={c.avatarUrl} size={44} />
+                    <CharacterAvatar name={c.name} avatarUrl={c.avatarUrl} size={44} deceased={c.deathLine !== null} />
                     <span className="min-w-0">
-                      <span className="block truncate font-medium text-fg">{c.name}</span>
+                      <span className={`block truncate font-medium ${c.deathLine ? "text-fg-soft" : "text-fg"}`}>{c.name}</span>
                       <span className="mt-0.5 flex flex-wrap items-center gap-1.5">
                         <StatusChip c={c} />
-                        <AvailabilityBadge availability={c.availability} location={c.location} />
+                        {!c.deathLine && <AvailabilityBadge availability={c.availability} location={c.location} />}
                         <OfferedChip c={c} />
                         {c.species && <span className="rounded-full border border-line px-2 py-0.5 text-xs text-fg-soft">{c.species}</span>}
                       </span>

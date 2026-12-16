@@ -37,6 +37,8 @@ import { BookOpen, Plus } from "lucide-react";
 import { getWikiPagesAboutCharacter } from "@/lib/wiki-characters";
 import { getCharacterAccess } from "@/lib/npc-data";
 import { NpcBadge } from "@/components/npc-badge";
+import { DeathRecord } from "@/components/death-record";
+import { parseDeathInfo, pastDeathSummary } from "@/lib/character-death";
 import { FaceclaimButton } from "@/components/faceclaim-button";
 import { getFaceclaim } from "@/lib/faceclaim-data";
 import { TargetNotesButton } from "@/components/target-notes-button";
@@ -93,6 +95,10 @@ export default async function CharacterProfilePage({
   // Frei: normaler Charakter, aber noch ohne Spieler:in; folgen und anschreiben ist dann sinnlos
   const isVacantProfile = character.vacant === true;
   const gone = Boolean(character.deleted_at);
+  // Verstorben: grau, Lebensdaten unter dem Namen, nicht anschreibbar; nach dem Wiederbeleben bleibt eine Zeile als Vergangenheit
+  const dead = Boolean(character.died_at);
+  const deathInfo = parseDeathInfo(character.death_info);
+  const pastDeath = dead ? null : pastDeathSummary(deathInfo);
   const tab = tabParam === "chabo" ? "chabo" : tabParam === "notizen" && isOwnerView ? "notizen" : "posts";
   const listView = ansicht === "liste";
   const nowIso = new Date().toISOString();
@@ -177,7 +183,7 @@ export default async function CharacterProfilePage({
 
   const isOwn = character.owner_id === user.id;
   const isActiveProfile = activeCharacter?.id === character.id;
-  const canMessage = !isActiveProfile && activeWorld?.id === character.world_id;
+  const canMessage = !isActiveProfile && !dead && activeWorld?.id === character.world_id;
 
   const baseGroup = {
     characterId: character.id,
@@ -231,7 +237,7 @@ export default async function CharacterProfilePage({
                 const avatar = (
                   <div className="h-[88px] w-[88px] overflow-hidden rounded-full bg-surface-2 sm:h-[128px] sm:w-[128px]">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img loading="lazy" decoding="async" src={character.avatar_url || DEFAULT_AVATAR_URL} alt={character.name} className="h-full w-full object-cover" />
+                    <img loading="lazy" decoding="async" src={character.avatar_url || DEFAULT_AVATAR_URL} alt={character.name} className={`h-full w-full object-cover ${dead ? "grayscale" : ""}`} />
                   </div>
                 );
                 return (
@@ -303,6 +309,7 @@ export default async function CharacterProfilePage({
             {isNpcProfile && <NpcBadge className="ml-2" />}
             {isVacantProfile && <span className="ml-2 rounded-full bg-accent/15 px-2 py-0.5 align-middle text-xs font-medium text-accent">Frei</span>}
             {gone && <span className="ml-2 text-sm font-normal text-muted">Gelöscht</span>}
+            {dead && <span className="ml-2 align-middle font-serif text-lg font-normal text-fg-soft" aria-label="verstorben">†</span>}
             {character.name_symbol && (
               <span className="ml-1.5 inline-block align-middle" >
                 <EmojiText text={character.name_symbol} />
@@ -310,6 +317,8 @@ export default async function CharacterProfilePage({
             )}
           </h1>
           {showReview && <ReviewChip characterId={character.id} status={reviewStatus} openProposals={openProposals} admin={isWorldAdmin} />}
+          {dead && <DeathRecord info={deathInfo} />}
+          {pastDeath && <p className="mt-1 text-sm text-muted">{pastDeath}</p>}
           {character.quote && character.worlds?.quote_enabled !== false && <p className="mt-1 font-serif text-base italic text-fg-soft">„{character.quote}“</p>}
           <p className="text-sm text-muted">
             {character.username ? `@${character.username}` : isOwn ? "kein.nutzername" : null}
@@ -329,7 +338,7 @@ export default async function CharacterProfilePage({
             <Link href={`/characters/${character.id}/follows?tab=following`} className="hover:opacity-70"><b className="font-semibold text-fg">{followingCount ?? 0}</b> Gefolgt</Link>
           </div>
 
-          {!gone && (canEdit ? <AvailabilityControl characterId={character.id} availability={character.availability ?? null} location={character.location ?? null} /> : <AvailabilityBadge className="mt-3" availability={character.availability ?? null} location={character.location ?? null} />)}
+          {!gone && !dead && (canEdit ? <AvailabilityControl characterId={character.id} availability={character.availability ?? null} location={character.location ?? null} /> : <AvailabilityBadge className="mt-3" availability={character.availability ?? null} location={character.location ?? null} />)}
 
           {character.status_text && character.worlds?.status_enabled !== false && (
             <p className="mt-3 inline-block rounded-full bg-surface-2 px-3 py-1 text-sm text-fg-soft"><EmojiText text={character.status_text} /></p>
@@ -495,7 +504,7 @@ export default async function CharacterProfilePage({
                 </Link>
               </div>
             )}
-            <Chabo key={id} diceEnabled={diceEnabled} talentDefs={chabo.talents} natureDefs={chabo.natures} spellTemplates={chabo.spells} characterId={id} characterName={character.name} profileImageUrl={character.avatar_url} initial={sheet} editable={canEdit} mentionCharacters={chabo.mentions} boundCharacters={chabo.bound} bloodMasters={chabo.bloodMasters} randomLists={chabo.randomLists} variant="panel" choices={choiceList} />
+            <Chabo key={id} diceEnabled={diceEnabled} talentDefs={chabo.talents} natureDefs={chabo.natures} spellTemplates={chabo.spells} characterId={id} characterName={character.name} profileImageUrl={character.avatar_url} initial={sheet} editable={canEdit} mentionCharacters={chabo.mentions} boundCharacters={chabo.bound} bloodMasters={chabo.bloodMasters} randomLists={chabo.randomLists} variant="panel" choices={choiceList} death={{ dead, info: deathInfo, scenes: [] }} />
           </div>
         ) : (
           <>

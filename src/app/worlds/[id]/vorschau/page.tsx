@@ -56,7 +56,7 @@ export default async function WorldPreviewPage({ params, searchParams }: { param
   const tabs: { key: Tab; label: string }[] = [
     { key: "info", label: "Willkommen" },
     { key: "wiki", label: "Wiki" },
-    { key: "figuren", label: "Figuren" },
+    { key: "figuren", label: "Charaktere" },
     ...(roles.length > 0 ? [{ key: "rollen" as Tab, label: `Zu vergeben (${roles.length})` }] : []),
     ...(cast.length > 0 ? [{ key: "besetzung" as Tab, label: "Besetzung" }] : []),
     ...(info.preview === "full" ? [{ key: "szenen" as Tab, label: "Szenen" }] : []),
@@ -132,7 +132,7 @@ export default async function WorldPreviewPage({ params, searchParams }: { param
 
       {tab === "figuren" && (
         <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {((characters.data ?? []) as CharRow[]).length === 0 && <li className="text-sm text-muted">Noch keine Figuren.</li>}
+          {((characters.data ?? []) as CharRow[]).length === 0 && <li className="text-sm text-muted">Noch keine Charaktere.</li>}
           {((characters.data ?? []) as CharRow[]).map((c) => (
             <li key={c.id}>
               <Link href={`/worlds/${id}/vorschau/figur/${c.id}`} className="flex items-start gap-3 rounded-lg border border-line bg-surface px-4 py-3 transition hover:bg-surface-2">

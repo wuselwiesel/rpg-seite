@@ -62,6 +62,8 @@ import { hasCombat, isCombatTalent, masterPower, type Fighter } from "@/lib/comb
 import { DEFAULT_TALENTS } from "@/lib/talents";
 import type { BloodMaster } from "@/lib/bound-characters";
 import { ChaboCombat } from "./chabo-combat";
+import { ChaboDeath, type ChaboDeathProps } from "./chabo-death";
+import { deathSummary } from "@/lib/character-death";
 import { BOTH_CRAVINGS, cravingModifier, magicStatusBonus, natureRank, natureStatus, stagedNature } from "@/lib/nature-stages";
 import { UPLOAD_CACHE } from "@/lib/upload-cache";
 
@@ -187,6 +189,7 @@ export function Chabo({
   natureDefs,
   spellTemplates,
   choices = [],
+  death,
 }: {
   characterId: string;
   characterName: string;
@@ -215,6 +218,8 @@ export function Chabo({
   spellTemplates?: SpellTemplate[];
   // Angaben aus den Auswahllisten der Welt (Wesen, Fraktion …), werden im Steckbrief mit angezeigt; geändert werden sie im Profil
   choices?: { label: string; value: string }[];
+  // Verstorben? Kennzeichnung im Kopf; der Bereich zum Ändern und Wiederbeleben steht nur beim Bearbeiten (mit Szenenliste)
+  death?: Omit<ChaboDeathProps, "characterId" | "characterName">;
 }) {
   const worldDice = useDiceEnabled();
   const dice = diceEnabled ?? worldDice;
@@ -413,7 +418,7 @@ export function Chabo({
           </div>
         ) : ownPortrait ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={ownPortrait} alt="" className="h-40 w-32 shrink-0 rounded-2xl object-cover" />
+          <img src={ownPortrait} alt="" className={`h-40 w-32 shrink-0 rounded-2xl object-cover ${death?.dead ? "grayscale" : ""}`} />
         ) : (
           <span aria-hidden className="h-40 w-32 shrink-0 overflow-hidden rounded-2xl">
             <Silhouette />
@@ -425,6 +430,7 @@ export function Chabo({
               <Title className="font-serif text-3xl leading-tight text-fg @xl:text-4xl">{characterName}</Title>
               <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
                 <span>{dice ? "Charakterbogen" : "Steckbrief"}</span>
+                {death?.dead && <span className="rounded-full border border-line px-2.5 py-0.5 text-xs font-medium text-fg-soft">{deathSummary(death.info)}</span>}
                 {dice && data.race !== "none" && raceLabel && (
                   <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-medium text-fg-soft">{[raceLabel, statusDef?.label, natureRank(data.race, combatRank)?.label, masterName ? `Meister: ${masterName}` : null].filter(Boolean).join(" · ")}</span>
                 )}
@@ -913,6 +919,8 @@ export function Chabo({
           <p className="text-sm text-muted">Noch keine Notizen.</p>
         )}
       </section>
+
+      {editing && death && <ChaboDeath key={death.dead ? "tot" : "lebt"} characterId={characterId} characterName={characterName} {...death} />}
 
       {editable && <ChaboClips characterId={characterId} />}
     </div>

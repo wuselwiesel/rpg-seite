@@ -30,6 +30,7 @@ export default async function NewChatPage({ searchParams }: PageProps<"/chats/ne
     .eq("is_npc", false)
     .eq("vacant", false)
     .is("deleted_at", null)
+    .is("died_at", null)
     .order("name")
     .returns<Character[]>();
 

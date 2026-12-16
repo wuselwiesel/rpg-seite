@@ -84,7 +84,7 @@ const WIKI_TOOLS = [
   { href: "/wiki/zitate", label: "Zitate", title: "Gesammelte Zitate aus den Szenen", Icon: Quote },
   { href: "/wiki/zufall", label: "Zufällig", title: "Zufälliger Artikel", Icon: Shuffle },
   { href: "/wiki/besetzung", label: "Besetzung", Icon: Theater },
-  { href: "/wiki/figuren", label: "Figuren", Icon: Contact },
+  { href: "/wiki/figuren", label: "Charaktere", Icon: Contact },
   { href: "/characters/relationships", label: "Beziehungen", Icon: Users },
   { href: "/wiki/einstellungen", label: "Einstellungen", title: "Wiki-Einstellungen (Seitenarten)", Icon: Settings },
 ] as const;

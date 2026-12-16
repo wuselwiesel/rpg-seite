@@ -44,7 +44,8 @@ export default async function NewStoryPostPage() {
   }
   const locations = Array.from(new Set((locationRows ?? []).map((r) => r.location as string))).sort();
 
-  const worldCharacters = await getWorldCharacters(user.id, activeWorld.id);
+  // Verstorbene können nicht mehr mitspielen
+  const worldCharacters = (await getWorldCharacters(user.id, activeWorld.id)).filter((c) => !c.died_at);
   const [ownChars, ownNpcs, calendar] = await Promise.all([getOwnCharacters(user.id, activeWorld.id), getOwnNpcs(user.id, activeWorld.id), getWikiCalendar(activeWorld.id)]);
   const ownCharacters = [...ownChars, ...ownNpcs];
   const timeStart = await loadSceneTimeStart(activeWorld.id, calendar);

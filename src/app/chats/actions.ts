@@ -90,6 +90,10 @@ export async function sendMessage(
   } = await supabase.auth.getUser();
   if (!user) return "Nicht angemeldet.";
 
+  // Verstorbene Charaktere schreiben nicht mehr (Wiederbeleben im ChaBo)
+  const { data: sender } = await supabase.from("characters").select("died_at").eq("id", characterId).maybeSingle<{ died_at: string | null }>();
+  if (sender?.died_at) return "Dieser Charakter ist verstorben und kann nicht mehr schreiben.";
+
   if (await isRateLimited(supabase, "messages", "character_id", characterId, 10, 30)) {
     return "Zu viele Nachrichten in kurzer Zeit. Kurz warten und nochmal versuchen.";
   }

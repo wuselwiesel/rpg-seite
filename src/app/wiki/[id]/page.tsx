@@ -1,4 +1,6 @@
 import { keyedHeadings, resolveToc, tocItems, tocKey, TOC_TITLE } from "@/lib/wiki-toc";
+import { DeathRecord } from "@/components/death-record";
+import { parseDeathInfo } from "@/lib/character-death";
 import { TocHeadingToggles } from "@/components/toc-heading-toggles";
 import { WikiTocNav } from "../wiki-toc-nav";
 import { PdfEmbeds } from "@/components/pdf-embeds";
@@ -123,6 +125,11 @@ export default async function WikiPageDetailPage({ params }: PageProps<"/wiki/[i
   // Wiki-Seite einer Figur: die öffentlichen ChaBo-Angaben stehen live im Steckbrief, darunter die eigenen Felder der Seite
   // (gleiche Bezeichnung = die eigene Angabe gilt).
   const chabo = page.character_id ? await getCharacterWikiRows(page.character_id) : { rows: [], hasSheet: false, enabled: false, portraitUrl: null, avatarUrl: null };
+  // Verstorbener Charakter: Lebensdaten unter dem Titel
+  const { data: deathRow } = page.character_id
+    ? await supabase.from("characters").select("died_at, death_info").eq("id", page.character_id).maybeSingle<{ died_at: string | null; death_info: unknown }>()
+    : { data: null };
+  const charDeath = deathRow?.died_at ? parseDeathInfo(deathRow.death_info) ?? {} : null;
   // Geheime Felder: die Datenbank liefert sie nur der Besitzer:in der Figur und den Figuren, für die sie freigegeben sind
   const ownsPage = page.character_id ? (await supabase.rpc("owns_wiki_character_page", { p_page: page.id })).data === true : false;
   const { data: secretRows } = page.character_id
@@ -215,7 +222,10 @@ export default async function WikiPageDetailPage({ params }: PageProps<"/wiki/[i
                 <WikiTypeBadge type={page.page_type} />
               </p>
             )}
-            <h1 className="font-serif text-4xl leading-[1.05] text-fg [overflow-wrap:anywhere] @xl:text-5xl @4xl:text-6xl">{page.title}</h1>
+            <h1 className="font-serif text-4xl leading-[1.05] text-fg [overflow-wrap:anywhere] @xl:text-5xl @4xl:text-6xl">{page.title}
+              {charDeath && <span className="ml-3 align-middle text-[0.6em] text-fg-soft" aria-label="verstorben">†</span>}
+            </h1>
+            {charDeath && <DeathRecord info={charDeath} className="mt-3" />}
             {page.lead && (
               <p className="mt-3 max-w-[56ch] font-serif text-xl italic leading-snug text-fg-soft @xl:text-2xl">
                 <EmojiText text={page.lead} />

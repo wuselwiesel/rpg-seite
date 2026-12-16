@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getOwnCharacters, getWorldNpcs } from "@/lib/active-character";
+import { getOwnCharacters, getOwnDeadCharacters, getWorldNpcs } from "@/lib/active-character";
+import { deathSummary, parseDeathInfo } from "@/lib/character-death";
 import { getWorldAdminIds } from "@/lib/npc-data";
 import { canEditCharacter } from "@/lib/npc";
 import { NpcBadge } from "@/components/npc-badge";
 import { getActiveWorld } from "@/lib/worlds";
-import { Check, ScanFace } from "lucide-react";
+import { Check, ChevronDown, ScanFace } from "lucide-react";
 import { SetActiveButton } from "./set-active-button";
 import { DeleteCharacterIcon } from "./delete-character-icon";
 import { RevealRow } from "@/components/reveal-row";
@@ -37,7 +38,7 @@ export default async function CharactersPage({ searchParams }: PageProps<"/chara
   const activeWorld = await getActiveWorld(user.id);
   if (!activeWorld) redirect("/worlds");
 
-  const [characters, npcs, worldAdminIds] = await Promise.all([getOwnCharacters(user.id, activeWorld.id), getWorldNpcs(activeWorld.id), getWorldAdminIds(activeWorld.id)]);
+  const [characters, deadCharacters, npcs, worldAdminIds] = await Promise.all([getOwnCharacters(user.id, activeWorld.id), getOwnDeadCharacters(user.id, activeWorld.id), getWorldNpcs(activeWorld.id), getWorldAdminIds(activeWorld.id)]);
   const faceclaims = await getFaceclaimNames(supabase, user.id, characters.map((c) => c.id));
   // Gelöschte, aber noch wiederherstellbare Charaktere (nur eigene)
   const { count: deletedCount = 0 } = await supabase
@@ -119,7 +120,7 @@ export default async function CharactersPage({ searchParams }: PageProps<"/chara
 
       <div role="tablist" aria-label="Charaktere und NPCs" className="mb-5 flex gap-1 rounded-xl bg-surface-2 p-1 text-sm font-medium">
         {[
-          { id: "charaktere", href: "/characters", label: "Meine", count: characters.length, on: showCharacters },
+          { id: "charaktere", href: "/characters", label: "Meine", count: characters.length + deadCharacters.length, on: showCharacters },
           { id: "angelegt", href: "/characters?tab=angelegt", label: "Angelegt", count: created.length, on: showCreated },
           { id: "npcs", href: "/characters?tab=npcs", label: "NPCs", count: npcs.length, on: showNpcs },
           // Alle Charaktere der Welt mit Stand liegen im Story-Bereich
@@ -164,12 +165,13 @@ export default async function CharactersPage({ searchParams }: PageProps<"/chara
                 actions={canEditCharacter(npc, user.id, worldAdminIds) ? <DeleteCharacterIcon characterId={npc.id} characterName={npc.name} /> : null}
               >
                 <Link href={`/characters/${npc.id}`} className="flex min-w-0 flex-1 items-center gap-4">
-                  <CharacterAvatar name={npc.name} avatarUrl={npc.avatar_url} size={52} />
+                  <CharacterAvatar name={npc.name} avatarUrl={npc.avatar_url} size={52} deceased={Boolean(npc.died_at)} />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium text-fg">{npc.name}</p>
+                    <p className={`truncate font-medium ${npc.died_at ? "text-fg-soft" : "text-fg"}`}>{npc.name}</p>
                     <p className="mt-0.5 flex flex-wrap items-center gap-1.5">
                       <NpcBadge />
-                      {npc.claimable && <span className="shrink-0 rounded-full bg-accent/15 px-2 py-0.5 text-xs font-medium text-accent">Zu vergeben</span>}
+                      {npc.died_at && <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-xs text-fg-soft">{deathSummary(parseDeathInfo(npc.death_info))}</span>}
+                      {npc.claimable && !npc.died_at && <span className="shrink-0 rounded-full bg-accent/15 px-2 py-0.5 text-xs font-medium text-accent">Zu vergeben</span>}
                     </p>
                     {npc.bio && <p className="line-clamp-1 text-sm text-muted">{npc.bio}</p>}
                   </div>
@@ -177,7 +179,7 @@ export default async function CharactersPage({ searchParams }: PageProps<"/chara
                 <Link href={`/characters/${npc.id}/chabo`} className="shrink-0 rounded-lg bg-surface-2 px-3 py-1.5 text-sm text-fg-soft transition hover:text-fg">
                   ChaBo
                 </Link>
-                {(isWorldAdmin || npc.claimable) && (
+                {!npc.died_at && (isWorldAdmin || npc.claimable) && (
                   <RoleOptions
                     characterId={npc.id}
                     claimable={Boolean(npc.claimable)}
@@ -201,7 +203,7 @@ export default async function CharactersPage({ searchParams }: PageProps<"/chara
         </>
       )}
 
-      {showCharacters && characters.length === 0 && (
+      {showCharacters && characters.length === 0 && deadCharacters.length === 0 && (
         <p className="text-muted">
           Du hast noch keinen Charakter in dieser Welt.{" "}
           <Link href="/characters/new" className="text-accent hover:underline">
@@ -253,6 +255,29 @@ export default async function CharactersPage({ searchParams }: PageProps<"/chara
           </RevealRow>
         ))}
       </ul>
+
+      {showCharacters && deadCharacters.length > 0 && (
+        <details className="group mt-8">
+          <summary className="flex cursor-pointer list-none items-center gap-2 font-serif text-xl text-fg-soft [&::-webkit-details-marker]:hidden">
+            † Verstorben
+            <span className="font-sans text-sm text-muted">{deadCharacters.length}</span>
+            <ChevronDown className="h-4 w-4 text-muted transition-transform group-open:rotate-180" strokeWidth={2} />
+          </summary>
+          <ul className="mt-3 flex flex-col gap-2">
+            {deadCharacters.map((character) => (
+              <li key={character.id}>
+                <Link href={`/characters/${character.id}`} className="flex items-center gap-4 rounded-2xl border border-line p-4 transition hover:bg-surface">
+                  <CharacterAvatar name={character.name} avatarUrl={character.avatar_url} size={44} deceased />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium text-fg-soft">{character.name}</span>
+                    <span className="block truncate text-sm text-muted">{deathSummary(parseDeathInfo(character.death_info))}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </div>
   );
 }

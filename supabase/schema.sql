@@ -11074,3 +11074,13 @@ grant execute on function public.combat_strike(uuid) to authenticated;
 -- Nur innerhalb der Datenbank aufrufbar (siehe send_notification). Steht am Ende, weil die
 -- pauschale Freigabe weiter oben sonst wieder greift.
 revoke execute on function public.create_notification(uuid, text, text, text, text, text, text) from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Verstorbene Charaktere (16. Dezember 2026, migration_character_death.sql)
+-- died_at gesetzt = verstorben (nicht mehr spielbar); death_info: Todestag (Weltkalender), Szene, Umstände, nach Wiederbeleben „returned“
+-- ---------------------------------------------------------------------------
+alter table public.characters add column if not exists died_at timestamptz;
+alter table public.characters add column if not exists death_info jsonb;
+do $$ begin
+  alter table public.characters add constraint characters_death_info_size check (death_info is null or (jsonb_typeof(death_info) = 'object' and pg_column_size(death_info) <= 4000));
+exception when duplicate_object then null; end $$;

@@ -2,6 +2,7 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { activeLists } from "@/lib/choice-lists";
 import { getWorldChoiceLists } from "@/lib/choice-lists-data";
+import { parseDeathInfo } from "@/lib/character-death";
 
 export type FigureRow = {
   id: string;
@@ -11,23 +12,26 @@ export type FigureRow = {
   age: string;
   species: string;
   house: string;
-  kind: "Spielfigur" | "NPC" | "Frei";
+  kind: "Spielcharakter" | "NPC" | "Frei";
+  // Verstorben: Todestag aus dem Weltkalender (leer = ohne Angabe)
+  dead: boolean;
+  died: string;
 };
 
 const SPECIES_LABEL: Record<string, string> = { mensch: "Mensch", vampir: "Vampir", werwolf: "Werwolf" };
 
-// Alle Figuren einer Welt für die Gesamtliste: Alter (aus dem ChaBo), Wesen (Auswahlliste „Wesen“ bzw. Natur), Haus. Nur Öffentliches.
+// Alle Charaktere einer Welt für die Gesamtliste: Alter (aus dem ChaBo), Wesen (Auswahlliste „Wesen“ bzw. Natur), Haus. Nur Öffentliches.
 export async function loadFigureRows(worldId: string): Promise<FigureRow[]> {
   const supabase = await createClient();
   const [{ data: chars }, lists, { data: pages }] = await Promise.all([
     supabase
       .from("characters")
-      .select("id, name, avatar_url, house, species, choices, is_npc, vacant")
+      .select("id, name, avatar_url, house, species, choices, is_npc, vacant, died_at, death_info")
       .eq("world_id", worldId)
       .is("deleted_at", null)
       .order("name")
       .limit(1000)
-      .returns<{ id: string; name: string; avatar_url: string | null; house: string | null; species: string | null; choices: Record<string, string> | null; is_npc: boolean; vacant: boolean }[]>(),
+      .returns<{ id: string; name: string; avatar_url: string | null; house: string | null; species: string | null; choices: Record<string, string> | null; is_npc: boolean; vacant: boolean; died_at: string | null; death_info: unknown }[]>(),
     getWorldChoiceLists(worldId).catch(() => []),
     supabase.from("wiki_pages").select("id, character_id").eq("world_id", worldId).not("character_id", "is", null).returns<{ id: string; character_id: string }[]>(),
   ]);
@@ -58,6 +62,8 @@ export async function loadFigureRows(worldId: string): Promise<FigureRow[]> {
     age: ages.get(r.id) ?? "",
     species: (speciesList ? r.choices?.[speciesList.id] : null) ?? SPECIES_LABEL[r.species ?? ""] ?? "",
     house: r.house ?? "",
-    kind: r.is_npc ? "NPC" : r.vacant ? "Frei" : "Spielfigur",
+    kind: r.is_npc ? "NPC" : r.vacant ? "Frei" : "Spielcharakter",
+    dead: Boolean(r.died_at),
+    died: r.died_at ? (parseDeathInfo(r.death_info)?.date ?? "") : "",
   }));
 }

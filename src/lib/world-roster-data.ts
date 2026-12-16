@@ -3,6 +3,7 @@ import { getWorldAdminIds } from "@/lib/npc-data";
 import { getWorldChoiceLists } from "@/lib/choice-lists-data";
 import { speciesLabelOf, speciesListOf } from "@/lib/world-species";
 import type { RosterCharacter, RosterMember } from "@/app/story/charaktere/world-roster";
+import { deathSummary, parseDeathInfo } from "@/lib/character-death";
 
 type Row = {
   id: string;
@@ -18,6 +19,8 @@ type Row = {
   location: string | null;
   review_status: "pending" | "approved" | "rejected" | null;
   created_at: string;
+  died_at: string | null;
+  death_info: unknown;
   owner: { username: string; nickname: string | null } | null;
 };
 
@@ -28,7 +31,7 @@ export async function loadWorldRoster(supabase: SupabaseClient, worldId: string,
     getWorldChoiceLists(worldId),
     supabase
       .from("characters")
-      .select("id, name, avatar_url, owner_id, is_npc, vacant, claimable, choices, species, availability, location, review_status, created_at, owner:profiles!characters_owner_id_fkey(username, nickname)")
+      .select("id, name, avatar_url, owner_id, is_npc, vacant, claimable, choices, species, availability, location, review_status, created_at, died_at, death_info, owner:profiles!characters_owner_id_fkey(username, nickname)")
       .eq("world_id", worldId)
       .is("deleted_at", null)
       .order("name")
@@ -71,10 +74,12 @@ export async function loadWorldRoster(supabase: SupabaseClient, worldId: string,
       myRequestId: (claimRows ?? []).find((q) => q.character_id === c.id && q.kind === "request" && q.user_id === userId)?.id ?? null,
       offer: offerRow ? { claimId: offerRow.id, toName: nameOf.get(offerRow.user_id) ?? "?" } : null,
       requestCount: canManage ? (claimRows ?? []).filter((q) => q.character_id === c.id && q.kind === "request").length : 0,
+      deathLine: c.died_at ? deathSummary(parseDeathInfo(c.death_info)) : null,
     };
   });
 
-  const playerOwners = new Set((rows ?? []).filter((c) => !c.is_npc && !c.vacant).map((c) => c.owner_id));
+  // Nur lebende Charaktere zählen als „hat einen Charakter“
+  const playerOwners = new Set((rows ?? []).filter((c) => !c.is_npc && !c.vacant && !c.died_at).map((c) => c.owner_id));
   const members: RosterMember[] = (memberRows ?? []).map((m) => ({
     id: m.user_id,
     name: m.profiles?.nickname || m.profiles?.username || "?",

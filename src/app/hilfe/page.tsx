@@ -595,6 +595,22 @@ export default async function HelpPage() {
             <li>Ist bei einem Charakter noch ein Link zu einem alten Charakterbogen gespeichert, übernimmst du ihn beim Bearbeiten mit „Aus altem Charakterbogen übernehmen“. Neue Links lassen sich nicht mehr eintragen.</li>
           </ul>
         </Section>
+        <Section id="verstorben" title="Verstorbene Charaktere und Wiederbeleben" teaser="Tod eintragen, eigene Liste, zurückholen">
+          <ul className="flex list-disc flex-col gap-1.5 pl-5 text-fg-soft">
+            <li>
+              <strong>Eintragen:</strong> Im ChaBo auf den Stift tippen, ganz unten steht der Bereich <strong>Verstorben</strong>. Häkchen „Ist verstorben“, dann Todestag (frei nach dem Kalender deiner Welt, zum Beispiel „3. Nebelmond 1712“), die Szene, in der es geschah, und ein Satz zu den Umständen. „Als verstorben speichern“ setzt es. Das dürfen alle, die den Charakter bearbeiten dürfen.
+            </li>
+            <li>
+              <strong>Danach:</strong> Das Bild ist überall grau mit einem kleinen †. Profil und Wiki-Seite zeigen Todestag, Szene und Umstände. Der Charakter steht nicht mehr bei „Du schreibst als“, im Charakterwechsel, bei neuen Chats und bei „Mit dabei“; schreiben und würfeln geht mit ihm nicht mehr. Alte Beiträge bleiben, wie sie sind.
+            </li>
+            <li>
+              <strong>Eigene Liste:</strong> Unter Story → Charaktere stehen Verstorbene nur beim Filter <strong>† Verstorben</strong>. Unter Charaktere → Meine liegen deine ganz unten in einem zugeklappten Bereich. In der Wiki-Liste aller Charaktere wählst du „Lebend“, „Verstorben“ oder beides, dann mit Spalte „Todestag“.
+            </li>
+            <li>
+              <strong>Wiederbeleben:</strong> ebenfalls nur im ChaBo beim Bearbeiten, im selben Bereich. Optional mit dem Tag der Rückkehr. Der Charakter ist dann wieder spielbar; im Profil bleibt eine Zeile wie „Starb am …, kehrte am … zurück“.
+            </li>
+          </ul>
+        </Section>
         <Section id="attribute" title="Attribute: Basiswert, Bonus, Gesamtwert" teaser="Basiswert, Bonus und Gesamtwert">
           <p className={p}>Dein Charakter hat 10 Attribute. Jedes hat drei Werte:</p>
           <ul className="flex list-disc flex-col gap-1.5 pl-5 text-fg-soft">

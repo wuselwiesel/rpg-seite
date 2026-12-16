@@ -134,6 +134,7 @@ async function getActiveCharacterInWorld(userId: string, worldId: string) {
       .eq("owner_id", userId)
       .eq("world_id", worldId)
       .is("deleted_at", null)
+      .is("died_at", null)
       .maybeSingle();
     if (data) return data.id;
   }
@@ -144,6 +145,7 @@ async function getActiveCharacterInWorld(userId: string, worldId: string) {
     .eq("owner_id", userId)
     .eq("world_id", worldId)
     .is("deleted_at", null)
+    .is("died_at", null)
     .order("created_at", { ascending: true })
     .limit(1)
     .maybeSingle();
@@ -162,6 +164,7 @@ async function resolveWriter(userId: string, worldId: string, chosenId: string) 
       .eq("owner_id", userId)
       .eq("world_id", worldId)
       .is("deleted_at", null)
+      .is("died_at", null)
       .maybeSingle();
     if (data) return data.id;
   }
@@ -1626,7 +1629,7 @@ async function loadAttack(supabase: SupabaseClient, entryId: string): Promise<At
 }
 
 async function ownsCharacter(supabase: SupabaseClient, userId: string, characterId: string): Promise<boolean> {
-  const { data } = await supabase.from("characters").select("id").eq("id", characterId).eq("owner_id", userId).is("deleted_at", null).maybeSingle();
+  const { data } = await supabase.from("characters").select("id").eq("id", characterId).eq("owner_id", userId).is("deleted_at", null).is("died_at", null).maybeSingle();
   return !!data;
 }
 

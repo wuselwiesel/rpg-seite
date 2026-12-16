@@ -18,8 +18,26 @@ export const getOwnCharacters = cache(async (userId: string, worldId: string): P
     .eq("is_npc", false)
     .eq("vacant", false)
     .is("deleted_at", null)
+    .is("died_at", null)
     .order("created_at", { ascending: true });
 
+  return data ?? [];
+});
+
+// Eigene verstorbene Charaktere (nicht mehr spielbar): eigene Liste unter „Meine“, ChaBo-Wechsler
+export const getOwnDeadCharacters = cache(async (userId: string, worldId: string): Promise<Character[]> => {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("characters")
+    .select("*")
+    .eq("owner_id", userId)
+    .eq("world_id", worldId)
+    .eq("is_npc", false)
+    .eq("vacant", false)
+    .is("deleted_at", null)
+    .not("died_at", "is", null)
+    .order("died_at", { ascending: false })
+    .returns<Character[]>();
   return data ?? [];
 });
 
@@ -35,12 +53,13 @@ export const getAllOwnCharacters = cache(async (userId: string): Promise<OwnChar
     .eq("is_npc", false)
     .eq("vacant", false)
     .is("deleted_at", null)
+    .is("died_at", null)
     .order("name", { ascending: true })
     .returns<{ id: string; name: string; avatar_url: string | null; world_id: string; worlds: { name: string } | null }[]>();
   return (data ?? []).map(({ worlds, ...c }) => ({ ...c, world_name: worlds?.name ?? "" }));
 });
 
-// NPCs, die man selbst angelegt hat (nur sie darf man in Szenen schreiben lassen).
+// NPCs, die man selbst angelegt hat (nur sie darf man in Szenen schreiben lassen); verstorbene nicht.
 export const getOwnNpcs = cache(async (userId: string, worldId: string): Promise<Character[]> => {
   const supabase = await createClient();
   const { data } = await supabase
@@ -50,6 +69,7 @@ export const getOwnNpcs = cache(async (userId: string, worldId: string): Promise
     .eq("world_id", worldId)
     .eq("is_npc", true)
     .is("deleted_at", null)
+    .is("died_at", null)
     .order("name")
     .returns<Character[]>();
   return data ?? [];
