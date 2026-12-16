@@ -1167,6 +1167,7 @@ Meldung der Nutzerin („am Handy verschwindet der geschriebene Text, auch als W
 - **Erinnerung nannte den falschen Charakter (13. Dezember, gemeldet von der Nutzerin):** „… wartet auf dich“ über den Erinnern-Knopf nahm den oben ausgewählten Charakter. Jetzt zählt, mit wem man in der Szene zuletzt geschrieben hat (`src/lib/turn-reminder.ts`), samt Strang in Text und Link.
 - **Menüpunkt „Szenen“ (13. Dezember, Wunsch der Nutzerin):** Im Story-Modus heißt der erste Menüpunkt (und der Link im Wiki-Kopf) „Szenen“ statt „Story“; der Modus oben heißt weiter „Story“.
 - **Filter „Zu vergeben“ (13. Dezember, Wunsch der Nutzerin):** Unter Story → Charaktere ersetzt er „Frei“ und zeigt alles, was man anfragen kann (`claimable` oder ohne Spieler:in).
+- **Erzähler:in: NPC nur auf Wunsch (16. Dezember, Wunsch der Nutzerin):** Beim Schreiben als Erzähler:in (einfaches Feld und jeder Abschnitt beim Bündeln) gibt es den Schalter „Als NPC speichern“, standardmäßig aus; vorher legte jeder eingetragene Name automatisch einen NPC an. Nur mit Schalter gehen `npc_name`/`npc_avatar_url` an den Server (`story-entry-form.tsx`, `bundle-builder.tsx`, Feld `npc` in `BundleSegment`); `ensureOwnNpc` in `story/actions.ts` ist unverändert. Nach dem Senden springt der Schalter wieder auf aus.
 
 ## Push zuverlässiger, Fehler sichtbar (13. Dezember)
 

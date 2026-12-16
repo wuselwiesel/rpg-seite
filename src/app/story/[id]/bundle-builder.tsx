@@ -13,9 +13,9 @@ import { DEFAULT_AVATAR_URL } from "@/lib/default-avatar";
 import { NarratorAvatar } from "@/components/narrator-avatar";
 import { MaskControl } from "./mask-control";
 
-// narrator: Abschnitt „als Erzähler:in“; mit npcName ist es eine Rolle (wird als NPC gespeichert), ohne Namen reine Erzählung.
+// narrator: Abschnitt „als Erzähler:in“; ist npc eingeschaltet und gibt es einen Namen, ist es eine Rolle (wird als NPC gespeichert), sonst reine Erzählung.
 // characterId bleibt dabei erhalten, damit Zurückschalten wieder beim selben Charakter landet.
-export type BundleSegment = { characterId: string; html: string; narrator?: boolean; npcName?: string; npcAvatarUrl?: string };
+export type BundleSegment = { characterId: string; html: string; narrator?: boolean; npc?: boolean; npcName?: string; npcAvatarUrl?: string };
 type Row = BundleSegment & { key: number };
 
 // Wie die Aktions-Symbole in den Nachrichten: mit Maus erst beim Darüberfahren, am Handy erst nach Antippen der Zeile
@@ -58,7 +58,7 @@ export function BundleBuilder({
   function commit(next: Row[]) {
     rowsRef.current = next;
     setRows(next);
-    onChange?.(next.map(({ characterId, html, narrator, npcName, npcAvatarUrl }) => ({ characterId, html, ...(narrator ? { narrator, npcName, npcAvatarUrl } : {}) })));
+    onChange?.(next.map(({ characterId, html, narrator, npc, npcName, npcAvatarUrl }) => ({ characterId, html, ...(narrator ? { narrator, npc, npcName, npcAvatarUrl } : {}) })));
   }
 
   const patch = (key: number, change: Partial<BundleSegment>) => commit(rowsRef.current.map((r) => (r.key === key ? { ...r, ...change } : r)));
@@ -74,19 +74,19 @@ export function BundleBuilder({
   const characterOf = (row: Row) => ownCharacters.find((c) => c.id === row.characterId) ?? ownCharacters[0];
   // Verborgen und offen in derselben Nachricht: dann sehen alle, dass beides von derselben Person kommt
   const hiddenRows = maskStoryId ? rows.filter((r) => !r.narrator && ownMasks.some((m) => m.characterId === characterOf(r).id)).length : 0;
-  const openRows = rows.filter((r) => (r.narrator ? !!r.npcName?.trim() : !ownMasks.some((m) => m.characterId === characterOf(r).id))).length;
+  const openRows = rows.filter((r) => (r.narrator ? !!r.npc && !!r.npcName?.trim() : !ownMasks.some((m) => m.characterId === characterOf(r).id))).length;
 
   return (
     <div className="flex flex-col gap-3">
       <input
         type="hidden"
         name="segments"
-        value={JSON.stringify(rows.map((r) => (r.narrator ? { character_id: "", narrator: true, html: r.html, npc_name: r.npcName ?? "", npc_avatar_url: r.npcAvatarUrl ?? "" } : { character_id: r.characterId, html: r.html })))}
+        value={JSON.stringify(rows.map((r) => (r.narrator ? { character_id: "", narrator: true, html: r.html, npc_name: r.npc ? (r.npcName ?? "") : "", npc_avatar_url: r.npc ? (r.npcAvatarUrl ?? "") : "" } : { character_id: r.characterId, html: r.html })))}
       />
       {rows.map((row) => {
         const character = row.narrator ? undefined : characterOf(row);
         const mask = character ? (ownMasks.find((m) => m.characterId === character.id) ?? null) : null;
-        const roleName = row.npcName?.trim() ?? "";
+        const roleName = row.npc ? (row.npcName?.trim() ?? "") : "";
         return (
           <div
             key={row.key}
@@ -101,29 +101,39 @@ export function BundleBuilder({
             <div className="mb-2 flex flex-wrap items-center gap-x-1 gap-y-2">
               <div className="min-w-0 flex-1">
                 {row.narrator ? (
-                  <div className="flex items-center gap-3">
-                    {roleName ? (
-                      <AvatarUpload
-                        key={`${row.key}-${row.npcAvatarUrl ?? ""}`}
-                        name={`bundle-avatar-${row.key}`}
-                        displayName={roleName}
-                        initialUrl={row.npcAvatarUrl || DEFAULT_AVATAR_URL}
-                        placeholderUrl={DEFAULT_AVATAR_URL}
-                        onChange={(url) => patch(row.key, { npcAvatarUrl: url })}
-                      />
-                    ) : (
-                      <NarratorAvatar size={32} />
-                    )}
-                    <input
-                      type="text"
-                      list="eigene-npcs"
-                      value={row.npcName ?? ""}
-                      onChange={(e) => patch(row.key, { npcName: e.target.value })}
-                      maxLength={60}
-                      placeholder="Name (optional)"
-                      aria-label="Name oder Bezeichnung der Rolle"
-                      className="min-w-0 flex-1 rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm text-fg outline-none focus:border-accent"
-                    />
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center gap-3">
+                      {row.npc ? (
+                        <AvatarUpload
+                          key={`${row.key}-${row.npcAvatarUrl ?? ""}`}
+                          name={`bundle-avatar-${row.key}`}
+                          displayName={roleName || "?"}
+                          initialUrl={row.npcAvatarUrl || DEFAULT_AVATAR_URL}
+                          placeholderUrl={DEFAULT_AVATAR_URL}
+                          onChange={(url) => patch(row.key, { npcAvatarUrl: url })}
+                        />
+                      ) : (
+                        <NarratorAvatar size={32} />
+                      )}
+                      {row.npc ? (
+                        <input
+                          type="text"
+                          list="eigene-npcs"
+                          value={row.npcName ?? ""}
+                          onChange={(e) => patch(row.key, { npcName: e.target.value })}
+                          maxLength={60}
+                          placeholder="Name der Rolle"
+                          aria-label="Name oder Bezeichnung der Rolle"
+                          className="min-w-0 flex-1 rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm text-fg outline-none focus:border-accent"
+                        />
+                      ) : (
+                        <span className="text-sm text-muted">Erzähler:in</span>
+                      )}
+                    </div>
+                    <label className="inline-flex w-fit cursor-pointer items-center gap-2 text-xs text-muted">
+                      <input type="checkbox" checked={!!row.npc} onChange={(e) => patch(row.key, { npc: e.target.checked })} className="h-3.5 w-3.5 accent-[var(--accent)]" />
+                      Als NPC speichern (mit Name und Bild)
+                    </label>
                   </div>
                 ) : (
                   <WriterSelect label="" characters={ownCharacters} value={row.characterId} onChange={(id) => patch(row.key, { characterId: id })} />

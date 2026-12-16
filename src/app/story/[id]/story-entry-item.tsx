@@ -634,7 +634,7 @@ export function StoryEntryItem({
                 onChange={(segs) => {
                   const same =
                     segs.length === editSegments.length &&
-                    segs.every((sg, i) => sg.html === editSegments[i].html && (sg.narrator ? editSegments[i].id === NARRATOR_SEGMENT_ID && !sg.npcName : sg.characterId === builderId(editSegments[i].id)));
+                    segs.every((sg, i) => sg.html === editSegments[i].html && (sg.narrator ? editSegments[i].id === NARRATOR_SEGMENT_ID && !(sg.npc && sg.npcName) : sg.characterId === builderId(editSegments[i].id)));
                   editDraft.update({ content: "", segments: same ? "" : JSON.stringify(segs) });
                 }}
               />

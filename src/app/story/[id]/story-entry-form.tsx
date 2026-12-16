@@ -98,9 +98,11 @@ export function StoryEntryForm({
   const sentHtml = useRef("");
   const wasPending = useRef(false);
   const [bundling, setBundling] = useState(false);
-  // Erzähler-Modus: optional Name und Bild, dann wird der Beitrag als (neuer oder eigener, gleichnamiger) NPC gespeichert
-  const npc = useDraft(`draft:npc:${storyPostId}`, { name: "", avatar: "" });
-  const npcName = npc.draft.name;
+  // Erzähler-Modus: auf Wunsch („Als NPC speichern“) mit Name und Bild, dann wird der Beitrag als (neuer oder eigener, gleichnamiger) NPC gespeichert
+  const npc = useDraft(`draft:npc:${storyPostId}`, { name: "", avatar: "", on: "" });
+  const npcOn = npc.draft.on === "1";
+  // Nur wenn „Als NPC speichern“ an ist, zählt der Name; sonst bleibt es reine Erzählung
+  const npcName = npcOn ? npc.draft.name : "";
   const npcAvatar = npc.draft.avatar;
   const [npcKey, setNpcKey] = useState(0);
   const [bundleKey, setBundleKey] = useState(0);
@@ -135,14 +137,14 @@ export function StoryEntryForm({
     bundleRestored.current = true;
     if (ownCharacters.length === 0 || !bundleDraft.draft.segments) return;
     try {
-      const parsed = JSON.parse(bundleDraft.draft.segments) as { characterId?: unknown; html?: unknown; narrator?: unknown; npcName?: unknown; npcAvatarUrl?: unknown }[];
+      const parsed = JSON.parse(bundleDraft.draft.segments) as { characterId?: unknown; html?: unknown; narrator?: unknown; npc?: unknown; npcName?: unknown; npcAvatarUrl?: unknown }[];
       const known = new Set(ownCharacters.map((c) => c.id));
       const segs: BundleSegment[] = (Array.isArray(parsed) ? parsed : [])
         .filter((sg) => typeof sg?.html === "string")
         .map((sg) => ({
           characterId: typeof sg.characterId === "string" && known.has(sg.characterId) ? sg.characterId : writerId,
           html: sg.html as string,
-          ...(sg.narrator ? { narrator: true, npcName: typeof sg.npcName === "string" ? sg.npcName : "", npcAvatarUrl: typeof sg.npcAvatarUrl === "string" ? sg.npcAvatarUrl : "" } : {}),
+          ...(sg.narrator ? { narrator: true, npc: sg.npc === true, npcName: typeof sg.npcName === "string" ? sg.npcName : "", npcAvatarUrl: typeof sg.npcAvatarUrl === "string" ? sg.npcAvatarUrl : "" } : {}),
         }));
       if (!segs.some((sg) => sg.html.replace(/<[^>]*>/g, "").trim())) return;
       bundleSegs.current = segs;
@@ -166,7 +168,7 @@ export function StoryEntryForm({
   function startSegments(carried: string): BundleSegment[] {
     if (narrator) {
       return [
-        { characterId: writerId, html: carried, narrator: true, npcName, npcAvatarUrl: npcAvatar },
+        { characterId: writerId, html: carried, narrator: true, npc: npcOn, npcName: npc.draft.name, npcAvatarUrl: npcAvatar },
         { characterId: writerId, html: "", narrator: true },
       ];
     }
@@ -356,7 +358,7 @@ export function StoryEntryForm({
       setBundleRestore(null);
       // Rolle gespeichert: das nächste Erzähl-Stück startet wieder ohne Namen
       npc.clear();
-      npc.update({ name: "", avatar: "" });
+      npc.update({ name: "", avatar: "", on: "" });
       setNpcKey((k) => k + 1);
       // Gesendet: Schreibfeld im Bild halten (das Sicherheitsnetz oben)
       try {
@@ -376,21 +378,31 @@ export function StoryEntryForm({
       <BranchField />
       {narrator && <input type="hidden" name="narrator" value="on" />}
       {narrator && !bundling && (
-        <div className="flex items-center gap-3 rounded-lg bg-surface-2 px-3 py-2">
-          <AvatarUpload key={`${npcKey}-${npc.restored}`} name="npc_avatar_url" displayName={npcName || "?"} initialUrl={npcAvatar || DEFAULT_AVATAR_URL} placeholderUrl={DEFAULT_AVATAR_URL} onChange={(url) => npc.update({ avatar: url })} />
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <input
-              type="text"
-              name="npc_name"
-              value={npcName}
-              onChange={(e) => npc.update({ name: e.target.value })}
-              maxLength={60}
-              placeholder="Name der Rolle, z. B. Wirt Harald"
-              aria-label="Name oder Bezeichnung der Rolle"
-              className="w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm text-fg outline-none focus:border-accent"
-            />
-            <p className="text-xs text-muted">{npcName.trim() ? "Wird als NPC gespeichert und ist danach unter deinen Charakteren wählbar." : "Ohne Namen schreibst du als Erzähler:in."}</p>
-          </div>
+        <div className="flex flex-col gap-2 rounded-lg bg-surface-2 px-3 py-2">
+          <label className="inline-flex w-fit cursor-pointer items-center gap-2 text-sm text-fg-soft">
+            <input type="checkbox" checked={npcOn} onChange={(e) => npc.update({ on: e.target.checked ? "1" : "" })} className="h-4 w-4 accent-[var(--accent)]" />
+            Als NPC speichern
+          </label>
+          {npcOn ? (
+            <div className="flex items-center gap-3">
+              <AvatarUpload key={`${npcKey}-${npc.restored}`} name="npc_avatar_url" displayName={npc.draft.name || "?"} initialUrl={npcAvatar || DEFAULT_AVATAR_URL} placeholderUrl={DEFAULT_AVATAR_URL} onChange={(url) => npc.update({ avatar: url })} />
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <input
+                  type="text"
+                  name="npc_name"
+                  value={npc.draft.name}
+                  onChange={(e) => npc.update({ name: e.target.value })}
+                  maxLength={60}
+                  placeholder="Name der Rolle, z. B. Wirt Harald"
+                  aria-label="Name oder Bezeichnung der Rolle"
+                  className="w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm text-fg outline-none focus:border-accent"
+                />
+                <p className="text-xs text-muted">{npcName.trim() ? "Wird als NPC gespeichert und ist danach unter deinen Charakteren wählbar." : "Ohne Namen schreibst du als Erzähler:in."}</p>
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs text-muted">Aus: Du schreibst als Erzähler:in, ohne dass ein NPC angelegt wird.</p>
+          )}
         </div>
       )}
       {ownCharacters.length > 0 && (
