@@ -11,11 +11,11 @@ export function HelpSearch() {
   function filter(value: string) {
     setQuery(value);
     const q = value.trim().toLocaleLowerCase("de");
-    const sections = document.querySelectorAll<HTMLElement>("[data-help-section]");
+    const sections = document.querySelectorAll<HTMLDetailsElement>("[data-help-section]");
     let total = 0;
     sections.forEach((section) => {
-      const items = section.querySelectorAll<HTMLElement>("li, :scope > p");
-      const heading = (section.querySelector("h2")?.textContent ?? "").toLocaleLowerCase("de");
+      const items = section.querySelectorAll<HTMLElement>("li, [data-help-body] > p");
+      const heading = (section.querySelector("[data-help-title]")?.textContent ?? "").toLocaleLowerCase("de");
       let shown = 0;
       items.forEach((el) => {
         const match = !q || (el.textContent ?? "").toLocaleLowerCase("de").includes(q);
@@ -27,8 +27,15 @@ export function HelpSearch() {
       if (headingMatch) items.forEach((el) => (el.hidden = false));
       const visible = !q || shown > 0 || headingMatch;
       section.hidden = !visible;
+      // Beim Suchen stehen Treffer gleich aufgeklappt da; ohne Suche ist wieder alles zu
+      section.open = q !== "" && visible;
       if (q && visible) total += headingMatch && shown === 0 ? items.length : shown;
     });
+    // Gruppen ohne Treffer, Bildtour und Themenliste blendet die Suche aus
+    document.querySelectorAll<HTMLElement>("[data-help-group]").forEach((group) => {
+      group.hidden = !!q && !group.querySelector("[data-help-section]:not([hidden])");
+    });
+    document.querySelectorAll<HTMLElement>("[data-help-hide-on-search]").forEach((el) => (el.hidden = !!q));
     setHits(q ? total : null);
   }
 
