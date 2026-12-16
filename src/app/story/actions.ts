@@ -3,6 +3,7 @@
 import { canonicalLocation, placeKey } from "@/lib/location-link";
 import { isMaskKey, maskIdFromKey, maskKey, type OwnMask, maskedRollValues } from "@/lib/scene-mask";
 import { getOwnMasks, getWriterMask } from "@/lib/scene-mask-server";
+import { autoNextTurn, type TurnEntry } from "@/lib/auto-turn";
 import { lastOwnWriter, type ReminderEntry, type ReminderWriter } from "@/lib/turn-reminder";
 import { cradleLabel, rollCradle, yesNoAnswer } from "@/lib/cradle";
 import { syncCharacterBadges } from "@/lib/badges-server";
@@ -298,7 +299,7 @@ export async function createStoryPost(_prevState: string | null, formData: FormD
 }
 
 // Wer ist als Nächstes dran? Explizit gewählt oder automatisch: die Person, die zuletzt vor der
-// Schreibenden geschrieben hat (Erzähler:in-Beiträge und Kapitel zählen nicht).
+// Schreibenden geschrieben hat (Erzähler:in-Beiträge und Kapitel zählen nicht), im selben Strang (lib/auto-turn.ts).
 async function assignNextTurn(
   supabase: SupabaseClient,
   storyPostId: string,
@@ -306,6 +307,8 @@ async function assignNextTurn(
   choice: string,
   // Weitere eigene Figuren, die in derselben Nachricht gesprochen haben: sie sind nicht „als Nächstes dran“
   alsoOwnIds: string[] = [],
+  // Strang, in dem geschrieben wird (null = Hauptstrang)
+  branchId: string | null = null,
 ): Promise<string | null> {
   if (choice === "__none__") {
     await supabase.rpc("set_story_turn", { p_story_post_id: storyPostId, p_character_id: null });
@@ -317,25 +320,9 @@ async function assignNextTurn(
   } else {
     const [{ data: post }, { data: entries }] = await Promise.all([
       supabase.from("story_posts").select("character_id, created_at, narrator").eq("id", storyPostId).maybeSingle(),
-      supabase.from("story_entries").select("character_id, mask_id, created_at, kind").eq("story_post_id", storyPostId),
+      supabase.from("story_entries").select("character_id, mask_id, created_at, kind, branch_id").eq("story_post_id", storyPostId),
     ]);
-    const lastActive = new Map<string, number>();
-    if (post && !post.narrator) lastActive.set(post.character_id, new Date(post.created_at).getTime());
-    for (const e of entries ?? []) {
-      if (e.kind === "narrator" || e.kind === "chapter") continue;
-      const t = new Date(e.created_at).getTime();
-      const key = (e.character_id as string | null) ?? maskKey(e.mask_id as string);
-      if (t > (lastActive.get(key) ?? 0)) lastActive.set(key, t);
-    }
-    lastActive.delete(writerCharacterId);
-    for (const id of alsoOwnIds) lastActive.delete(id);
-    let newest = -Infinity;
-    for (const [id, t] of lastActive) {
-      if (t > newest) {
-        newest = t;
-        nextId = id;
-      }
-    }
+    nextId = autoNextTurn(post, (entries ?? []) as TurnEntry[], [writerCharacterId, ...alsoOwnIds], branchId);
   }
   await setTurn(supabase, storyPostId, nextId);
   return nextId;
@@ -634,7 +621,7 @@ async function afterWriting(
   const mask = own.find((m) => m.characterId === characterId) ?? null;
   const chosen = own.find((m) => m.characterId === nextChoice);
   const [next] = await Promise.all([
-    assignNextTurn(supabase, storyPostId, characterId, chosen ? maskKey(chosen.id) : nextChoice, mask ? [...alsoOwnIds, maskKey(mask.id)] : alsoOwnIds),
+    assignNextTurn(supabase, storyPostId, characterId, chosen ? maskKey(chosen.id) : nextChoice, mask ? [...alsoOwnIds, maskKey(mask.id)] : alsoOwnIds, branchId),
     // Kampf: fällige Erholungen in der Szene auswürfeln (zählt geschriebene Nachrichten; ohne Kampf passiert nichts)
     supabase.rpc("combat_finish_rests", { p_story: storyPostId }),
   ]);
