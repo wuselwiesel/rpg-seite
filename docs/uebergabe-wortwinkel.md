@@ -1,5 +1,7 @@
 # Übergabe Wortwinkel (rpg-seite) – Stand 23. Oktober 2026 (letzter Commit zum Zeitpunkt der Aktualisierung: `940f377` „Ungelesen: eine eigene Antwort macht die Nachrichten davor gelesen”, PR 118; seit 24. Oktober wieder live auf Vercel Pro, siehe „Stand 23. Oktober” → Hosting; **Umzug auf Hetzner läuft parallel (Testphase), siehe „Stand 27. Oktober“**; Anleitung und Werbematerial siehe Abschnitt „Stand 20. Oktober – Anleitung”)
 
+> **Lesehinweis:** Die neuesten Einträge stehen am **Ende der Datei** (ab „Wischen zum Antworten“, 6. Dezember); weiter oben liegen ältere Stände, nicht streng nach Datum sortiert. Vor jeder Arbeit zuerst lesen, nach jeder Änderung hier ergänzen (Regel steht auch in `CLAUDE.md`).
+
 ## Stand 17. November 2026 – Wiki-Inhaltsverzeichnis erweitert (lokal umgesetzt, Migration offen, NICHT gepusht)
 
 - **Kampf mit fester Abwehr (12. Dezember 2026):** W100 + Angriff gegen Abwehr, abzüglich Härte; nur wer angreift, würfelt. Kampfkarte im ChaBo, Meister nur aus dem Blutadel. Braucht `supabase/migration_combat_strike.sql` (Funktion `combat_strike`, trägt den Treffer beim Ziel ein). `combat_attacks.margin` hält jetzt den Stand vor dem Treffer (0–4, +10 kampfunfähig, +20 Glückspunkt genutzt).
@@ -1180,3 +1182,7 @@ Anlass: Hörnchen meldet „es laggt übel“, Nachrichten gehen nicht raus, Ben
 - **Änderung `lib/push.ts`:** Zeitgrenze 8 s je Versand (vorher keine, tote Verbindungen blieben offen), Gültigkeit 24 h, Dringlichkeit hoch, ein zweiter Versuch bei Zeitüberschreitung/429/5xx. Jeder Fehler (außer 404/410, das Abo wird dabei wie bisher gelöscht) steht jetzt mit Push-Stelle und Statuscode im Server-Protokoll; vorher wurden alle anderen Fehler verschluckt, darum war nicht zu sehen, warum Meldungen ausblieben.
 - **Offen:** Der App-Server (Hetzner/Coolify) lässt sich von hier aus nicht einsehen: CPU, Arbeitsspeicher, Neustarts und die neuen Push-Fehlerzeilen dort prüfen. Nachfragen bei Hörnchen: welches Gerät (iPhone/Android, App auf dem Home-Bildschirm?), welche Seite, zu welcher Uhrzeit.
 - **„Danach dran: automatisch“ zählt den Strang (16. Dezember, gemeldet von der Nutzerin):** Wer im Strang auf Jade antwortete, machte vorher Dana aus dem Hauptstrang dran. Jetzt zählt zuerst, wer im selben Strang zuletzt geschrieben hat (`src/lib/auto-turn.ts`); nur wenn dort niemand sonst schrieb, die ganze Szene.
+
+## Arbeitsregel: Protokoll zuerst lesen, nach jeder Änderung ergänzen (16. Dezember)
+
+Wunsch der Nutzerin: Vor der Arbeit zuerst dieses Protokoll lesen und nach **jeder** Änderung hier einen Eintrag schreiben. Festgehalten in `CLAUDE.md` (Abschnitt „Arbeitsregeln“, wird bei jeder Sitzung geladen) und als Lesehinweis oben in dieser Datei. Gilt auch für kleine Änderungen und für Untersuchungen mit Ergebnis (z. B. die Lag-Prüfung vom 13. Dezember).
