@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveCharacter } from "@/lib/active-character";
 import { getActiveWorld } from "@/lib/worlds";
-import { sendPushToUser } from "@/lib/push";
+import { pushTag, sendPushToUser } from "@/lib/push";
 import { isAllowedGifUrl } from "@/lib/gif";
 import { mentionedCharacterIds } from "@/lib/mentions";
 import { isRateLimited } from "@/lib/rate-limit";
@@ -143,6 +143,8 @@ async function pushToRecipients(chatId: string, characterId: string, content: st
           ? "hat dich in einer Nachricht erwähnt"
           : "hat dir eine Nachricht geschickt",
         url: `/chats/${chatId}?as=${recipientCharacterId}`,
+        // Ein Chat meldet sich mit einer Meldung, die jeweils die vorige ersetzt, statt mit einem Stapel
+        tag: pushTag("message", `/chats/${chatId}`),
       }, { recipientCharacterId, type: "message" }),
     ),
   );

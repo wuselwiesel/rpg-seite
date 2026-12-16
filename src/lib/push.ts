@@ -17,6 +17,21 @@ function ensureVapidConfigured() {
   return true;
 }
 
+// Gleiche Art + gleiches Ziel: Die neue Meldung ERSETZT auf dem Gerät die vorige, statt sich zu stapeln.
+// Das ist die Bremse gegen doppelte Meldungen: der zweite Versandversuch (siehe unten) und alles, was ein
+// lange ausgeschaltetes Gerät beim Einschalten nachgereicht bekommt, erscheint als EINE aktuelle Meldung
+// statt als Stapel längst überholter. Der Link kommt ohne Abfrageteil in den Namen, weil er je Meldung
+// anders aussieht (Charakter, Strang, Sprungziel) und sonst doch wieder jede Meldung für sich stünde.
+export function pushTag(type: string, link: string): string {
+  return `${type}:${link.split(/[?#]/)[0]}`;
+}
+
+// „Du bist dran“ und Chat-Nachrichten sind schnell überholt: Ein Gerät, das einen halben Tag aus war,
+// soll sie nicht noch nachgereicht bekommen — sonst meldet es sich, ohne dass es etwas Neues gibt.
+const SHORT_TTL_TYPES = new Set(["turn", "message"]);
+const TTL_SHORT = 60 * 60 * 6;
+const TTL_DEFAULT = 60 * 60 * 24;
+
 export async function sendPushToUser(
   userId: string,
   payload: { title: string; body: string; url: string; tag?: string },
@@ -39,6 +54,7 @@ export async function sendPushToUser(
   }
   const subscriptions = data as { endpoint: string; p256dh: string; auth: string }[] | null;
   if (!subscriptions?.length) return;
+  const ttl = SHORT_TTL_TYPES.has(target.type ?? "") ? TTL_SHORT : TTL_DEFAULT;
 
   await Promise.all(
     subscriptions.map(async (sub) => {
@@ -50,7 +66,7 @@ export async function sendPushToUser(
             { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
             JSON.stringify(payload),
             // Ohne Zeitgrenze blieb eine tote Verbindung ewig offen; TTL: Meldungen, die lange nicht ankommen, sind überholt; hoch: sofort zustellen
-            { timeout: SEND_TIMEOUT_MS, TTL: 60 * 60 * 24, urgency: "high" },
+            { timeout: SEND_TIMEOUT_MS, TTL: ttl, urgency: "high" },
           );
           return;
         } catch (err) {

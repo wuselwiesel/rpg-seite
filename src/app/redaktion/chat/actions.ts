@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { isRateLimited } from "@/lib/rate-limit";
-import { sendPushToUser } from "@/lib/push";
+import { pushTag, sendPushToUser } from "@/lib/push";
 import { isVideoUrl } from "@/lib/chat-media-url";
 import { createNotification } from "@/lib/notifications";
 import { isAllowedGifUrl } from "@/lib/gif";
@@ -126,7 +126,7 @@ async function pushToChatPartners(chatId: string, senderId: string, text: string
       .map((p) =>
         sendPushToUser(
           p.user_id,
-          { title, body: text.length > 80 ? `${text.slice(0, 80)}…` : text, url },
+          { title, body: text.length > 80 ? `${text.slice(0, 80)}…` : text, url, tag: pushTag("message", url) },
           { type: "message" },
         ),
       ),

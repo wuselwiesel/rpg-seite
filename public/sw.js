@@ -21,8 +21,13 @@ self.addEventListener("push", (event) => {
     badge: "/icons/icon-192.png",
     data: { url: data.url || "/" },
   };
-  // Gleiches Tag ersetzt die vorige Meldung (gebündelte Likes/Kommentare/Reaktionen).
-  if (data.tag) options.tag = data.tag;
+  // Gleiches Tag ersetzt die vorige Meldung zum selben Ziel, statt sie zu stapeln (jede Meldung hat eins).
+  // renotify: Die ersetzende Meldung meldet sich trotzdem mit Ton – sonst würde ein zweites „du bist dran“
+  // in derselben Szene stumm nachrücken und niemand merkte es.
+  if (data.tag) {
+    options.tag = data.tag;
+    options.renotify = true;
+  }
 
   event.waitUntil(Promise.all([self.registration.showNotification(title, options), updateBadge()]));
 });

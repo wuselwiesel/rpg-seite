@@ -8,10 +8,17 @@ vi.mock("web-push", () => ({ default: { setVapidDetails: vi.fn(), sendNotificati
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ rpc }) }));
 vi.mock("@/lib/notification-prefs", () => ({ shouldSuppressPush: async () => false }));
 
-const { sendPushToUser } = await import("@/lib/push");
+const { sendPushToUser, pushTag } = await import("@/lib/push");
 
 const payload = { title: "Titel", body: "Text", url: "/" };
 const subscription = { endpoint: "https://push.example/abo", p256dh: "p", auth: "a" };
+
+describe("pushTag", () => {
+  it("lässt den Abfrageteil weg, damit Meldungen zur selben Szene einander ersetzen", () => {
+    expect(pushTag("turn", "/story/abc?as=1&strang=2")).toBe("turn:/story/abc");
+    expect(pushTag("turn", "/story/abc?as=9")).toBe(pushTag("turn", "/story/abc#beitrag-7"));
+  });
+});
 
 describe("sendPushToUser", () => {
   beforeEach(() => {
@@ -61,6 +68,13 @@ describe("sendPushToUser", () => {
     sendNotification.mockRejectedValue({ statusCode: 410 });
     await sendPushToUser("user-1", payload);
     expect(rpc).toHaveBeenCalledWith("delete_dead_push_subscription", { p_secret: "geheim", p_endpoint: subscription.endpoint });
+  });
+
+  it("gibt „dran“ und Chat eine kurze Gültigkeit, damit nichts Überholtes nachgereicht wird", async () => {
+    await sendPushToUser("user-1", payload, { type: "turn" });
+    expect(sendNotification).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ TTL: 6 * 60 * 60 }));
+    await sendPushToUser("user-1", payload, { type: "mention" });
+    expect(sendNotification).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ TTL: 24 * 60 * 60 }));
   });
 
   it("fragt ohne CRON_SECRET nichts ab", async () => {

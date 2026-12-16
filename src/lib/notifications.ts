@@ -2,11 +2,8 @@ import { after } from "next/server";
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { parseMentions } from "@/lib/mentions";
-import { sendPushToUser } from "@/lib/push";
+import { pushTag, sendPushToUser } from "@/lib/push";
 import { parseWorldLink, worldSwitchHref } from "@/lib/link-world";
-
-// Typen, deren Meldungen zum selben Ziel gebündelt werden (siehe migration_bundle_notifications.sql).
-const BUNDLED_TYPES = new Set(["like", "story_like", "comment", "redaktion_comment", "redaktion_reaction"]);
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
 
@@ -54,8 +51,9 @@ export async function createNotification(
     body: params.recipientName ? `${params.message} (für ${params.recipientName})` : params.message,
     // Szenen und Beiträge können in einer anderen Welt liegen: erst dorthin wechseln
     url: ["story", "posts"].includes(parseWorldLink(params.link)?.kind ?? "") ? worldSwitchHref(null, params.link) : params.link,
-    // Gleiche Art + Ziel ersetzt die vorige Push-Meldung, statt sich zu stapeln.
-    tag: BUNDLED_TYPES.has(params.type) ? `${params.type}:${params.link}` : undefined,
+    // Gleiche Art + Ziel ersetzt die vorige Push-Meldung, statt sich zu stapeln. Der Name kommt aus dem
+    // Ziel-Link, nicht aus der Adresse oben: die kann ein Umweg über den Weltwechsel sein, der für jede Welt gleich heißt.
+    tag: pushTag(params.type, params.link),
   }, { recipientName: params.recipientName, type: params.type });
   if (params.sendNow) await push();
   else await afterResponse(push);

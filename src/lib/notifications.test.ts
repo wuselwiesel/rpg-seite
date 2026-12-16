@@ -6,7 +6,7 @@ const sendPushToUser = vi.fn();
 vi.mock("server-only", () => ({}));
 vi.mock("next/server", () => ({ after: (task: () => unknown) => void task() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ rpc }) }));
-vi.mock("@/lib/push", () => ({ sendPushToUser }));
+vi.mock("@/lib/push", () => ({ sendPushToUser, pushTag: (type: string, link: string) => `${type}:${link.split(/[?#]/)[0]}` }));
 
 const { createNotification, notifySceneMask } = await import("@/lib/notifications");
 const { shouldSuppressPush } = await import("@/lib/notification-prefs");
@@ -32,6 +32,11 @@ describe("Benachrichtigungen", () => {
     await createNotification(client, notification);
     expect(rpc).toHaveBeenCalledWith("send_notification", expect.objectContaining({ p_secret: "geheim", p_user_id: "user-1", p_message: "wartet auf dich" }));
     expect(sendPushToUser).toHaveBeenCalledWith("user-1", expect.objectContaining({ title: "Mira" }), expect.anything());
+  });
+
+  it("benennt den Push nach Art und Szene, damit die neue die alte ersetzt", async () => {
+    await createNotification(client, { ...notification, link: "/story/1?as=7&strang=3" });
+    expect(sendPushToUser).toHaveBeenCalledWith("user-1", expect.objectContaining({ tag: "turn:/story/1" }), expect.anything());
   });
 
   it("stellt auch an verborgene Profile nur mit dem Geheimnis zu", async () => {
