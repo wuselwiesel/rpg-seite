@@ -3,6 +3,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { isChatRead, recordRead, subscribeReads, type ChatKind } from "@/lib/read-marks";
+import { requestAppBadgeRefresh } from "@/lib/app-badge";
 
 // Speichert „gelesen bis zu dieser Nachricht“ samt den Glocken-Meldungen zu diesem Chat. Der Lesezeitpunkt rückt nur vor,
 // nie zurück (ein zweiter Tab mit älterem Stand macht nichts wieder ungelesen).
@@ -32,6 +33,7 @@ function markChatRead(userId: string, kind: ChatKind, chatId: string, createdAt:
       .in("link", links)
       .is("read_at", null)
       .lte("created_at", upTo);
+    requestAppBadgeRefresh();
     return !error && !bellError;
   });
 }

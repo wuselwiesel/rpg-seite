@@ -1,5 +1,6 @@
 "use client";
 
+import { requestAppBadgeRefresh } from "@/lib/app-badge";
 import { notificationTail } from "@/lib/notification-text";
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
@@ -209,7 +210,7 @@ export function NotificationBell({
         .is("read_at", null);
       // Nur was die Glocke zeigt: ausgeblendete Welten bleiben ungelesen
       if (worldFilter) markRead = markRead.or(`world_id.is.null,world_id.eq.${worldFilter}`);
-      markRead.then();
+      void markRead.then(() => requestAppBadgeRefresh());
     }
   }
 

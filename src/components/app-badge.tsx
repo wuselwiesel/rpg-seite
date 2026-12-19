@@ -2,9 +2,9 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
-import { refreshAppBadge } from "@/lib/app-badge";
+import { BADGE_REFRESH_EVENT, refreshAppBadge } from "@/lib/app-badge";
 
-// Hält die Zahl am App-Symbol aktuell, solange die installierte App offen ist.
+// Zahl am App-Symbol = ungelesene Benachrichtigungen + Chat-Nachrichten (`lib/badge-count.ts`). Hält sie aktuell, solange die installierte App offen ist.
 // Ist sie zu, übernimmt das der Service Worker bei jeder Push-Meldung.
 export function AppBadge() {
   const pathname = usePathname();
@@ -20,10 +20,12 @@ export function AppBadge() {
     const timer = window.setInterval(refresh, 60_000);
     document.addEventListener("visibilitychange", refresh);
     window.addEventListener("focus", refresh);
+    window.addEventListener(BADGE_REFRESH_EVENT, refresh);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("focus", refresh);
+      window.removeEventListener(BADGE_REFRESH_EVENT, refresh);
     };
   }, [pathname]);
 

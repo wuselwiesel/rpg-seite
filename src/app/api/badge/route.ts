@@ -1,7 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
-import { getMyTurnCount } from "@/lib/turn-count";
+import { getMyBadgeCount } from "@/lib/badge-count";
 
-// Zahl für das rote Zeichen am App-Symbol (abgefragt von der App und vom Service Worker)
+// Zahl für das rote Zeichen am App-Symbol (abgefragt von der App und vom Service Worker):
+// ungelesene Benachrichtigungen und Chat-Nachrichten
 export const dynamic = "force-dynamic";
 
 export async function GET() {
@@ -9,5 +10,5 @@ export async function GET() {
   const { data } = await supabase.auth.getClaims();
   const userId = data?.claims?.sub;
   if (!userId) return new Response(null, { status: 401 });
-  return Response.json({ count: await getMyTurnCount(supabase, userId) }, { headers: { "Cache-Control": "no-store" } });
+  return Response.json({ count: await getMyBadgeCount(userId) }, { headers: { "Cache-Control": "no-store" } });
 }
