@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { CalendarDays, Clock, LayoutTemplate, Map as MapIcon, Network, Plus, Search, Shuffle, Star, Users } from "lucide-react";
+import { CalendarDays, Clock, FileDown, LayoutTemplate, Map as MapIcon, Network, Plus, Search, Shuffle, Star, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveWorld } from "@/lib/worlds";
 import { getWorldRights } from "@/lib/world-rights";
@@ -85,6 +85,18 @@ export async function WikiOverview({ canEditHome = false, hasHome = false }: { c
           <LayoutTemplate className="h-4 w-4" strokeWidth={2} />
           {hasHome ? "Startseite anpassen" : "Startseite einrichten"}
         </Link>
+      )}
+      {published.length > 0 && (
+        <a
+          href="/wiki/pdf"
+          download
+          aria-label="Ganzes Wiki als PDF"
+          title="Ganzes Wiki als PDF"
+          className="flex items-center gap-1 rounded-lg border border-line px-2.5 py-2 text-xs font-medium text-fg-soft transition hover:border-accent hover:text-accent"
+        >
+          <FileDown className="h-4 w-4" strokeWidth={2} />
+          PDF
+        </a>
       )}
     </div>
   );

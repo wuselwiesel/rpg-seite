@@ -48,7 +48,7 @@ export function BookView({ book, epubHref, pdfHref }: { book: Book; epubHref: st
           <EmojiHtml className="post-content text-fg-soft print:text-black" html={sanitizePostHtml(scene.introHtml)} />
           <div className="mt-4 flex flex-col gap-3">
             {scene.entries.map((e, i) => (
-              <Entry key={i} entry={e} n={scene.entries.slice(0, i).filter((x) => x.kind === "chapter").length + 2} />
+              <Entry key={i} entry={e} n={scene.entries.slice(0, i).filter((x) => x.kind === "chapter" && !x.announcement).length + 2} />
             ))}
           </div>
         </section>
@@ -61,7 +61,7 @@ function Entry({ entry, n }: { entry: BookEntry; n: number }) {
   if (entry.kind === "chapter") {
     return (
       <div className="book-avoid my-6 text-center">
-        <p className="text-xs uppercase tracking-wide text-muted">Kapitel {n}</p>
+        <p className="text-xs uppercase tracking-wide text-muted">{entry.announcement ? "✦" : `Kapitel ${n}`}</p>
         <h3 className="font-serif text-2xl text-fg print:text-black">{entry.chapterTitle}</h3>
         {entry.chapterSummary && <p className="mx-auto max-w-md text-sm italic text-muted">{entry.chapterSummary}</p>}
       </div>

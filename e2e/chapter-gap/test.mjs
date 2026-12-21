@@ -9,8 +9,8 @@ const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_C
 const results = [];
 const check = (name, ok, extra = "") => { results.push(ok); console.log(ok ? "OK  " : "FAIL", name, extra); };
 const errors = [];
-const line = (page) => page.getByRole("button", { name: "+ Kapitel oder neue Szene" });
-const menu = (page) => page.getByRole("menu", { name: "Neues Kapitel oder neue Szene" });
+const line = (page) => page.getByRole("button", { name: "+ Kapitel, Ankündigung oder Szene" });
+const menu = (page) => page.getByRole("menu", { name: "Kapitel, Ankündigung oder Szene" });
 
 // Handy
 {

@@ -19,6 +19,7 @@ import { useRouter } from "next/navigation";
 import { updateStoryEntry, deleteStoryEntry, updateChapter, chapterToScene, setEntrySpoiler, insertChapter } from "../actions";
 import { chapterAnchor, chapterLabelText } from "@/lib/chapters";
 import { ChapterForm } from "./chapter-form";
+import { SceneAnnouncement } from "./scene-announcement";
 import { setSessionStart } from "../session-actions";
 import { SpoilerGate } from "@/components/spoiler-gate";
 import { EventDateFields } from "@/components/event-date-fields";
@@ -222,6 +223,12 @@ export function StoryEntryItem({
     if (!(await confirmDialog({ message: "Diesen Eintrag wirklich löschen?", confirmLabel: "Löschen", danger: true }))) return;
     const err = await deleteStoryEntry(entry.id, storyPostId);
     if (err) void alertDialog(err);
+  }
+
+  if (entry.kind === "chapter" && entry.is_announcement) {
+    return (
+      <SceneAnnouncement id={entry.id} storyPostId={storyPostId} title={entry.chapter_title ?? entry.content} text={entry.chapter_summary ?? null} canEdit={canEditChapter} canDelete={canEditChapter || canManage} />
+    );
   }
 
   if (entry.kind === "chapter") {

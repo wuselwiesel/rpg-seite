@@ -352,6 +352,12 @@ export default async function HelpPage() {
               <strong>Der Tag der Szene:</strong> Es gibt nur einen. Er steht oben in der Szene, im Kalender und auf der Zeitleiste; ändern kannst du ihn unter „Ändern“ oder an der Uhr mit „Zeit stellen“. Er wechselt nicht von selbst, auch wenn die Uhr über Mitternacht läuft. Ohne eingetragenen Tag steht oben „ohne Tag“; der Mond zeigt dann den von heute in der Welt. Kapitel in einer Szene können eigene Tage bekommen: Oben steht dann der Tag des neuesten Kapitels mit Datum.
             </li>
             <li>
+              <strong>Szenen über mehrere Tage:</strong> Mit „bis (mehrere Tage)“ unter „Zeit und Wetter“ oder später unter „Ändern“ („+ Zeitraum“) bekommt die Szene einen letzten Tag; Kalender und Zeitleiste zeigen dann den ganzen Zeitraum.
+            </li>
+            <li>
+              <strong>Ankündigung:</strong> Die Linie „+ Kapitel, Ankündigung oder Szene“ hinter der letzten Nachricht hat „Ankündigung“: ein Zwischentitel wie „Ein neuer Tag“ mit Überschrift und Beschreibung. Er hat keine Nummer und zählt nicht als Beitrag und nicht als Kapitel.
+            </li>
+            <li>
               <strong>Anschluss finden:</strong> Wo du einen Tag wählst, steht dabei, wann das davor spielte, mit den Knöpfen „Gleicher Tag“ und „Nächster Tag“.
             </li>
             <li>

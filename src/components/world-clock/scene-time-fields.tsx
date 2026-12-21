@@ -23,6 +23,7 @@ export function SceneTimeFields({ calendar, start, canCreateEvent, eventTitle = 
   const standard = isStandardCalendar(calendar);
   const [date, setDate] = useState({ year: "", month: "", day: "" });
   const [iso, setIso] = useState("");
+  const [until, setUntil] = useState(false);
 
   return (
     <div className={`${bodoni.className} flex flex-col gap-3`}>
@@ -69,6 +70,46 @@ export function SceneTimeFields({ calendar, start, canCreateEvent, eventTitle = 
             <input type="text" name="scene_temperature" defaultValue={start.temperature ?? ""} className={FIELD} />
           </label>
         </div>
+        {until ? (
+          <div className="flex items-end gap-1.5">
+            {standard ? (
+              <label className={`${LABEL} flex-1`}>
+                bis
+                <input type="date" name="scene_date_end" min={iso || undefined} className={FIELD} />
+              </label>
+            ) : (
+              <div className="grid flex-1 grid-cols-[4.5rem_minmax(0,1fr)_6rem] gap-1.5">
+                <label className={LABEL}>
+                  bis Tag
+                  <input type="number" name="date_end_day" min={1} className={FIELD} />
+                </label>
+                <label className={LABEL}>
+                  Monat
+                  <select name="date_end_month" defaultValue={date.month} className={FIELD}>
+                    <option value="">–</option>
+                    {calendar.months.map((m, i) => (
+                      <option key={`${i}-${m.name}`} value={i + 1}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className={LABEL}>
+                  Jahr
+                  <input type="number" name="date_end_year" defaultValue={date.year} className={FIELD} />
+                </label>
+              </div>
+            )}
+            <button type="button" onClick={() => setUntil(false)} aria-label="bis entfernen" className={`${ICON_BUTTON} ${FOCUS}`}>
+              <X className="h-4 w-4" strokeWidth={2} />
+            </button>
+          </div>
+        ) : (
+          <button type="button" onClick={() => setUntil(true)} className={ADD}>
+            <Plus className="h-4 w-4" strokeWidth={2} />
+            bis (mehrere Tage)
+          </button>
+        )}
         {start.anchor && (
           <DayAnchorHint
             calendar={calendar}

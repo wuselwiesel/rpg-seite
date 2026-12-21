@@ -14,6 +14,8 @@ export type BookEntry = {
   html: string;
   chapterTitle?: string;
   chapterSummary?: string;
+  // Ankündigung („Ein neuer Tag“): Zwischentitel ohne Kapitelnummer
+  announcement?: boolean;
 };
 
 export type BookScene = {
@@ -48,6 +50,7 @@ type EntryRow = {
   story_post_id: string;
   content: string;
   kind: string | null;
+  is_announcement?: boolean | null;
   chapter_title: string | null;
   chapter_summary: string | null;
   roll_label: string | null;
@@ -126,7 +129,7 @@ export async function loadBook(scope: { sceneId: string } | { arcId: string } | 
       ...(await allRows<EntryRow>((from, to) =>
         supabase
           .from("story_entries")
-          .select("story_post_id, content, kind, chapter_title, chapter_summary, roll_label, roll_kind, roll_result, roll_value, roll_die, roll_bonus, roll_success, created_at, characters!story_entries_character_id_fkey(name), roll_target_character:characters!story_entries_roll_target_character_id_fkey(name), mask:scene_masks!story_entries_mask_id_fkey(label), roll_target_mask:scene_masks!story_entries_roll_target_mask_id_fkey(label)")
+          .select("story_post_id, content, kind, is_announcement, chapter_title, chapter_summary, roll_label, roll_kind, roll_result, roll_value, roll_die, roll_bonus, roll_success, created_at, characters!story_entries_character_id_fkey(name), roll_target_character:characters!story_entries_roll_target_character_id_fkey(name), mask:scene_masks!story_entries_mask_id_fkey(label), roll_target_mask:scene_masks!story_entries_roll_target_mask_id_fkey(label)")
           .in("story_post_id", ids)
           .eq("roll_secret", false)
           .order("created_at", { ascending: true })
@@ -151,7 +154,7 @@ export async function loadBook(scope: { sceneId: string } | { arcId: string } | 
         const author = authorName(e, "");
         const targetName = e.roll_target_mask?.label ?? e.roll_target_character?.name;
         if (e.kind === "chapter") {
-          return { kind: "chapter", author, html: "", chapterTitle: e.chapter_title ?? stripHtml(e.content), chapterSummary: e.chapter_summary ?? undefined };
+          return { kind: "chapter", author, html: "", chapterTitle: e.chapter_title ?? stripHtml(e.content), chapterSummary: e.chapter_summary ?? undefined, announcement: !!e.is_announcement };
         }
         if (e.roll_label) {
           // Wie in der Szene: Ziel mit „für“ (Wiege) oder „gegen“; Würfe ohne Wert haben weder Zielzahl noch Erfolg

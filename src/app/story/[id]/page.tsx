@@ -382,7 +382,7 @@ export default async function StoryPostDetailPage({
     canRemove: t.added_by === user.id || isAuthor || isWorldOwner,
   }));
 
-  const chapters = (entries ?? []).filter((e) => e.kind === "chapter");
+  const chapters = (entries ?? []).filter((e) => e.kind === "chapter" && !e.is_announcement);
   const lastChapter = chapters[chapters.length - 1] ?? null;
   // Anschluss beim Wählen eines Datums: für die Szene, was davor spielte; für Kapitel, was in dieser Szene davor kam
   const datedScenes = await datedLoad;
@@ -730,7 +730,7 @@ export default async function StoryPostDetailPage({
           let chapterCounter = 0;
           return (entries ?? []).map((entry) => ({
             id: entry.id,
-            kind: entry.kind ?? "entry",
+            kind: entry.is_announcement ? "announcement" : (entry.kind ?? "entry"),
             createdAt: entry.created_at,
             authorId: entry.character_id,
             branchId: entry.branch_id ?? null,
@@ -741,7 +741,7 @@ export default async function StoryPostDetailPage({
                 storyPostId={storyPost.id}
                 canManage={manageIds.has(entry.character_id)}
                 mentionCharacters={mentionableCharacters}
-                chapterNumber={entry.kind === "chapter" ? chapterNumber(chapterCounter++) : undefined}
+                chapterNumber={entry.kind === "chapter" && !entry.is_announcement ? chapterNumber(chapterCounter++) : undefined}
                 displayHtml={entry.kind === "chapter" || entry.roll_label ? undefined : link(entry.content)}
                 calendar={calendar}
                 canEditChapter={entry.kind === "chapter" && (manageIds.has(entry.character_id) || isAuthor || isWorldOwner)}

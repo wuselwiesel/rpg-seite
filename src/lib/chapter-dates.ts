@@ -36,6 +36,7 @@ export async function getChapters(supabase: Awaited<ReturnType<typeof createClie
     .from("story_entries")
     .select("id, story_post_id, character_id, chapter_title, content, chapter_summary, created_at, event_year, event_month, event_day, story_posts!inner(title, archived, world_id)")
     .eq("kind", "chapter")
+    .eq("is_announcement", false)
     .eq("story_posts.world_id", worldId)
     .order("created_at", { ascending: true })
     .returns<Row[]>();

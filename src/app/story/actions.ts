@@ -38,7 +38,7 @@ import { getCharacterNatures } from "@/lib/world-natures";
 import { applyWound, ATTACK_TALENTS, attackStages, attackValue, canBite, AGAINST_MASTER, canThreaten, COMBAT_FACTOR, COMBAT_OUTCOME_SEP, defenseValue, DODGE_TALENT, hardnessOf, hitChance, isAttackTalent, isBound, isVampire, KNOCKED_OUT, masterPower, restBonus, restRule, RUNE, STAKE_BONUS, STAKE_TALENT, THREAT_PENALTY, THREAT_STAT, WOLF_ATTACK_BONUS, WOLF_FORM, WOLF_TALENTS, wolfPause, WOUND_LABELS, WOUND_LEVELS, WOUNDED, type Fighter, type RollSpecial } from "@/lib/combat";
 import { DEFAULT_TALENTS, parseTalentConfig, talentSlug } from "@/lib/talents";
 import { getLuckRemaining, sceneLuck } from "@/lib/luck-offer-server";
-import { columnsFromDates, parsePageDates } from "@/lib/wiki-calendar";
+import { columnsFromDates, parsePageDates, type EventDate } from "@/lib/wiki-calendar";
 import { readSceneTime, type SceneTimeInput } from "@/lib/scene-clock";
 import { saveNewSceneTime } from "@/lib/scene-clock-data";
 import { getWikiTypes } from "@/lib/wiki-data";
@@ -63,13 +63,26 @@ async function readSceneDates(formData: FormData, worldId: string) {
 }
 
 // „Zeit und Wetter“ beim Erstellen einer Szene, dazu das gewünschte Ereignis im Kalender (nur mit Tag)
-async function readNewSceneTime(formData: FormData, worldId: string, title: string): Promise<{ error: string } | { time: SceneTimeInput; eventTitle: string | null }> {
+async function readNewSceneTime(
+  formData: FormData,
+  worldId: string,
+  title: string,
+): Promise<{ error: string } | { time: SceneTimeInput; eventTitle: string | null; end: EventDate | null }> {
   const calendar = await loadWikiCalendar(worldId);
   const time = readSceneTime(calendar, (name) => String(formData.get(name) ?? ""));
   if ("error" in time) return time;
   const eventTitle = formData.has("event_title") ? String(formData.get("event_title") ?? "").trim().slice(0, 120) || title : null;
   if (eventTitle && !time.date) return { error: "Für ein Ereignis im Kalender braucht die Szene einen Tag." };
-  return { time, eventTitle };
+  // „bis“: letzter Tag der Szene (Szenen über mehrere Tage)
+  const g = (k: string) => String(formData.get(k) ?? "").trim();
+  const iso = /^(\d{4,6})-(\d{2})-(\d{2})$/.exec(g("scene_date_end"));
+  const rawEnd = iso ? { year: iso[1], month: iso[2], day: iso[3] } : { year: g("date_end_year"), month: g("date_end_month"), day: g("date_end_day") };
+  if (!rawEnd.year && !rawEnd.month && !rawEnd.day) return { time, eventTitle, end: null };
+  const start = time.date ? { year: String(time.date.year), month: String(time.date.month), day: String(time.date.day) } : { year: "", month: "", day: "" };
+  const dates = parsePageDates(calendar, { start, end: rawEnd });
+  if ("error" in dates) return { error: dates.error === "Für ein Ende brauchst du auch einen Anfang." ? "Für „bis“ braucht die Szene auch einen ersten Tag." : dates.error };
+  if (dates.end && (dates.end.month === null || dates.end.day === null)) return { error: "Bitte gib bei „bis“ Tag, Monat und Jahr an." };
+  return { time, eventTitle, end: dates.end };
 }
 
 // Das Ereignis ist eine Wiki-Seite mit dem Tag der Szene, die auf die Szene verweist
@@ -243,7 +256,7 @@ export async function createStoryPost(_prevState: string | null, formData: FormD
       is_private: isPrivate,
       location,
       short_summary: shortSummary,
-      ...columnsFromDates({ start: sceneTime.time.date, end: null }),
+      ...columnsFromDates({ start: sceneTime.time.date, end: sceneTime.end }),
       narrator: formData.get("narrator") === "on",
     })
     .select("id")
@@ -682,7 +695,7 @@ export async function startNextScene(previousId: string, formData: FormData): Pr
       location,
       short_summary: String(formData.get("short_summary") ?? "").replace(/\s+/g, " ").trim().slice(0, 300) || null,
       previous_story_id: previousId,
-      ...columnsFromDates({ start: sceneTime.time.date, end: null }),
+      ...columnsFromDates({ start: sceneTime.time.date, end: sceneTime.end }),
     })
     .select("id")
     .single();
@@ -820,6 +833,45 @@ export async function insertChapter(storyPostId: string, beforeEntryId: string |
   revalidatePath(`/story/${storyPostId}`);
   revalidatePath("/wiki/zeitleiste");
   revalidatePath("/wiki/kalender");
+  return null;
+}
+
+// Ankündigung am Ende der Szene („Ein neuer Tag“): nur Überschrift und Beschreibung. Alle Mitspielenden dürfen das (RPC insert_scene_announcement).
+export async function insertAnnouncement(storyPostId: string, formData: FormData): Promise<string | null> {
+  const title = String(formData.get("title") ?? "").replace(/\s+/g, " ").trim().slice(0, 100);
+  const text = String(formData.get("text") ?? "").trim().slice(0, 600);
+  if (!title) return "Gib der Ankündigung eine Überschrift.";
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return "Nicht angemeldet.";
+  const { error } = await supabase.rpc("insert_scene_announcement", { p_story_post_id: storyPostId, p_title: title, p_text: text });
+  if (error) {
+    const known = ["Keine Berechtigung", "Kein Charakter in dieser Welt", "Szene nicht gefunden"];
+    const reason = known.find((k) => error.message.includes(k));
+    return reason ? `${reason}.` : "Die Ankündigung konnte nicht angelegt werden.";
+  }
+  revalidatePath(`/story/${storyPostId}`);
+  return null;
+}
+
+// Ankündigung ändern: wer sie angelegt hat, die Autor:in der Szene und die Welt-Besitzer:in (Kapitel-Policies auf story_entries)
+export async function updateAnnouncement(entryId: string, storyPostId: string, formData: FormData): Promise<string | null> {
+  const title = String(formData.get("title") ?? "").replace(/\s+/g, " ").trim().slice(0, 100);
+  const text = String(formData.get("text") ?? "").trim().slice(0, 600);
+  if (!title) return "Gib der Ankündigung eine Überschrift.";
+  const supabase = await createClient();
+  const { error, count } = await supabase
+    .from("story_entries")
+    .update({ content: title, chapter_title: title, chapter_summary: text || null }, { count: "exact" })
+    .eq("id", entryId)
+    .eq("story_post_id", storyPostId)
+    .eq("kind", "chapter")
+    .eq("is_announcement", true);
+  if (error) return error.message;
+  if (!count) return "Keine Berechtigung dafür.";
+  revalidatePath(`/story/${storyPostId}`);
   return null;
 }
 

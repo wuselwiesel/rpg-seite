@@ -81,6 +81,7 @@ export function SceneWidget({
         .select("id, chapter_title, content, event_year, event_month, event_day")
         .eq("story_post_id", storyPostId)
         .eq("kind", "chapter")
+        .eq("is_announcement", false)
         .order("created_at", { ascending: true })
         .returns<(EventColumns & { id: string; chapter_title: string | null; content: string })[]>(),
     ]);

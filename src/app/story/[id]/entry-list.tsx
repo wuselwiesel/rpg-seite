@@ -21,6 +21,11 @@ import { loadEarlierEntries, type LoadedEntry } from "../entries-actions";
 import { insertChapter } from "../actions";
 import { EXPAND_EARLIER_EVENT, GO_START_DONE_EVENT, GO_START_EVENT } from "@/lib/scene-nav";
 
+// Marken zählen nicht als Beitrag: Kapitel und Ankündigungen (in der Datenbank beide kind = 'chapter')
+function isMark(kind: string | null | undefined): boolean {
+  return kind === "chapter" || kind === "announcement";
+}
+
 export type EntryListItem = {
   id: string;
   kind: string;
@@ -306,7 +311,7 @@ export function EntryList({
   }, [menuOpen]);
 
   function matches(item: EntryListItem, id: string, m: Mode) {
-    if (item.kind === "chapter") return false;
+    if (isMark(item.kind)) return false;
     const mentioned = item.mentionedIds.includes(id);
     const written = item.authorId === id && item.kind !== "narrator";
     // Verborgene Charaktere kann man nicht erwähnen: bei ihnen zählt immer, was sie geschrieben haben
@@ -315,12 +320,12 @@ export function EntryList({
   }
 
   const sessionStartProps = (entry: { id: string; kind?: string | null; created_at: string }) => ({
-    canSetSessionStart: !!sessionStart?.canSet && entry.kind !== "chapter" && (!sessionStart.lastEnd || entry.created_at > sessionStart.lastEnd),
+    canSetSessionStart: !!sessionStart?.canSet && !isMark(entry.kind) && (!sessionStart.lastEnd || entry.created_at > sessionStart.lastEnd),
     isSessionStart: !!sessionStart && sessionStart.pendingEntryId === entry.id,
   });
 
   const chapterProps = (entry: { kind?: string | null }) => ({
-    canInsertChapter: !!chapterTools?.canInsert && entry.kind !== "chapter",
+    canInsertChapter: !!chapterTools?.canInsert && !isMark(entry.kind),
     calendar: chapterTools?.calendar,
     dayAnchor: chapterTools?.anchor,
   });
@@ -352,7 +357,7 @@ export function EntryList({
     createdAt: entry.created_at,
     authorId: entry.character_id,
     branchId: entry.branch_id ?? null,
-    mentionedIds: entry.kind === "chapter" ? [] : parseMentionedCharacterIdsFromHtml(entry.content),
+    mentionedIds: isMark(entry.kind) ? [] : parseMentionedCharacterIdsFromHtml(entry.content),
     node: (
       <StoryEntryItem
         entry={entry}
@@ -378,13 +383,13 @@ export function EntryList({
   const knownBranchIds = new Set(branches.map((b) => b.id));
   const branchCounts: Record<string, number> = {};
   for (const i of allItems) {
-    if (i.kind === "chapter") continue;
+    if (isMark(i.kind)) continue;
     const key = i.branchId && knownBranchIds.has(i.branchId) ? i.branchId : MAIN;
     branchCounts[key] = (branchCounts[key] ?? 0) + 1;
   }
   const activeBranch = branchFilter && (branchFilter === MAIN || knownBranchIds.has(branchFilter)) ? branchFilter : null;
   const inBranch = (i: EntryListItem) =>
-    !activeBranch || i.kind === "chapter" || (activeBranch === MAIN ? !i.branchId || !knownBranchIds.has(i.branchId) : i.branchId === activeBranch);
+    !activeBranch || isMark(i.kind) || (activeBranch === MAIN ? !i.branchId || !knownBranchIds.has(i.branchId) : i.branchId === activeBranch);
   const inScene = activeBranch ? allItems.filter(inBranch) : allItems;
 
   // Neues in anderen Strängen: Punkt am Strang, solange man nicht dort (oder in „Alle“) liest. Gemerkt wird nur auf diesem Gerät.
@@ -410,7 +415,7 @@ export function EntryList({
   if (activeBranch) {
     const mine = new Set(myCharacterIds);
     for (const i of allItems) {
-      if (i.kind === "chapter") continue;
+      if (isMark(i.kind)) continue;
       const key = i.branchId && knownBranchIds.has(i.branchId) ? i.branchId : MAIN;
       if (key === activeBranch || !seen[key]) continue;
       if (Date.parse(i.createdAt) > Date.parse(seen[key]) && !(i.authorId && mine.has(i.authorId))) unreadBranches.add(key);
@@ -433,7 +438,7 @@ export function EntryList({
   {
     let prev: string | null = null;
     for (const i of shown) {
-      if (i.kind === "chapter") continue;
+      if (isMark(i.kind)) continue;
       const key = i.branchId && knownBranchIds.has(i.branchId) ? i.branchId : null;
       if (key && key !== prev && activeBranch !== key) nameFirst.add(i.id);
       prev = key;
@@ -458,8 +463,8 @@ export function EntryList({
     );
   };
   const tagged = (item: EntryListItem) => {
-    const branch = item.kind !== "chapter" && item.branchId ? findBranch(item.branchId) : undefined;
-    const marks = item.kind !== "chapter" ? forkMarks(item.id) : null;
+    const branch = !isMark(item.kind) && item.branchId ? findBranch(item.branchId) : undefined;
+    const marks = !isMark(item.kind) ? forkMarks(item.id) : null;
     if (!branch)
       return marks ? (
         <>
@@ -483,7 +488,7 @@ export function EntryList({
   };
   // Zwischen zwei Beiträgen erscheint beim Überfahren (nur mit Maus) „+ Kapitel beginnt hier“; am Handy gibt es das Symbol am Beitrag
   const withDivider = (item: EntryListItem) =>
-    chapterTools?.canInsert && item.kind !== "chapter" ? (
+    chapterTools?.canInsert && !isMark(item.kind) ? (
       <>
         {insertBefore === item.id ? (
           <ChapterForm
@@ -589,7 +594,7 @@ export function EntryList({
       else segments[segments.length - 1].entries.push(i);
     }
   }
-  const writingCount = shown.filter((i) => i.kind !== "chapter").length;
+  const writingCount = shown.filter((i) => !isMark(i.kind)).length;
   const lastShownId = shown[shown.length - 1]?.id;
   const wrapOne = (item: EntryListItem) =>
     item.id === lastShownId ? (

@@ -13,8 +13,9 @@ import { DiceTab } from "./dice-tab";
 import { LuckOffers } from "./luck-offers";
 import type { LuckOffer } from "@/lib/luck-offer";
 import { NextSceneForm } from "./next-scene-form";
+import { AnnouncementForm } from "./scene-announcement";
 import { ChapterForm } from "./chapter-form";
-import { insertChapter } from "../actions";
+import { insertChapter, insertAnnouncement } from "../actions";
 import { useRouter } from "next/navigation";
 import { WriterSelect } from "@/components/writer-select";
 import { OnlineLine } from "@/components/online-members";
@@ -232,8 +233,10 @@ export function StoryComposer({
     }
   }
   // Linie über dem Schreibfeld: erst wählen („Neues Kapitel in dieser Szene“ oder „Neue Szene beginnen“), dann das passende Formular
-  const [chapterStep, setChapterStep] = useState<"closed" | "choose" | "chapter" | "scene">("closed");
+  const [chapterStep, setChapterStep] = useState<"closed" | "choose" | "chapter" | "announcement" | "scene">("closed");
   const router = useRouter();
+  const [announcePending, setAnnouncePending] = useState(false);
+  const [announceError, setAnnounceError] = useState<string | null>(null);
 
   // Zeigt anderen, die diese Szene gerade offen haben, wer hier schreibt (wie bei den Chats).
   const [typing, setTyping] = useState<Record<string, { name: string; until: number; kind: "write" | "roll" | "edit" }>>({});
@@ -337,16 +340,19 @@ export function StoryComposer({
             }`}
           >
             <span className="h-px flex-1 border-t border-dashed border-line group-hover/gap:border-accent" />
-            + Kapitel oder neue Szene
+            + Kapitel, Ankündigung oder Szene
             <span className="h-px flex-1 border-t border-dashed border-line group-hover/gap:border-accent" />
           </button>
         </div>
       )}
       {mode !== "chat" && chapterStep === "choose" && (
-        <div className="flex flex-col gap-1 rounded-xl border border-line bg-surface p-1.5 shadow-sm" role="menu" aria-label="Neues Kapitel oder neue Szene">
+        <div className="flex flex-col gap-1 rounded-xl border border-line bg-surface p-1.5 shadow-sm" role="menu" aria-label="Kapitel, Ankündigung oder Szene">
           <button type="button" role="menuitem" onClick={() => setChapterStep("chapter")} className="rounded-lg px-3 py-2 text-left transition hover:bg-surface-2">
             <span className="block text-sm font-medium text-fg">Neues Kapitel in dieser Szene</span>
             <span className="block text-xs text-muted">Die Szene bleibt, ab hier beginnt ein neuer Abschnitt.</span>
+          </button>
+          <button type="button" role="menuitem" onClick={() => setChapterStep("announcement")} className="rounded-lg px-3 py-2 text-left transition hover:bg-surface-2">
+            <span className="block text-sm font-medium text-fg">Ankündigung</span>
           </button>
           <button type="button" role="menuitem" onClick={() => setChapterStep("scene")} className="rounded-lg px-3 py-2 text-left transition hover:bg-surface-2">
             <span className="block text-sm font-medium text-fg">Neue Szene beginnen</span>
@@ -368,6 +374,26 @@ export function StoryComposer({
               router.refresh();
             }
             return err;
+          }}
+        />
+      )}
+      {mode !== "chat" && chapterStep === "announcement" && (
+        <AnnouncementForm
+          pending={announcePending}
+          error={announceError}
+          submitLabel="Ankündigen"
+          onCancel={() => setChapterStep("closed")}
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setAnnouncePending(true);
+            setAnnounceError(null);
+            const err = await insertAnnouncement(storyPostId, new FormData(e.currentTarget));
+            setAnnouncePending(false);
+            if (err) setAnnounceError(err);
+            else {
+              setChapterStep("closed");
+              router.refresh();
+            }
           }}
         />
       )}

@@ -260,6 +260,8 @@ export type StoryEntry = {
   roll_target_mask?: { label: string } | null;
   roll_secret?: boolean;
   kind?: "entry" | "narrator" | "chapter";
+  // Ankündigung („Ein neuer Tag“): Marke wie ein Kapitel, aber ohne Nummer und nicht in Kapitelleiste, Zeitleiste oder Kalender
+  is_announcement?: boolean | null;
   chapter_title?: string | null;
   chapter_summary?: string | null;
   // Zusammenfassungen je Strang an einer Kapitel-Marke: { Strang-ID: Text }
